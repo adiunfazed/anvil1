@@ -11,6 +11,7 @@ import { Button, cx, Segmented, TextInput } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
 import { openLayer, resetLayers, back } from '../ui/nav';
 import { play } from '../ui/sound';
+import { setUI } from '../ui/uiState';
 import { EmailSheet } from './EmailSheet';
 
 type Step = 'welcome' | 'name' | 'goal' | 'experience' | 'days' | 'units' | 'body' | 'theme' | 'plan';
@@ -432,11 +433,13 @@ function PlanStep() {
     if (pick !== 'own') {
       const { templates, schedule } = programTemplates(pick);
       for (const t of templates) putDoc('templates', t);
-      saveSettings({ schedule });
+      saveSettings({ schedule, weeklyTarget: Math.max(1, schedule.week.filter(Boolean).length) });
     }
     play('triad', { force: true });
     resetLayers();
     saveProfile({ onboarded: true });
+    // "build my own" goes straight into building the week
+    if (pick === 'own') setTimeout(() => setUI({ splitWizard: true }), 350);
   };
   const list = showAll ? PROGRAMS : [rec];
   return (
@@ -445,7 +448,7 @@ function PlanStep() {
       sub={`Picked for ${p.daysPerWeek ?? 3} days a week${p.experience === 'new' ? ' and someone new to lifting' : ''}. Weights start empty — you fill them in your first session.`}
       footer={
         <Button kind="primary" size="lg" className="w-full" onClick={finish}>
-          {pick === 'own' ? 'Start with an empty plan' : `Use ${pick.name}`}
+          {pick === 'own' ? 'Build my own split' : `Use ${pick.name}`}
         </Button>
       }
     >
@@ -454,10 +457,10 @@ function PlanStep() {
       ))}
       {!showAll && (
         <button className="h-12 text-[15px] text-accent-ink font-bold" onClick={() => (play('select'), setShowAll(true))}>
-          See all {PROGRAMS.length} programs
+          See all {PROGRAMS.length} splits
         </button>
       )}
-      <Option title="I’ll build my own" detail="Start with no plan and create workouts yourself." selected={pick === 'own'} onPick={() => setPick('own')} icon={<Activity size={22} />} />
+      <Option title="I’ll build my own" detail="Pick your days and make your own workouts next." selected={pick === 'own'} onPick={() => setPick('own')} icon={<Activity size={22} />} />
     </Question>
   );
 }

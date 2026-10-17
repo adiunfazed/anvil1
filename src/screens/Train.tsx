@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Play, Plus, Repeat2 } from 'lucide-react';
+import { CalendarDays, Check, Moon, Play, Plus, Repeat2 } from 'lucide-react';
 import { sessionsInWeek, workoutSets, workoutVolume, weekStreak } from '../lib/history';
 import { DAY_SHORT, mondayIndex, templateSummary, today } from '../lib/programs';
 import { startWorkout } from '../lib/session';
@@ -7,7 +7,10 @@ import type { Template } from '../lib/types';
 import { fmtDuration, fmtVolume } from '../lib/units';
 import { alive, getState, lookupExercise, setActive, useStore } from '../store/store';
 import { useNow } from '../store/rest';
-import { Button, Card, cx, H2, Sheet } from '../ui/kit';
+import { Button, Card, Confirm, cx, H2, Sheet } from '../ui/kit';
+import { RankButton, RankSheet, StreakChip, StreakSheet } from './Standing';
+import { createWorkout } from './Builder';
+import { cancelWorkout } from './Runner';
 import { SquareRing } from '../ui/marks';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
@@ -40,14 +43,15 @@ export function TrainTab() {
 
   return (
     <div className="px-4">
-      <header className="pt-5 pb-5 flex items-center justify-between">
-        <div>
+      <header className="pt-5 pb-5 flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <div className="text-[14px] font-medium text-muted">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <div className="display text-[20px] text-ink mt-1">{s.profile.name ? `Hey ${s.profile.name}` : 'Hey'}</div>
+          <div className="mt-1 flex items-center gap-2 min-w-0">
+            <span className="display text-[22px] text-ink truncate">{s.profile.name ? `Hey ${s.profile.name}` : 'Hey'}</span>
+            <StreakChip />
+          </div>
         </div>
-        <button onClick={() => (play('select'), setUI({ tab: 'you' }))} aria-label="Your profile" className="btn w-10 h-10 rounded-full bg-sunk display text-[16px] text-ink flex items-center justify-center">
-          {(s.profile.name || 'A').slice(0, 1).toUpperCase()}
-        </button>
+        <RankButton />
       </header>
 
       {s.active ? (
@@ -62,29 +66,33 @@ export function TrainTab() {
           <Button size="lg" className="w-full mt-5" onClick={() => setSwap(true)}>
             Train anyway
           </Button>
+          <p className="text-[12px] text-dim mt-2.5 text-center">Your streak is safe today.</p>
         </Card>
       ) : (
         <Card className="p-4">
-          <div className="display text-[24px] text-ink">{templates.length ? 'Pick a workout' : 'Start here'}</div>
-          <p className="text-[15px] text-muted mt-2">{templates.length ? 'Nothing is scheduled for today.' : 'Choose a ready-made program or log a session as you go.'}</p>
+          <div className="display text-[24px] text-ink">{templates.length ? 'What are you training?' : 'Let’s set you up'}</div>
+          <p className="text-[15px] text-muted mt-2 leading-snug">{templates.length ? 'Nothing is planned for today. Pick a workout, or just start and add exercises as you go.' : 'Make your workouts once, then start them with one tap. Or just start and add exercises as you go.'}</p>
           <div className="mt-5 flex flex-col gap-2.5">
             {templates.length > 0 ? (
               <Button kind="primary" size="lg" onClick={() => setSwap(true)}>
-                Choose workout
+                <Play size={17} fill="currentColor" /> Choose a workout
               </Button>
             ) : (
-              <Button kind="primary" size="lg" onClick={() => setUI({ programSheet: true })}>
-                Choose a program
+              <Button kind="primary" size="lg" onClick={() => setUI({ splitWizard: true })}>
+                <CalendarDays size={18} /> Plan my week
               </Button>
             )}
             <Button size="lg" onClick={() => beginWorkout(null, 'Workout')}>
-              <Plus size={20} strokeWidth={2.5} /> Empty session
+              <Plus size={20} strokeWidth={2.5} /> Start empty workout
             </Button>
           </div>
         </Card>
       )}
 
       <ThisWeek />
+      <MyWorkouts templates={templates} todayId={todayT?.id ?? null} />
+      <StreakSheet />
+      <RankSheet />
       <SwapSheet open={swap} onOpenChange={setSwap} templates={templates} currentId={todayT?.id ?? null} />
     </div>
   );
@@ -143,6 +151,7 @@ function ActiveHero() {
   const now = useNow(true, 1000);
   const done = a.items.reduce((n, i) => n + i.sets.filter((x) => x.done).length, 0);
   const total = a.items.reduce((n, i) => n + i.sets.length, 0);
+  const [cancel, setCancel] = useState(false);
   return (
     <Card className="p-4">
       <span className="text-[14px] font-semibold text-accent-ink">In progress</span>
@@ -154,6 +163,19 @@ function ActiveHero() {
       <Button kind="primary" size="lg" className="w-full mt-5" onClick={() => setUI({ runner: true })}>
         <Play size={18} fill="currentColor" /> Resume
       </Button>
+      <Button kind="ghost" className="w-full mt-1 !text-danger" onClick={() => setCancel(true)}>
+        Cancel workout
+      </Button>
+      <Confirm
+        open={cancel}
+        onOpenChange={setCancel}
+        title="Cancel this workout?"
+        body={done ? `${done} ticked set${done > 1 ? 's' : ''} will be thrown away and nothing is saved.` : 'Nothing is logged yet, so nothing is lost.'}
+        confirm="Cancel workout"
+        cancel="Keep it"
+        danger
+        onConfirm={cancelWorkout}
+      />
     </Card>
   );
 }
@@ -194,19 +216,61 @@ function ThisWeek() {
         </div>
         <div className="mt-5 grid grid-cols-7 gap-1.5">
           {DAY_SHORT.map((d, i) => {
-            const planned = s.settings.schedule.kind === 'weekly' && !!s.settings.schedule.week[i];
+            const hasSplit = s.settings.schedule.week.some(Boolean);
+            const tid = s.settings.schedule.week[i];
+            const t = tid ? s.templates.find((x) => x.id === tid && !x.deleted) : null;
             const on = trained.has(i);
             return (
-              <div key={d} className="flex flex-col items-center gap-1.5">
-                <span className={cx('w-full aspect-square max-w-[40px] rounded-[10px] flex items-center justify-center', on ? 'bg-accent text-on-accent' : planned ? 'bg-sunk' : 'border-2 border-dashed border-rule')}>
-                  {on && <Check size={16} strokeWidth={3.2} />}
+              <button key={d} onClick={() => (play('select'), setUI({ tab: 'workouts', workoutsSeg: 'plan' }))} className="flex flex-col items-center gap-1 min-w-0" aria-label={`${d}: ${t ? t.name : 'rest'}${on ? ', trained' : ''}`}>
+                <span className={cx('text-[11px]', i === todayIdx ? 'text-accent-ink font-bold' : 'text-dim font-semibold')}>{d}</span>
+                <span className={cx('w-full aspect-square max-w-[42px] rounded-[10px] flex items-center justify-center', on ? 'bg-accent text-on-accent' : t ? 'bg-sunk' : 'border border-dashed border-rule', i === todayIdx && !on && 'ring-2 ring-accent/60')}>
+                  {on ? <Check size={16} strokeWidth={3.2} /> : !t && hasSplit && <Moon size={12} className="text-dim" />}
                 </span>
-                <span className={cx('text-[12px]', i === todayIdx ? 'text-ink font-bold' : 'text-dim font-medium')}>{d.slice(0, 1)}</span>
-              </div>
+                {hasSplit && <span className={cx('text-[10px] font-semibold w-full text-center truncate', t ? 'text-muted' : 'text-dim')}>{t ? short(t.name) : 'Rest'}</span>}
+              </button>
             );
           })}
         </div>
       </Card>
+    </section>
+  );
+}
+
+function short(n: string): string {
+  const w = n.trim().split(/\s+/);
+  return w[0].length <= 7 ? w[0] : w[0].slice(0, 6) + '.';
+}
+
+function MyWorkouts({ templates, todayId }: { templates: Template[]; todayId: string | null }) {
+  const list = templates.filter((t) => t.id !== todayId).sort((a, b) => a.name.localeCompare(b.name));
+  return (
+    <section className="mt-8">
+      <H2 right={<button onClick={() => createWorkout()} className="text-[14px] font-semibold text-accent-ink inline-flex items-center gap-1"><Plus size={16} strokeWidth={2.6} /> New</button>}>Your workouts</H2>
+      {list.length === 0 ? (
+        <button onClick={() => createWorkout()} className="btn w-full rounded-[16px] border-2 border-dashed border-rule-strong p-5 flex items-center gap-3 text-left active:bg-sunk">
+          <span className="w-10 h-10 rounded-full btn-primary flex items-center justify-center shrink-0">
+            <Plus size={20} strokeWidth={2.6} />
+          </span>
+          <span>
+            <span className="block text-[15px] font-bold text-ink">{templates.length ? 'Make another workout' : 'Create your first workout'}</span>
+            <span className="block text-[13px] text-muted">Name it, add exercises, start it any day.</span>
+          </span>
+        </button>
+      ) : (
+        <Card className="divide-y divide-rule overflow-hidden">
+          {list.map((t) => (
+            <div key={t.id} className="flex items-center gap-3 pl-4 pr-2 py-2.5">
+              <button className="flex-1 min-w-0 text-left" onClick={() => (play('select'), setUI({ builderId: t.id, builderNew: false, builderDay: null }))}>
+                <span className="block text-[15px] font-bold text-ink truncate">{t.name}</span>
+                <span className="block text-[12px] text-dim truncate">{t.items.map((i) => lookupExercise(i.exerciseId)?.name ?? '').filter(Boolean).slice(0, 3).join(', ') || 'No exercises yet'}</span>
+              </button>
+              <button aria-label={`Start ${t.name}`} disabled={!t.items.length} onClick={() => (play('select'), beginWorkout(t))} className="btn w-10 h-10 rounded-full bg-accent/12 text-accent-ink flex items-center justify-center shrink-0 disabled:opacity-40">
+                <Play size={16} fill="currentColor" />
+              </button>
+            </div>
+          ))}
+        </Card>
+      )}
     </section>
   );
 }
@@ -246,7 +310,7 @@ function SwapSheet({ open, onOpenChange, templates, currentId }: { open: boolean
             beginWorkout(null, 'Workout');
           }}
         >
-          <Plus size={20} strokeWidth={2.5} /> Empty session
+          <Plus size={20} strokeWidth={2.5} /> Start empty workout
         </Button>
       </div>
     </Sheet>

@@ -8,6 +8,7 @@ import { CATALOGUE_BY_ID, customExercise } from '../lib/catalogue';
 import { normaliseTemplate } from '../lib/programs';
 import { normaliseWorkout } from '../lib/session';
 import type { BodyEntry, Exercise, Profile, Settings, Template, Workout } from '../lib/types';
+import { normaliseSchedule } from '../lib/programs';
 import { cleanNum, LIMITS } from '../lib/units';
 
 export interface State {
@@ -66,12 +67,7 @@ export function normaliseSettings(raw: any): Settings {
     plates: Array.isArray(raw.plates) ? raw.plates.map((p: any) => cleanNum(p, 0.25, 100)).filter((p: any): p is number => p !== null).slice(0, 12) : d.plates,
     setsPerMuscleTarget: cleanNum(raw.setsPerMuscleTarget, 2, 40, 1) ?? d.setsPerMuscleTarget,
     defaultRest: cleanNum(raw.defaultRest, ...LIMITS.rest, 1) ?? d.defaultRest,
-    schedule: {
-      kind: sch.kind === 'weekly' || sch.kind === 'cycle' ? sch.kind : 'none',
-      week: Array.from({ length: 7 }, (_, i) => (Array.isArray(sch.week) && typeof sch.week[i] === 'string' ? sch.week[i] : null)),
-      cycle: Array.isArray(sch.cycle) ? sch.cycle.filter((x: any) => typeof x === 'string').slice(0, 14) : [],
-      programName: typeof sch.programName === 'string' ? sch.programName : null,
-    },
+    schedule: normaliseSchedule(sch),
     syncBody: raw.syncBody === true,
     updatedAt: cleanNum(raw.updatedAt, 0, 1e13) ?? 0,
   };

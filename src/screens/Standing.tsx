@@ -1,0 +1,198 @@
+/** Streak and rank: the header chips on Train and the two sheets they open. */
+import { useMemo } from 'react';
+import { Check, Moon } from 'lucide-react';
+import { RANKS, POINTS, pointsBySession, rankFor } from '../lib/rank';
+import { MIN_SETS, streakInfo } from '../lib/streak';
+import { useStore } from '../store/store';
+import { cx, Sheet } from '../ui/kit';
+import { Flame, RANK_COLOR, RankEmblem, rankText } from '../ui/ranks';
+import { play } from '../ui/sound';
+import { setUI, useUI } from '../ui/uiState';
+
+export function useStanding() {
+  const ws = useStore((s) => s.workouts);
+  const schedule = useStore((s) => s.settings.schedule);
+  // recompute at most when data changes; the day boundary is picked up on the next render
+  const dayStamp = new Date().toDateString();
+  return useMemo(() => {
+    const pts = pointsBySession(ws);
+    const total = pts.reduce((a, p) => a + p.total, 0);
+    return { streak: streakInfo(ws, schedule), rank: rankFor(total), sessions: pts };
+  }, [ws, schedule, dayStamp]);
+}
+
+export function StreakChip() {
+  const { streak } = useStanding();
+  const lit = streak.today === 'done';
+  return (
+    <button
+      onClick={() => (play('select'), setUI({ streakSheet: true }))}
+      aria-label={`Streak: ${streak.current} ${streak.current === 1 ? 'day' : 'days'}`}
+      className={cx('btn h-8 pl-1.5 pr-2.5 rounded-full inline-flex items-center gap-1 border', streak.current ? 'border-accent/40 bg-accent/10' : 'border-rule bg-sunk')}
+    >
+      <Flame size={19} lit={lit || (streak.current > 0 && streak.today === 'rest')} className={lit ? '' : 'text-dim'} />
+      <span className={cx('display text-[15px] num', streak.current ? 'text-ink' : 'text-muted')}>{streak.current}</span>
+    </button>
+  );
+}
+
+export function RankButton() {
+  const { rank } = useStanding();
+  return (
+    <button onClick={() => (play('select'), setUI({ rankSheet: true }))} aria-label={`Rank: ${rank.rank.name}`} className="btn flex flex-col items-center">
+      <RankEmblem rank={rank.rank.key} size={42} />
+      <span className="text-[10px] font-bold mt-0.5 tracking-wide uppercase" style={{ color: rankText(rank.rank.key) }}>
+        {rank.rank.name}
+      </span>
+    </button>
+  );
+}
+
+export function StreakSheet() {
+  const open = useUI((u) => u.streakSheet);
+  const { streak } = useStanding();
+  const msg =
+    streak.today === 'done'
+      ? 'Today is in. See you tomorrow.'
+      : streak.today === 'rest'
+        ? 'Rest day. Your streak is safe today.'
+        : streak.current > 0
+          ? `Train today to make it ${streak.current + 1}. Miss it and it goes back to 0.`
+          : 'Finish a workout today to start a streak.';
+  return (
+    <Sheet open={open} onOpenChange={(v) => setUI({ streakSheet: v })} title="Streak">
+      <div className="flex items-center gap-4">
+        <Flame size={56} lit={streak.current > 0} className="text-dim shrink-0" />
+        <div>
+          <div className="display text-[40px] leading-none text-ink num">
+            {streak.current}
+            <span className="text-[16px] text-muted ml-1.5">{streak.current === 1 ? 'day' : 'days'}</span>
+          </div>
+          <div className="text-[14px] text-muted mt-1.5">Best: {streak.best}</div>
+        </div>
+      </div>
+      <p className="text-[15px] text-ink font-semibold mt-5">{msg}</p>
+
+      <div className="mt-5 text-[12px] font-semibold text-dim mb-2">Last 2 weeks</div>
+      <div className="grid grid-cols-7 gap-1.5">
+        {streak.recent.map((d, i) => (
+          <DayCell key={d.key} state={d.state} date={d.date} label={i >= 7} />
+        ))}
+      </div>
+
+      <div className="mt-6 rounded-[14px] bg-sunk p-4 text-[14px] text-muted leading-relaxed">
+        <div className="text-ink font-bold mb-1">How it counts</div>
+        A day counts when you finish a workout with at least {MIN_SETS} sets ticked. Skip a training day and the streak goes back to 0. Rest days in your split don’t count and don’t break it. Training on a rest day still counts.
+      </div>
+    </Sheet>
+  );
+}
+
+function DayCell({ state, date, label }: { state: string; date: number; label: boolean }) {
+  const small = false;
+  const d = new Date(date);
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <span
+        className={cx(
+          'w-full aspect-square max-w-[40px] rounded-[10px] flex items-center justify-center',
+          state === 'done' && 'bg-accent text-on-accent',
+          state === 'rest' && 'bg-sunk text-dim',
+          state === 'missed' && 'border-2 border-danger/50',
+          state === 'today' && 'border-2 border-dashed border-accent',
+          state === 'before' && 'bg-sunk/50',
+        )}
+      >
+        {state === 'done' && <Check size={small ? 13 : 16} strokeWidth={3.2} />}
+        {state === 'rest' && <Moon size={small ? 11 : 13} />}
+      </span>
+      {label && <span className={cx('text-[11px] font-semibold', state === 'today' ? 'text-accent-ink' : 'text-dim')}>{d.toLocaleDateString('en-GB', { weekday: 'narrow' })}</span>}
+    </div>
+  );
+}
+
+export function RankSheet() {
+  const open = useUI((u) => u.rankSheet);
+  const { rank, sessions } = useStanding();
+  const recent = sessions.slice(-5).reverse();
+  return (
+    <Sheet open={open} onOpenChange={(v) => setUI({ rankSheet: v })} title="Rank" tall>
+      <div className="flex flex-col items-center text-center pt-1">
+        <RankEmblem rank={rank.rank.key} size={112} />
+        <div className="display text-[28px] mt-3" style={{ color: rankText(rank.rank.key) }}>
+          {rank.rank.name}
+        </div>
+        <p className="text-[14px] text-muted mt-1 max-w-[300px]">{rank.rank.line}</p>
+        <div className="display text-[18px] text-ink num mt-3">
+          {rank.points.toLocaleString('en-IN')} <span className="text-[13px] text-muted">forge points</span>
+        </div>
+      </div>
+      {rank.next && (
+        <div className="mt-5">
+          <div className="h-2.5 rounded-full bg-sunk overflow-hidden">
+            <div className="h-full rounded-full" style={{ width: `${Math.max(2, rank.progress * 100)}%`, background: RANK_COLOR[rank.rank.key] }} />
+          </div>
+          <div className="flex justify-between text-[12px] text-muted mt-1.5 num">
+            <span>{rank.rank.min.toLocaleString('en-IN')}</span>
+            <span>
+              <b className="text-ink">{rank.toNext.toLocaleString('en-IN')}</b> to {rank.next.name}
+            </span>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-6 rounded-[14px] bg-sunk p-4 text-[14px] text-muted leading-relaxed">
+        <div className="text-ink font-bold mb-1">How you earn points</div>
+        <div>
+          Finish a workout ({MIN_SETS}+ sets): <b className="text-ink">{POINTS.session}</b>
+        </div>
+        <div>
+          Each set in it: <b className="text-ink">{POINTS.perSet}</b> <span className="text-dim">(up to {POINTS.setCap})</span>
+        </div>
+        <div>
+          Each personal record you beat: <b className="text-ink">{POINTS.perRecord}</b> <span className="text-dim">(up to {POINTS.recordCap})</span>
+        </div>
+        <div className="text-[12px] text-dim mt-2">Worked out from your history every time, so deleting a session takes its points away.</div>
+      </div>
+
+      {recent.length > 0 && (
+        <div className="mt-5">
+          <div className="text-[13px] font-semibold text-muted mb-2">Latest</div>
+          {recent.map((p) => (
+            <div key={p.workoutId} className="flex items-center justify-between py-2 border-b border-rule text-[14px]">
+              <span className="text-muted">{new Date(p.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+              <span className="text-dim text-[12px]">
+                {p.session} + {p.sets} sets{p.records ? ` + ${p.records} records` : ''}
+              </span>
+              <span className="display text-ink num">+{p.total}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-6">
+        <div className="text-[13px] font-semibold text-muted mb-2">All ranks</div>
+        <div className="flex flex-col gap-1.5">
+          {RANKS.map((r) => {
+            const reached = rank.points >= r.min;
+            const here = r.key === rank.rank.key;
+            return (
+              <div key={r.key} className={cx('flex items-center gap-3 p-2.5 rounded-[14px]', here ? 'bg-accent/10 border border-accent/30' : 'border border-transparent')}>
+                <span className={reached ? '' : 'opacity-35 grayscale'}>
+                  <RankEmblem rank={r.key} size={44} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[15px] font-bold" style={{ color: reached ? rankText(r.key) : undefined }}>
+                    <span className={reached ? '' : 'text-muted'}>{r.name}</span>
+                  </span>
+                  <span className="block text-[12px] text-dim leading-snug">{r.line}</span>
+                </span>
+                <span className="text-[13px] font-semibold text-muted num shrink-0">{r.min.toLocaleString('en-IN')}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </Sheet>
+  );
+}

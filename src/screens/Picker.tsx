@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
 import { CATALOGUE, customExercise, SECTIONS, searchExercises, slug } from '../lib/catalogue';
 import type { Exercise, Section } from '../lib/types';
 import { putExercise, useStore } from '../store/store';
-import { Chip, cx, Sheet } from '../ui/kit';
+import { Button, Chip, cx, Sheet } from '../ui/kit';
+import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { setUI } from '../ui/uiState';
 
@@ -13,6 +14,10 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
   const custom = useStore((s) => s.exercises).filter((e) => !(e as any).deleted);
   const [q, setQ] = useState('');
   const [sec, setSec] = useState<string>('All');
+  const [added, setAdded] = useState(0);
+  useEffect(() => {
+    if (open) setAdded(0);
+  }, [open]);
   const all = useMemo(() => [...CATALOGUE, ...custom], [custom]);
   const results = useMemo(() => searchExercises(all, q, sec).slice(0, 120), [all, q, sec]);
   const qn = q.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -21,9 +26,20 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
   const add = (ex: Exercise) => {
     play('add');
     onAdd(ex);
+    setAdded((n) => n + 1);
   };
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title={title} tall>
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      tall
+      footer={
+        <Button kind={added ? 'primary' : 'secondary'} size="lg" className="w-full" onClick={() => back()}>
+          {added ? `Done, ${added} added` : 'Close'}
+        </Button>
+      }
+    >
       <div className="sticky top-0 bg-surface pb-3 z-10 -mx-5 px-5">
         <div className="relative">
           <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-dim" />

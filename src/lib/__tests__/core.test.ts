@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOGUE, CATALOGUE_BY_ID, customExercise, searchExercises, slug } from '../catalogue';
 import { buildRecords, celebrated, epley, prsInWorkout } from '../records';
 import { suggestProgression, weekStreak, workoutVolume } from '../history';
-import { normaliseTemplate, PROGRAMS, programTemplates, recommendProgram, today } from '../programs';
+import { normaliseSchedule, normaliseTemplate, PROGRAMS, programTemplates, recommendProgram, today } from '../programs';
 import { normaliseWorkout, plateMath, warmups } from '../session';
 import type { LoggedSet, SessionItem, Settings, Workout } from '../types';
 import { allInsights } from '../coach';
@@ -157,13 +157,11 @@ describe('programs + scheduling', () => {
     });
     expect(names).toEqual(['Push', 'Pull', 'Legs', 'Push', 'Pull', 'Legs', 'rest']);
   });
-  it('cycle schedule rotates after each finished session', () => {
-    const { templates } = programTemplates(PROGRAMS[0]);
-    const sched = { kind: 'cycle' as const, week: [], cycle: templates.map((t) => t.id), programName: null };
-    const now = new Date('2026-10-16T09:00:00');
-    expect(today(sched, templates, [], now)).toMatchObject({ templateId: templates[0].id });
-    const done = [wk(now.getTime() - 2 * DAY, [], templates[0].id)];
-    expect(today(sched, templates, done, now)).toMatchObject({ templateId: templates[1].id, doneToday: false });
+  it('old rotate-in-order plans become a week, and junk becomes no plan', () => {
+    const s = normaliseSchedule({ kind: 'cycle', cycle: ['a', 'b', 'c'], week: [] });
+    expect(s).toEqual({ kind: 'weekly', week: ['a', 'b', 'c', null, null, null, null], cycle: [], programName: null });
+    expect(normaliseSchedule(null).kind).toBe('none');
+    expect(normaliseSchedule({ kind: 'weekly', week: ['x', 5, null] }).week).toEqual(['x', null, null, null, null, null, null]);
   });
   it('recommends a program from onboarding answers', () => {
     expect(recommendProgram(3, 'new', 'muscle').key).toBe('full-body');

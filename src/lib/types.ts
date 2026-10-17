@@ -52,7 +52,7 @@ export interface Schedule {
   kind: 'weekly' | 'cycle' | 'none';
   // weekly: index 0 = Monday ... 6 = Sunday, value = templateId or null (rest)
   week: (string | null)[];
-  // cycle: rotate through these templateIds, one per training day, in order
+  /** legacy "rotate in order" plans; always empty now (converted into the week on load) */
   cycle: string[];
   programName: string | null;
 }

@@ -14,7 +14,7 @@ export function ProgramSheet() {
     <Sheet
       open={open}
       onOpenChange={(v) => setUI({ programSheet: v })}
-      title="Programs"
+      title="Ready-made splits"
       tall
       footer={
         <Button
@@ -25,18 +25,18 @@ export function ProgramSheet() {
           onClick={() => {
             const { templates, schedule } = programTemplates(pick!);
             for (const t of templates) putDoc('templates', t);
-            saveSettings({ schedule });
+            saveSettings({ schedule, weeklyTarget: Math.max(1, schedule.week.filter(Boolean).length) });
             back();
             setUI({ tab: 'train' });
-            toast(`${pick!.name} is your plan now`);
+            toast(`${pick!.name} is your split now`);
             setPick(null);
           }}
         >
-          {pick ? `Use ${pick.name}` : 'Pick a program'}
+          {pick ? `Use ${pick.name}` : 'Pick a split'}
         </Button>
       }
     >
-      <p className="text-[15px] text-muted mb-4">Adds the workouts and sets your week. Nothing you have gets deleted.</p>
+      <p className="text-[15px] text-muted mb-4">Adds its workouts and puts them on your week. You can change any of it after. Nothing you have gets deleted.</p>
       <div className="flex flex-col gap-2.5">
         {PROGRAMS.map((p) => (
           <ProgramCard key={p.key} p={p} selected={pick?.key === p.key} badge={current === p.name ? 'Current' : undefined} onPick={() => setPick(p)} inSheet />

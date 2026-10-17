@@ -9,7 +9,7 @@ It is a PWA built with React, TypeScript, Vite and Tailwind. It works local-firs
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 42 unit tests (src/lib)
+npm test           # 52 unit tests (src/lib)
 npm run build      # tsc --noEmit + production build + service worker
 ```
 
@@ -62,6 +62,14 @@ This runs 42 checks against the real Firestore emulator. It confirms that every 
 - Body data, unless the user turns it on.
 - Progress photos, which never leave the phone.
 - PRs. These are recomputed from session history on the device, so nobody can write a fake one.
+
+## Workouts, split, streak and rank
+
+- **Workout:** a named list of exercises. Workouts → New. The name comes first, then the exercises. **Save, make another** lets you make several in a row.
+- **Split:** your week, with a workout or rest on each day. **Plan my week** builds it in one go: pick your days, name them (the same name on two days means the same workout), add exercises to each, then save. Tap any day in Workouts → My split to change it. The old "rotate in order" plans are converted into a week automatically.
+- **Empty workout:** opens the exercise picker straight away and shows your recent lifts as one-tap chips. **Cancel** sits next to Finish, and on the Train card while a session is running.
+- **Streak** (`src/lib/streak.ts`) is strict. A day counts when you finish a workout with at least 3 ticked sets. A skipped training day resets it to 0. Rest days in your split don't count and don't break it. Today is never a miss until it's over.
+- **Rank** (`src/lib/rank.ts`): forge points are recomputed from history every time and never stored. A workout earns 10 points, each set 1 point (up to 40), and each record beaten 5 points (up to 5 records). The ranks are Ore 0, Ingot 150, Wrought 500, Forged 1,200, Tempered 2,500, Damascus 5,000 and Meteoric 9,000. The emblems are drawn in `src/ui/ranks.tsx`.
 
 ## Admin panel
 

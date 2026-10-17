@@ -19,6 +19,7 @@ import { Builder } from './screens/Builder';
 import { ExerciseSheet } from './screens/ExerciseSheet';
 import { BodySheet } from './screens/Body';
 import { ProgramSheet } from './screens/ProgramSheet';
+import { SplitWizard } from './screens/SplitWizard';
 import { Spotr } from './screens/Spotr';
 import { CameraMode } from './screens/Camera';
 
@@ -115,6 +116,7 @@ function Shell() {
       <ExerciseSheet />
       <BodySheet />
       <ProgramSheet />
+      <SplitWizard />
       <CameraMode />
       <Celebration />
       <UpdateBanner />

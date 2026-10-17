@@ -210,18 +210,6 @@ export function today(schedule: Schedule, templates: Template[], workouts: Worko
     }
     return { kind: 'none' };
   }
-  if (schedule.kind === 'cycle') {
-    const cycle = schedule.cycle.filter((id) => alive.has(id));
-    if (!cycle.length) return { kind: 'none' };
-    const done = workouts
-      .filter((w) => !w.deleted && w.endedAt && w.templateId && cycle.includes(w.templateId))
-      .sort((a, b) => b.startedAt - a.startedAt);
-    if (!done.length) return { kind: 'train', templateId: cycle[0], doneToday: false };
-    const last = done[0];
-    if (last.startedAt >= startOfDay.getTime()) return { kind: 'train', templateId: last.templateId!, doneToday: true };
-    const pos = cycle.indexOf(last.templateId!);
-    return { kind: 'train', templateId: cycle[(pos + 1) % cycle.length], doneToday: false };
-  }
   return { kind: 'none' };
 }
 
@@ -244,3 +232,19 @@ export function templateSummary(t: Template, lookup: (id: string) => Exercise | 
   }
   return { sets, volumeKg: anyWeight ? vol : null, minutes: Math.max(5, Math.round(secs / 60 / 5) * 5) };
 }
+
+/**
+ * The split is always a 7-day week now. Old "rotate in order" plans are laid onto the week,
+ * one workout per day from Monday, so nobody loses their plan.
+ */
+export function normaliseSchedule(sch: any): Schedule {
+  const ids = (xs: any) => (Array.isArray(xs) ? xs : []).map((x: any) => (typeof x === 'string' && x ? x : null));
+  const name = typeof sch?.programName === 'string' ? sch.programName.slice(0, 60) : null;
+  if (sch?.kind === 'cycle') {
+    const c = ids(sch.cycle).filter(Boolean).slice(0, 7);
+    if (c.length) return { kind: 'weekly', week: Array.from({ length: 7 }, (_, i) => c[i] ?? null), cycle: [], programName: name };
+  }
+  const week = Array.from({ length: 7 }, (_, i) => ids(sch?.week)[i] ?? null);
+  return { kind: week.some(Boolean) || sch?.kind === 'weekly' ? 'weekly' : 'none', week, cycle: [], programName: name };
+}
+

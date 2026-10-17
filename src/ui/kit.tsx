@@ -209,13 +209,13 @@ export function Screen({ open, onOpenChange, children, z = 40 }: { open: boolean
   );
 }
 
-export function Confirm({ open, onOpenChange, title, body, confirm, danger, onConfirm }: { open: boolean; onOpenChange: (v: boolean) => void; title: string; body?: string; confirm: string; danger?: boolean; onConfirm: () => void }) {
+export function Confirm({ open, onOpenChange, title, body, confirm, danger, onConfirm, cancel = 'Cancel' }: { open: boolean; onOpenChange: (v: boolean) => void; title: string; body?: string; confirm: string; danger?: boolean; onConfirm: () => void; cancel?: string }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={title}>
       {body && <p className="text-[15px] text-muted mb-5 leading-snug">{body}</p>}
       <div className="flex gap-3">
         <Button size="lg" className="flex-1" onClick={() => back()}>
-          Cancel
+          {cancel}
         </Button>
         <Button
           size="lg"

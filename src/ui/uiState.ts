@@ -5,6 +5,13 @@ export type Tab = 'train' | 'workouts' | 'progress' | 'you';
 export interface UI {
   tab: Tab;
   workoutsSeg: 'workouts' | 'plan' | 'history';
+  /** a brand-new workout: name first, offers "save and make another" */
+  builderNew: boolean;
+  /** when set, saving the new workout also puts it on this split day (Mon=0) */
+  builderDay: number | null;
+  splitWizard: boolean;
+  streakSheet: boolean;
+  rankSheet: boolean;
   progressSeg: 'overview' | 'lifts' | 'body';
   runner: boolean;
   summaryId: string | null;
@@ -23,6 +30,11 @@ let ui: UI = {
   runner: false,
   summaryId: null,
   builderId: null,
+  builderNew: false,
+  builderDay: null,
+  splitWizard: false,
+  streakSheet: false,
+  rankSheet: false,
   exerciseId: null,
   bodySheet: false,
   programSheet: false,

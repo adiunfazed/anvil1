@@ -3,6 +3,9 @@ import { ArrowLeft, BookmarkPlus, Trash2, Trophy } from 'lucide-react';
 import { bestSet, itemVolume, lastItem, workoutSets, workoutVolume } from '../lib/history';
 import { buildRecords, epley, prsInWorkout } from '../lib/records';
 import { uid } from '../lib/programs';
+import { pointsBySession, rankFor } from '../lib/rank';
+import { MIN_SETS, streakInfo } from '../lib/streak';
+import { Flame, RankEmblem, rankText } from '../ui/ranks';
 import type { Template, Workout } from '../lib/types';
 import { fmtDuration, fmtVolume, fmtWeight, other, trim } from '../lib/units';
 import { deleteDoc, putDoc, useStore } from '../store/store';
@@ -81,6 +84,8 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
           <Tile label={workoutSets(w) === 1 ? 'set' : 'sets'} value={String(workoutSets(w))} />
           <Tile label={`${unit} lifted`} value={fmtVolume(vol, unit)} sub={`${fmtVolume(vol, o)} ${o}`} />
         </div>
+
+        <StandingCard w={w} all={all} />
 
         {beaten.length > 0 && (
           <div className="mt-4 p-4 rounded-[14px] bg-gold text-on-gold">
@@ -198,6 +203,55 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
         }}
       />
     </>
+  );
+}
+
+/** What this session did for your rank and streak. Worked out from history, like everything else. */
+function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
+  const info = useMemo(() => {
+    const pts = pointsBySession(all);
+    const mine = pts.find((p) => p.workoutId === w.id) ?? null;
+    const before = pts.filter((p) => p.at < w.startedAt).reduce((a, p) => a + p.total, 0);
+    return { mine, from: rankFor(before), to: rankFor(before + (mine?.total ?? 0)) };
+  }, [all, w]);
+  const sameDay = new Date(w.startedAt).toDateString() === new Date().toDateString();
+  const streak = useStore((s) => (sameDay ? streakInfo(s.workouts, s.settings.schedule).current : 0));
+  if (!info.mine)
+    return (
+      <Card tone="sunk" className="mt-4 p-4 text-[14px] text-muted leading-snug">
+        Workouts with at least {MIN_SETS} sets earn forge points and count for your streak. This one had fewer.
+      </Card>
+    );
+  const up = info.to.rank.key !== info.from.rank.key;
+  return (
+    <Card className={cx('mt-4 p-4 flex items-center gap-4', up && 'border-accent/50')}>
+      <RankEmblem rank={info.to.rank.key} size={up ? 64 : 48} />
+      <div className="flex-1 min-w-0">
+        {up ? (
+          <>
+            <div className="text-[13px] font-bold text-accent-ink">New rank</div>
+            <div className="display text-[22px]" style={{ color: rankText(info.to.rank.key) }}>
+              {info.to.rank.name}
+            </div>
+          </>
+        ) : (
+          <div className="text-[14px] text-muted">
+            <span className="text-ink font-bold">{info.to.rank.name}</span>
+            {info.to.next ? `, ${info.to.toNext} to ${info.to.next.name}` : ''}
+          </div>
+        )}
+        <div className="display text-[18px] text-ink num mt-0.5">
+          +{info.mine.total} <span className="text-[13px] text-muted">forge points</span>
+        </div>
+      </div>
+      {sameDay && streak > 0 && (
+        <div className="flex flex-col items-center shrink-0">
+          <Flame size={28} />
+          <span className="display text-[16px] text-ink num">{streak}</span>
+          <span className="text-[10px] font-semibold text-muted">day streak</span>
+        </div>
+      )}
+    </Card>
   );
 }
 

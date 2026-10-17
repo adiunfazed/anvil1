@@ -1,18 +1,36 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Link2, Link2Off, MoreVertical, Play, Plus, StickyNote, Timer, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Link2, Link2Off, MoreVertical, Play, Plus, StickyNote, Timer, Trash2, X } from 'lucide-react';
 import { newItem, templateSummary, uid } from '../lib/programs';
 import type { PlanSet, Template, TemplateItem, Unit } from '../lib/types';
 import { fmtSecs, fmtVolume, fmtWeight, fromDisplay, other } from '../lib/units';
-import { deleteDoc, getState, lookupExercise, putDoc, useStore } from '../store/store';
+import { deleteDoc, getState, lookupExercise, putDoc, saveSettings, useStore } from '../store/store';
 import { Button, Card, cx, IconButton, Screen, Sheet, toast } from '../ui/kit';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
-import { setUI, useUI } from '../ui/uiState';
+import { getUI, setUI, useUI } from '../ui/uiState';
 import { ExercisePicker } from './Picker';
 import { MenuRow } from './Workouts';
 import { beginWorkout } from './Train';
 
 export const REST_PRESETS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+
+const QUICK_NAMES = ['Push', 'Pull', 'Legs', 'Upper', 'Lower', 'Full body', 'Chest', 'Back', 'Shoulders', 'Arms'];
+
+/** Create an empty workout and open it, name first. `day` (Mon=0) also puts it on the split. */
+export function createWorkout(day: number | null = null) {
+  const t: Template = { id: uid(), name: 'New workout', items: [], updatedAt: Date.now() };
+  putDoc('templates', t);
+  play('select');
+  setUI({ builderId: t.id, builderNew: true, builderDay: day });
+}
+
+function assignDay(id: string, day: number | null) {
+  if (day === null) return;
+  const st = getState().settings;
+  const week = [...st.schedule.week];
+  week[day] = id;
+  saveSettings({ schedule: { ...st.schedule, kind: 'weekly', week }, weeklyTarget: Math.max(1, week.filter(Boolean).length) });
+}
 
 export function Builder() {
   const id = useUI((u) => u.builderId);
@@ -22,25 +40,33 @@ export function Builder() {
       open={!!id && !!t}
       onOpenChange={(v) => {
         if (v) return;
-        // an untouched "New workout" with nothing in it isn't worth keeping
         const cur = getState().templates.find((x) => x.id === id);
-        if (cur && !cur.items.length && cur.name === 'New workout') deleteDoc('templates', cur.id);
-        setUI({ builderId: null });
+        // a new workout left with nothing in it isn't worth keeping
+        if (cur && !cur.deleted && !cur.items.length && cur.name === 'New workout') deleteDoc('templates', cur.id);
+        else if (cur && !cur.deleted && cur.name === 'New workout') putDoc('templates', { ...cur, name: 'Untitled workout' });
+        // leaving a new workout with exercises in it keeps it, on its day too
+        const u = getUI();
+        if (cur && !cur.deleted && cur.items.length && u.builderNew) assignDay(cur.id, u.builderDay);
+        setUI({ builderId: null, builderNew: false, builderDay: null });
       }}
     >
-      {(close) => (t ? <BuilderBody t={t} close={close} /> : null)}
+      {(close) => (t ? <BuilderBody key={t.id} t={t} close={close} /> : null)}
     </Screen>
   );
 }
 
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
 function BuilderBody({ t, close }: { t: Template; close: () => void }) {
   const unit = useStore((s) => s.settings.unit);
+  const isNew = useUI((u) => u.builderNew);
+  const day = useUI((u) => u.builderDay);
   const [picker, setPicker] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
   const [restFor, setRestFor] = useState<number | null>(null);
   const [noteFor, setNoteFor] = useState<number | null>(null);
-  const [name, setName] = useState(t.name);
-  useEffect(() => setName(t.name), [t.id]);
+  const [name, setName] = useState(t.name === 'New workout' ? '' : t.name);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const save = (patch: Partial<Template>) => {
     const cur = getState().templates.find((x) => x.id === t.id) ?? t;
@@ -50,6 +76,10 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
     const cur = getState().templates.find((x) => x.id === t.id) ?? t;
     save({ items: fn(cur.items.map((i) => ({ ...i, sets: [...i.sets] }))) });
   };
+  const commitName = () => {
+    const n = name.trim().slice(0, 60);
+    if (n && n !== t.name) save({ name: n });
+  };
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const i of t.items) m.set(i.exerciseId, (m.get(i.exerciseId) ?? 0) + 1);
@@ -57,54 +87,102 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
   }, [t.items]);
   const sum = templateSummary(t, lookupExercise);
 
+  /** Validate and save a new workout. Returns false (and says why) if it isn't ready. */
+  const finishNew = (): boolean => {
+    const n = name.trim().slice(0, 60);
+    if (!n) {
+      toast('Give this workout a name first');
+      nameRef.current?.focus();
+      return false;
+    }
+    if (!t.items.length) {
+      toast('Add at least one exercise');
+      return false;
+    }
+    save({ name: n });
+    assignDay(t.id, day);
+    play('log');
+    return true;
+  };
+
   return (
     <>
       <div className="pt-safe bg-ground">
         <div className="flex items-center gap-2 px-2 pt-2 h-12">
-          <IconButton label="Back" onClick={close} filled>
+          <IconButton label="Back" onClick={() => (commitName(), close())} filled>
             <ArrowLeft size={22} />
           </IconButton>
-          <input
-            aria-label="Workout name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => name.trim() && name.trim() !== t.name && save({ name: name.trim() })}
-            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            className="display flex-1 min-w-0 bg-transparent text-[19px] text-ink outline-none px-2 rounded-[12px] focus:bg-sunk h-12"
-          />
-          <Button
-            kind="primary"
-            size="sm"
-            className="!px-4"
-            disabled={!t.items.length}
-            onClick={() => {
-              if (name.trim() && name.trim() !== t.name) save({ name: name.trim() });
-              const latest = getState().templates.find((x) => x.id === t.id)!;
-              close();
-              beginWorkout(latest);
-            }}
-          >
-            <Play size={16} fill="currentColor" /> Start
-          </Button>
-        </div>
-        <div className="flex gap-4 px-4 pb-3 text-[14px] text-muted num">
-          <span>
-            <b className="text-ink font-bold">{t.items.length}</b> exercises
-          </span>
-          <span>
-            <b className="text-ink font-bold">{sum.sets}</b> sets
-          </span>
-          {sum.volumeKg !== null && (
-            <span>
-              <b className="text-ink font-bold">{fmtVolume(sum.volumeKg, unit)}</b> {unit}
-            </span>
+          <div className="flex-1 min-w-0 px-1">
+            <div className="text-[15px] font-bold text-ink truncate">{isNew ? 'New workout' : 'Edit workout'}</div>
+            {day !== null && <div className="text-[12px] font-semibold text-accent-ink">For {DAY_NAMES[day]}</div>}
+          </div>
+          {!isNew && (
+            <Button
+              kind="primary"
+              size="sm"
+              className="!px-4"
+              disabled={!t.items.length}
+              onClick={() => {
+                commitName();
+                const latest = getState().templates.find((x) => x.id === t.id)!;
+                close();
+                beginWorkout(latest);
+              }}
+            >
+              <Play size={16} fill="currentColor" /> Start
+            </Button>
           )}
-          <span>~{sum.minutes} min</span>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pt-1 pb-28">
-        {t.items.length === 0 && <div className="text-center py-14 px-6"><div className="display text-[20px] text-ink">No exercises yet</div><p className="text-muted text-[15px] mt-2">Add exercises, then plan the weight and reps for each set.</p></div>}
+      <div className="flex-1 overflow-y-auto px-3 pt-2 pb-8">
+        <Card className="p-4">
+          <label htmlFor="wname" className="text-[13px] font-semibold text-muted">
+            Workout name
+          </label>
+          <input
+            id="wname"
+            ref={nameRef}
+            aria-label="Workout name"
+            autoFocus={isNew && !name}
+            value={name}
+            maxLength={60}
+            placeholder="e.g. Push day"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            className="display mt-1.5 w-full h-12 px-3.5 rounded-[12px] bg-sunk border-2 border-transparent focus:border-accent text-[20px] text-ink outline-none placeholder:text-dim placeholder:font-semibold"
+          />
+          {isNew && !name.trim() && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {QUICK_NAMES.map((q) => (
+                <button key={q} onClick={() => (play('select'), setName(q), save({ name: q }))} className="btn h-8 px-3 rounded-full border border-rule text-[13px] font-semibold text-muted active:text-ink">
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <div className="mt-6 mb-2.5 px-1 flex items-baseline justify-between">
+          <span className="display text-[17px] text-ink">Exercises</span>
+          {t.items.length > 0 && (
+            <span className="text-[13px] text-muted num">
+              {t.items.length} · {sum.sets} sets · ~{sum.minutes} min
+              {sum.volumeKg !== null && <> · {fmtVolume(sum.volumeKg, unit)} {unit}</>}
+            </span>
+          )}
+        </div>
+
+        {t.items.length === 0 && (
+          <button onClick={() => setPicker(true)} className="btn w-full rounded-[16px] border-2 border-dashed border-rule-strong py-9 flex flex-col items-center gap-2 text-center active:bg-sunk">
+            <span className="w-11 h-11 rounded-full btn-primary flex items-center justify-center">
+              <Plus size={22} strokeWidth={2.6} />
+            </span>
+            <span className="text-[15px] font-bold text-ink">Add exercises</span>
+            <span className="text-[13px] text-muted px-8">Pick as many as you like. You can set weight and reps after.</span>
+          </button>
+        )}
         {t.items.map((it, idx) => {
           const ex = lookupExercise(it.exerciseId);
           const inGroup = !!it.group;
@@ -165,10 +243,43 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
             </div>
           );
         })}
-        <Button kind="primary" size="lg" className="w-full" onClick={() => setPicker(true)}>
-          <Plus size={18} /> Add exercise
-        </Button>
+        {t.items.length > 0 && (
+          <Button size="lg" className="w-full" onClick={() => setPicker(true)}>
+            <Plus size={18} strokeWidth={2.5} /> Add exercise
+          </Button>
+        )}
       </div>
+
+      {isNew && (
+        <div className="shrink-0 border-t border-rule bg-ground px-3 pt-3 pb-safe">
+          <div className="flex gap-2 pb-3">
+            <Button
+              size="lg"
+              className="flex-1"
+              onClick={() => {
+                if (!finishNew()) return;
+                toast(`Saved ${name.trim()}`);
+                createWorkout(null);
+              }}
+            >
+              Save, make another
+            </Button>
+            <Button
+              kind="primary"
+              size="lg"
+              className="flex-1"
+              onClick={() => {
+                if (!finishNew()) return;
+                toast(day !== null ? `${name.trim()} is on ${DAY_NAMES[day]}` : `Saved ${name.trim()}`);
+                setUI({ builderNew: false });
+                close();
+              }}
+            >
+              <Check size={18} strokeWidth={3} /> Save
+            </Button>
+          </div>
+        </div>
+      )}
 
       <ExercisePicker
         open={picker}
@@ -176,7 +287,6 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
         counts={counts}
         onAdd={(ex) => {
           setItems((xs) => [...xs, newItem(ex)]);
-          toast(`Added ${ex.name}`);
         }}
       />
 

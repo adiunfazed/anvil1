@@ -15,6 +15,7 @@ import { play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
 import { NoteSheet, RestSheet } from './Builder';
 import { ExercisePicker } from './Picker';
+import { rankInfo } from '../lib/rank';
 import { MenuRow } from './Workouts';
 
 export const CAMERA_MOVES = new Map(Object.values(MOVEMENTS).map((m) => [m.exerciseId, m.key]));
@@ -237,6 +238,13 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
   const [discard, setDiscard] = useState(false);
   const [menu, setMenu] = useState(false);
   const [rename, setRename] = useState(false);
+  // a brand-new empty session goes straight to choosing exercises
+  useEffect(() => {
+    if (w.items.length === 0 && Date.now() - w.startedAt < 4000) {
+      const t = setTimeout(() => setPicker(true), 250);
+      return () => clearTimeout(t);
+    }
+  }, []);
   const total = w.items.reduce((a, i) => a + i.sets.length, 0);
   const done = w.items.reduce((a, i) => a + i.sets.filter((s) => s.done).length, 0);
   const counts = useMemo(() => {
@@ -256,6 +264,9 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
             <div className="text-[13px] font-semibold text-muted num">{fmtDuration(now - w.startedAt)}</div>
             <div className="text-[15px] font-bold text-ink truncate leading-tight">{w.name}</div>
           </button>
+          <Button kind="ghost" size="sm" className="!px-2.5 !text-danger" onClick={() => setDiscard(true)}>
+            Cancel
+          </Button>
           <Button kind="primary" size="sm" className="!px-5" onClick={() => setFinish(true)}>
             Finish
           </Button>
@@ -272,12 +283,7 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 pt-1 pb-32">
-        {w.items.length === 0 && (
-          <div className="text-center py-14 px-6">
-            <div className="display text-[20px] text-ink">Empty session</div>
-            <div className="text-[15px] text-muted mt-2">Add exercises as you go, in any order.</div>
-          </div>
-        )}
+        {w.items.length === 0 && <EmptyStart onPick={() => setPicker(true)} />}
         {w.items.map((it, idx) => {
           const groupStart = it.group && w.items[idx - 1]?.group !== it.group;
           const linked = it.group && w.items[idx + 1]?.group === it.group;
@@ -288,9 +294,11 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
             </div>
           );
         })}
-        <Button size="lg" className="w-full mt-1" onClick={() => setPicker(true)}>
-          <Plus size={20} strokeWidth={2.5} /> Add exercise
-        </Button>
+        {w.items.length > 0 && (
+          <Button size="lg" className="w-full mt-1" onClick={() => setPicker(true)}>
+            <Plus size={20} strokeWidth={2.5} /> Add exercise
+          </Button>
+        )}
       </div>
 
       <ExercisePicker
@@ -300,7 +308,6 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
         onAdd={(ex) => {
           putExercise(ex);
           mutate((x) => x.items.push(itemFromExercise(ex, getState().workouts)));
-          toast(`Added ${ex.name}`);
         }}
       />
       <FinishSheet open={finish} onOpenChange={setFinish} w={w} />
@@ -308,25 +315,81 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
         <div className="flex flex-col">
           <MenuRow icon={<SpotrMark size={20} />} label="Ask Spotr" onClick={() => (back(), setUI({ spotr: true }))} />
           <MenuRow icon={<StickyNote size={18} />} label="Rename session" onClick={() => (back(), setRename(true))} />
-          <MenuRow icon={<Trash2 size={18} />} label="Discard session" detail="Nothing from this session will be saved." danger onClick={() => (back(), setDiscard(true))} />
+          <MenuRow icon={<Trash2 size={18} />} label="Cancel workout" detail="Nothing from this session will be saved." danger onClick={() => (back(), setDiscard(true))} />
         </div>
       </Sheet>
       <RenameSheet open={rename} onOpenChange={setRename} value={w.name} onSave={(n) => (mutate((x) => (x.name = n)), back())} />
       <Confirm
         open={discard}
         onOpenChange={setDiscard}
-        title="Discard this session?"
-        body={done ? `${done} logged set${done > 1 ? 's' : ''} will be thrown away. This can't be undone.` : 'Nothing has been logged yet.'}
-        confirm="Discard"
+        title="Cancel this workout?"
+        body={done ? `${done} ticked set${done > 1 ? 's' : ''} will be thrown away and nothing is saved. This can't be undone.` : 'Nothing is logged yet, so nothing is lost.'}
+        confirm="Cancel workout"
+        cancel="Keep going"
         danger
-        onConfirm={() => {
-          play('remove');
-          clearRest();
-          setActive(null);
-          setUI({ runner: false });
-        }}
+        onConfirm={cancelWorkout}
       />
     </>
+  );
+}
+
+export function cancelWorkout() {
+  play('remove');
+  clearRest();
+  setActive(null);
+  setUI({ runner: false });
+  toast('Workout cancelled');
+}
+
+/** First screen of an empty session: one big way in, plus the lifts you do most, one tap each. */
+function EmptyStart({ onPick }: { onPick: () => void }) {
+  const ws = useStore((s) => s.workouts);
+  const recent = useMemo(() => {
+    const seen = new Map<string, { id: string; name: string; n: number; last: number }>();
+    for (const x of ws) {
+      if (x.deleted || !x.endedAt) continue;
+      for (const it of x.items) {
+        const e = seen.get(it.exerciseId) ?? { id: it.exerciseId, name: it.name, n: 0, last: 0 };
+        e.n++;
+        e.last = Math.max(e.last, x.startedAt);
+        seen.set(it.exerciseId, e);
+      }
+    }
+    return [...seen.values()].sort((a, b) => b.last - a.last || b.n - a.n).slice(0, 8);
+  }, [ws]);
+  return (
+    <div className="pt-4">
+      <button onClick={() => (play('select'), onPick())} className="btn w-full rounded-[18px] border-2 border-dashed border-rule-strong py-10 flex flex-col items-center gap-2.5 text-center active:bg-sunk">
+        <span className="w-12 h-12 rounded-full btn-primary flex items-center justify-center">
+          <Plus size={24} strokeWidth={2.6} />
+        </span>
+        <span className="display text-[18px] text-ink">Add your first exercise</span>
+        <span className="text-[14px] text-muted px-8">Search 240+ lifts or type your own. Add as many as you want.</span>
+      </button>
+      {recent.length > 0 && (
+        <div className="mt-6">
+          <div className="text-[13px] font-semibold text-muted px-1 mb-2.5">Recent</div>
+          <div className="flex flex-wrap gap-2">
+            {recent.map((r) => {
+              const ex = lookupExercise(r.id);
+              if (!ex) return null;
+              return (
+                <button
+                  key={r.id}
+                  onClick={() => {
+                    play('add');
+                    mutate((x) => x.items.push(itemFromExercise(ex, getState().workouts)));
+                  }}
+                  className="btn h-10 pl-3 pr-3.5 rounded-full bg-surface border border-rule text-[14px] font-semibold text-ink inline-flex items-center gap-1.5"
+                >
+                  <Plus size={15} strokeWidth={2.6} className="text-accent" /> {r.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -957,7 +1020,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
     <Sheet open={open} onOpenChange={onOpenChange} title={done ? 'Finish session?' : 'Nothing logged yet'}>
       <p className="text-[15px] text-muted leading-snug">
         {done === 0
-          ? 'No sets are ticked, so there is nothing to save. You can keep going or discard the session.'
+          ? 'No sets are ticked yet, so there is nothing to save. Tick a set when you finish it.'
           : left > 0
             ? `${left} set${left > 1 ? 's' : ''} not ticked won't be saved — only what you actually did goes into your log.`
             : 'Every set is logged.'}
@@ -973,12 +1036,10 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
             className="flex-1"
             onClick={() => {
               back();
-              clearRest();
-              setActive(null);
-              setUI({ runner: false });
+              cancelWorkout();
             }}
           >
-            Discard
+            Cancel workout
           </Button>
         ) : (
           <Button kind="primary" size="lg" className="flex-1" onClick={() => finishWorkout()}>
@@ -1001,12 +1062,19 @@ export function finishWorkout() {
   };
   const st = getState();
   const before = sessionsInWeek(st.workouts, record.startedAt).length;
+  const rankBefore = rankInfo(st.workouts).rank;
   putDoc('workouts', record);
   clearRest();
   setActive(null);
+  const rankAfter = rankInfo(getState().workouts).rank;
   const target = st.settings.weeklyTarget;
-  play(before < target && before + 1 >= target ? 'weekGoal' : 'triad');
-  if (before < target && before + 1 >= target) setTimeout(() => toast('Weekly target hit'), 600);
+  if (rankAfter.key !== rankBefore.key) {
+    play('fanfare');
+    setTimeout(() => toast(`New rank: ${rankAfter.name}`), 600);
+  } else {
+    play(before < target && before + 1 >= target ? 'weekGoal' : 'triad');
+    if (before < target && before + 1 >= target) setTimeout(() => toast('Weekly target hit'), 600);
+  }
   back(); // finish sheet
   setUI({ runner: false, summaryId: record.id });
 }
