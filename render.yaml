@@ -46,3 +46,6 @@ services:
         sync: false
       - key: VITE_FIREBASE_APP_ID
         sync: false
+      # Spotr chat: the address of your Cloudflare Worker (see README → Spotr chat)
+      - key: VITE_COACH_ENDPOINT
+        sync: false

@@ -14,7 +14,7 @@
  *  - explained rejections; low confidence pauses and never guesses
  */
 
-export type MovementKey = 'pushup' | 'squat' | 'lunge' | 'glute-bridge' | 'calf-raise';
+export type MovementKey = 'pushup' | 'squat' | 'lunge' | 'glute-bridge' | 'calf-raise' | 'situp' | 'dip' | 'pullup';
 
 export interface Movement {
   key: MovementKey;
@@ -28,16 +28,27 @@ export interface Movement {
   minRepMs: number;
   minHoldMs: number; // time spent at/after the target before coming back
   bilateral: boolean; // true = both sides move together (squat, push-up)
-  hint: string; // framing hint
+  hint: string; // framing hint when tracking is lost
+  setup: string; // where to put the phone
+  shallow: string; // what to say when a rep doesn't reach the target
+  /** timed hold: which position is held ('start' = top/plank/hang, 'target' = bottom/top of the rep), null = no hold */
+  holdAt: 'start' | 'target' | null;
+  holdName: string; // what the hold is called in the log
 }
 
 export const MOVEMENTS: Record<MovementKey, Movement> = {
-  pushup: { key: 'pushup', name: 'Push-up', exerciseId: 'push-up', start: 160, target: 100, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 60, bilateral: true, hint: 'Phone on the floor to your side, whole body in frame.' },
-  squat: { key: 'squat', name: 'Squat', exerciseId: 'bodyweight-squat', start: 165, target: 105, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: true, hint: 'Stand side-on, 2–3 m away, head to feet in frame.' },
-  lunge: { key: 'lunge', name: 'Lunge', exerciseId: 'lunge', start: 165, target: 110, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: false, hint: 'Stand side-on, 2–3 m away, both legs in frame.' },
-  'glute-bridge': { key: 'glute-bridge', name: 'Glute bridge', exerciseId: 'glute-bridge', start: 125, target: 165, anchorMax: 10, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 100, bilateral: true, hint: 'Phone at hip height, side-on, shoulders to feet in frame.' },
-  'calf-raise': { key: 'calf-raise', name: 'Calf raise', exerciseId: 'bodyweight-calf-raise', start: 0, target: 9, anchorMax: 3, returnTol: 3, armTol: 3, minRepMs: 600, minHoldMs: 80, bilateral: true, hint: 'Side-on, feet clearly visible, good light.' },
+  pushup: { key: 'pushup', name: 'Push-up', exerciseId: 'push-up', start: 160, target: 100, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 60, bilateral: true, hint: 'Move back so your whole body is in frame.', setup: 'Phone on the floor, 2 m to your side, whole body in view.', shallow: 'Go lower', holdAt: 'start', holdName: 'High Plank' },
+  squat: { key: 'squat', name: 'Squat', exerciseId: 'bodyweight-squat', start: 165, target: 105, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: true, hint: 'Step back so your hips, knees and feet are in frame.', setup: 'Stand side-on, 2–3 m away, head to feet in view.', shallow: 'Go lower', holdAt: 'target', holdName: 'Squat Hold' },
+  lunge: { key: 'lunge', name: 'Lunge', exerciseId: 'lunge', start: 165, target: 110, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: false, hint: 'Step back so both legs are in frame.', setup: 'Stand side-on, 2–3 m away, both legs in view.', shallow: 'Go lower', holdAt: 'target', holdName: 'Split Squat Hold' },
+  'glute-bridge': { key: 'glute-bridge', name: 'Glute bridge', exerciseId: 'glute-bridge', start: 125, target: 165, anchorMax: 10, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 100, bilateral: true, hint: 'Keep shoulders, hips and knees in frame.', setup: 'Phone on the floor at hip height, side-on.', shallow: 'Hips higher', holdAt: 'target', holdName: 'Glute Bridge Hold' },
+  'calf-raise': { key: 'calf-raise', name: 'Calf raise', exerciseId: 'bodyweight-calf-raise', start: 0, target: 9, anchorMax: 3, returnTol: 3, armTol: 3, minRepMs: 600, minHoldMs: 80, bilateral: true, hint: 'Keep your feet and knees in frame, with good light.', setup: 'Phone low, side-on, feet clearly visible.', shallow: 'Rise higher', holdAt: 'target', holdName: 'Calf Raise Hold' },
+  situp: { key: 'situp', name: 'Sit-up', exerciseId: 'sit-up', start: 125, target: 70, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 900, minHoldMs: 60, bilateral: true, hint: 'Keep shoulders, hips and knees in frame.', setup: 'Phone on the floor, 2 m to your side.', shallow: 'Come all the way up', holdAt: null, holdName: '' },
+  dip: { key: 'dip', name: 'Dip', exerciseId: 'chest-dip', start: 160, target: 95, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 60, bilateral: true, hint: 'Keep shoulders, elbows and hands in frame.', setup: 'Phone at chest height, side-on, 2 m away.', shallow: 'Go lower', holdAt: 'start', holdName: 'Dip Support Hold' },
+  pullup: { key: 'pullup', name: 'Pull-up', exerciseId: 'pull-up', start: 160, target: 80, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: true, hint: 'Step the phone back so hands, elbows and shoulders are in frame.', setup: 'Phone on the floor 2–3 m in front, angled up at the bar.', shallow: 'Pull higher', holdAt: 'start', holdName: 'Dead Hang' },
 };
+
+/** Order shown in the app. */
+export const MOVEMENT_ORDER: MovementKey[] = ['pushup', 'squat', 'lunge', 'glute-bridge', 'calf-raise', 'situp', 'dip', 'pullup'];
 
 export interface SideReading {
   value: number | null;
@@ -223,7 +234,7 @@ export class RepCounter {
       if (this.m.key === 'lunge' && sawStance && this.maxSplit < 0.35) ev.push({ type: 'reject', reason: 'That looked like a squat' });
       else if (this.m.key === 'squat' && this.maxSplit >= 0.6) ev.push({ type: 'reject', reason: 'That looked like a lunge' });
       else if (this.reachedAt === null) {
-        if (this.maxDepth - this.offset >= this.D * 0.4) ev.push({ type: 'reject', reason: this.dir > 0 ? 'Go lower' : 'Go higher' });
+        if (this.maxDepth - this.offset >= this.D * 0.4) ev.push({ type: 'reject', reason: this.m.shallow });
         // tiny movements are ignored silently (shifting feet, breathing)
       } else if (dur < this.m.minRepMs || held < this.m.minHoldMs) {
         ev.push({ type: 'reject', reason: 'Slow down' });
@@ -234,6 +245,131 @@ export class RepCounter {
       }
       this.maxDepth = 0;
       this.reachedAt = null;
+    }
+    return ev;
+  }
+}
+
+// ---------- timed holds ----------
+
+export type HoldEvent =
+  | { type: 'armed' }
+  | { type: 'second'; seconds: number }
+  | { type: 'out'; reason: string }
+  | { type: 'back' }
+  | { type: 'paused'; hint: string }
+  | { type: 'resumed' }
+  | { type: 'complete'; seconds: number };
+
+/**
+ * Times a hold. Same gates as reps: 0.9 s in position before the clock starts, median-of-3
+ * smoothing, low confidence pauses the clock and never guesses, and time only counts on frames
+ * where the position is actually seen. Leaving the position stops the clock (it doesn't reset).
+ */
+export class HoldTimer {
+  readonly m: Movement;
+  readonly targetMs: number;
+  heldMs = 0;
+  phase: 'arming' | 'holding' | 'out' = 'arming';
+  paused = false;
+  private dir: number;
+  private D: number;
+  private buf: Record<Side, number[]> = { left: [], right: [] };
+  private inSince: number | null = null;
+  private lastT: number | null = null;
+  private lowSince: number | null = null;
+  private outSince: number | null = null;
+
+  constructor(m: Movement, seconds: number) {
+    if (!m.holdAt) throw new Error(`${m.name} has no hold`);
+    this.m = m;
+    this.targetMs = Math.max(1, Math.floor(seconds)) * 1000;
+    this.dir = m.target < m.start ? 1 : -1;
+    this.D = Math.abs(m.start - m.target);
+  }
+  get seconds(): number {
+    return Math.floor(this.heldMs / 1000);
+  }
+  get done(): boolean {
+    return this.heldMs >= this.targetMs;
+  }
+  private smooth(side: Side, v: number | null, conf: number): number | null {
+    const b = this.buf[side];
+    if (v === null || conf < MIN_CONF) {
+      b.length = 0;
+      return null;
+    }
+    b.push(v);
+    if (b.length > 3) b.shift();
+    if (b.length < 3) return null;
+    return [...b].sort((a, c) => a - c)[1];
+  }
+  /** is this depth inside the held position? */
+  private inZone(d: number): boolean {
+    if (this.m.holdAt === 'target') return d >= this.D - Math.max(this.m.returnTol, this.D * 0.2);
+    return d <= this.m.anchorMax + this.m.armTol && d >= -this.m.armTol * 2;
+  }
+  push(f: Frame): HoldEvent[] {
+    const ev: HoldEvent[] = [];
+    if (this.done) return ev;
+    const L = this.smooth('left', f.left.value, f.left.conf);
+    const R = this.smooth('right', f.right.value, f.right.conf);
+    const depth = (v: number) => (this.m.start - v) * this.dir;
+    const ds = [L, R].filter((x): x is number => x !== null).map(depth);
+    const prevT = this.lastT;
+    this.lastT = f.t;
+    if (!ds.length) {
+      this.lastT = null; // time on unseen frames never counts
+      if (this.lowSince === null) this.lowSince = f.t;
+      if (!this.paused && f.t - this.lowSince >= LOST_MS) {
+        this.paused = true;
+        this.inSince = null;
+        ev.push({ type: 'paused', hint: this.m.hint });
+      }
+      return ev;
+    }
+    this.lowSince = null;
+    if (this.paused) {
+      this.paused = false;
+      ev.push({ type: 'resumed' });
+    }
+    // bilateral: average; unilateral (lunge): the deeper side is the working leg
+    const d = this.m.bilateral ? ds.reduce((a, b) => a + b, 0) / ds.length : Math.max(...ds);
+    const zone = this.inZone(d);
+
+    if (this.phase === 'arming') {
+      if (!zone) {
+        this.inSince = null;
+        return ev;
+      }
+      if (this.inSince === null) this.inSince = f.t;
+      if (f.t - this.inSince >= ARM_MS) {
+        this.phase = 'holding';
+        ev.push({ type: 'armed' });
+      }
+      return ev;
+    }
+
+    if (!zone) {
+      this.lastT = null;
+      if (this.outSince === null) this.outSince = f.t;
+      if (this.phase === 'holding' && f.t - this.outSince >= 200) {
+        this.phase = 'out';
+        ev.push({ type: 'out', reason: this.m.holdAt === 'target' ? this.m.shallow : 'Back into position' });
+      }
+      return ev;
+    }
+    this.outSince = null;
+    if (this.phase === 'out') {
+      this.phase = 'holding';
+      ev.push({ type: 'back' });
+      return ev; // the clock restarts from the next frame seen in position
+    }
+    if (prevT !== null) {
+      const before = this.seconds;
+      this.heldMs = Math.min(this.targetMs, this.heldMs + Math.min(100, Math.max(0, f.t - prevT)));
+      if (this.seconds > before) ev.push({ type: 'second', seconds: this.seconds });
+      if (this.done) ev.push({ type: 'complete', seconds: this.seconds });
     }
     return ev;
   }

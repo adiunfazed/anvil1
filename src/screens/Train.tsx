@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, Check, Moon, Play, Plus, Repeat2 } from 'lucide-react';
+import { CalendarDays, Check, ChevronRight, Moon, Play, Plus, Repeat2, ScanLine } from 'lucide-react';
 import { sessionsInWeek, workoutSets, workoutVolume, weekStreak } from '../lib/history';
 import { DAY_SHORT, mondayIndex, templateSummary, today } from '../lib/programs';
 import { startWorkout } from '../lib/session';
@@ -89,6 +89,7 @@ export function TrainTab() {
         </Card>
       )}
 
+      <HandsFreeCard />
       <ThisWeek />
       <MyWorkouts templates={templates} todayId={todayT?.id ?? null} />
       <StreakSheet />
@@ -233,6 +234,21 @@ function ThisWeek() {
         </div>
       </Card>
     </section>
+  );
+}
+
+function HandsFreeCard() {
+  return (
+    <button onClick={() => (play('select'), setUI({ handsFree: true }))} className="btn mt-3 w-full flex items-center gap-3.5 p-4 rounded-[16px] bg-surface border border-rule text-left">
+      <span className="w-11 h-11 rounded-[12px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">
+        <ScanLine size={22} />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[16px] font-bold text-ink">Hands-free</span>
+        <span className="block text-[13px] text-muted mt-0.5 leading-snug">Push-ups, squats, pull-ups and more, counted by your camera</span>
+      </span>
+      <ChevronRight size={19} className="text-dim shrink-0" />
+    </button>
   );
 }
 

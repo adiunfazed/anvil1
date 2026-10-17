@@ -1,0 +1,11 @@
+# Optional: deploy from your computer instead of pasting into the dashboard.
+#   npm i -g wrangler && wrangler login
+#   wrangler secret put GROQ_API_KEY
+#   wrangler deploy
+name = "anvil-coach"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "your-firebase-project-id"
+ALLOWED_ORIGINS = "https://your-app.onrender.com"

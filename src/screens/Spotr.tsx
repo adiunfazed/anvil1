@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Info } from 'lucide-react';
 import { topInsight, type CoachAction } from '../lib/coach';
-import { COACH_RULES, coachContext } from '../lib/coachContext';
+import { coachContext } from '../lib/coachContext';
+import { idToken, onAuth, type AuthUser } from '../store/sync';
 import { buildRecords } from '../lib/records';
 import { alive, dismiss, lookupExercise, useStore } from '../store/store';
 import { Button, Card, cx, Sheet } from '../ui/kit';
@@ -22,7 +23,7 @@ export function Spotr() {
     [s.workouts, s.templates, s.settings, s.profile, s.body, book, s.dismissed],
   );
   // in the runner Spotr lives in the header so it can never cover the set table
-  const hideBubble = ui.tab !== 'train' || !!ui.camera || !!ui.builderId || !!ui.summaryId || (ui.runner && !!s.active);
+  const hideBubble = ui.tab !== 'train' || ui.handsFree || !!ui.builderId || !!ui.summaryId || (ui.runner && !!s.active);
   return (
     <>
       {!hideBubble && <Bubble dot={!!insight} bottom={92} onTap={() => setUI({ spotr: true })} />}
@@ -82,6 +83,8 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
   const s = useStore((x) => x);
   const [why, setWhy] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  useEffect(() => onAuth(setUser), []);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -122,13 +125,18 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
     setQ('');
     setBusy(true);
     try {
+      const token = await idToken();
+      if (!token) throw new Error('signed out');
       const res = await fetch(ENDPOINT, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ system: COACH_RULES, context: coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book), messages: next.slice(-10) }),
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ context: coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book), messages: next.slice(-10) }),
       });
-      if (!res.ok) throw new Error(String(res.status));
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMsgs((m) => [...m, { role: 'assistant', text: data.reply ?? (res.status === 401 ? 'Sign in again to keep chatting.' : 'I couldn’t reach the coach server. Try again in a moment.') }]);
+        return;
+      }
       setMsgs((m) => [...m, { role: 'assistant', text: String(data.reply ?? '').slice(0, 2000) || "I don't have an answer for that." }]);
     } catch {
       setMsgs((m) => [...m, { role: 'assistant', text: navigator.onLine ? 'I couldn’t reach the coach server. Try again in a moment.' : 'You’re offline. Chat needs a connection — the tip above still works offline.' }]);
@@ -164,7 +172,15 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
       )}
 
       <div className="mt-5">
-        {ENDPOINT ? (
+        {ENDPOINT && !user ? (
+          <div className="rounded-[14px] bg-sunk p-4">
+            <div className="text-[15px] font-semibold text-ink">Chat with Spotr</div>
+            <p className="text-[14px] text-muted mt-1">Sign in to ask questions about your training. Spotr only sees your own numbers.</p>
+            <Button className="mt-3" size="sm" onClick={() => (back(), setUI({ tab: 'you' }))}>
+              Sign in
+            </Button>
+          </div>
+        ) : ENDPOINT ? (
           <>
             <div className="flex flex-col gap-2">
               {msgs.length === 0 && <p className="text-[14px] text-dim">Ask about form, swaps, or what to do today.</p>}
@@ -191,7 +207,7 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
             </div>
           </>
         ) : (
-          <p className="text-[14px] text-dim">Chat turns on once the coach server is connected. Tips above work offline.</p>
+          <p className="text-[14px] text-dim">Chat isn’t switched on for this app yet. The tips above work offline.</p>
         )}
       </div>
     </Sheet>

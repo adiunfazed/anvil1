@@ -131,5 +131,9 @@ export interface Settings {
   defaultRest: number;
   schedule: Schedule;
   syncBody: boolean;
+  /** hands-free: movements with the camera switched off (counted by hand) */
+  camOff: string[];
+  /** hands-free: count every movement by hand */
+  camManual: boolean;
   updatedAt: number;
 }

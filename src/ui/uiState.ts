@@ -20,7 +20,8 @@ export interface UI {
   bodySheet: boolean;
   programSheet: boolean;
   spotr: boolean;
-  camera: { itemUid: string } | null;
+  /** hands-free (camera rep counter) screen */
+  handsFree: boolean;
 }
 
 let ui: UI = {
@@ -39,7 +40,7 @@ let ui: UI = {
   bodySheet: false,
   programSheet: false,
   spotr: false,
-  camera: null,
+  handsFree: false,
 };
 const ls = new Set<() => void>();
 

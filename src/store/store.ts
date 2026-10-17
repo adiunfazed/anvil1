@@ -42,6 +42,8 @@ export function defaultSettings(): Settings {
     defaultRest: 90,
     schedule: { kind: 'none', week: [null, null, null, null, null, null, null], cycle: [], programName: null },
     syncBody: false,
+    camOff: [],
+    camManual: false,
     updatedAt: 0,
   };
 }
@@ -69,6 +71,8 @@ export function normaliseSettings(raw: any): Settings {
     defaultRest: cleanNum(raw.defaultRest, ...LIMITS.rest, 1) ?? d.defaultRest,
     schedule: normaliseSchedule(sch),
     syncBody: raw.syncBody === true,
+    camOff: Array.isArray(raw.camOff) ? raw.camOff.filter((x: any) => typeof x === 'string').slice(0, 20) : [],
+    camManual: raw.camManual === true,
     updatedAt: cleanNum(raw.updatedAt, 0, 1e13) ?? 0,
   };
 }

@@ -234,6 +234,18 @@ export async function resetPassword(email: string): Promise<void> {
   await f.auth.sendPasswordResetEmail(f.a, email);
 }
 
+/** A fresh Firebase ID token for the signed-in user, or null (guest / not configured). */
+export async function idToken(): Promise<string | null> {
+  const f = await load();
+  const u = f?.a.currentUser;
+  if (!u) return null;
+  try {
+    return await u.getIdToken();
+  } catch {
+    return null;
+  }
+}
+
 export async function signOut(): Promise<void> {
   const f = await load();
   if (f) await f.auth.signOut(f.a);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOVEMENTS, RepCounter, type Frame, type MovementKey, type RepEvent } from '../repEngine';
+import { HoldTimer, MOVEMENT_ORDER, MOVEMENTS, RepCounter, type Frame, type HoldEvent, type MovementKey, type RepEvent } from '../repEngine';
 
 // Deterministic PRNG so failures are reproducible.
 function rng(seed: number) {
@@ -97,7 +97,7 @@ describe('rep engine', () => {
   });
 
   it('50 simulated sets: no phantom reps, never over target', () => {
-    const keys: MovementKey[] = ['pushup', 'squat', 'lunge', 'glute-bridge', 'calf-raise'];
+    const keys: MovementKey[] = MOVEMENT_ORDER;
     const kinds: RepKind[] = ['good', 'good', 'good', 'half', 'fast', 'dropout'];
     let totalValid = 0;
     let totalCounted = 0;
@@ -149,4 +149,137 @@ describe('rep engine', () => {
     expect(c.count).toBe(0);
     expect(events.some((e) => e.type === 'reject' && e.reason === 'That looked like a squat')).toBe(true);
   });
+
+  it('every movement: shallow reps are rejected with its own words, clean reps all count', () => {
+    for (const key of MOVEMENT_ORDER) {
+      const { c, events } = run(key, 20, simulate(key, ['half', 'good', 'half', 'good', 'good'], 31));
+      expect(c.count, key).toBe(3);
+      const reasons = events.filter((e) => e.type === 'reject').map((e) => (e as any).reason);
+      expect(reasons, key).toContain(MOVEMENTS[key].shallow);
+    }
+  });
+
+  it('getting into position and standing still never counts, for every movement', () => {
+    for (const key of MOVEMENT_ORDER) {
+      const { c } = run(key, 20, simulate(key, [], 41, { spikes: true }));
+      expect(c.count, key).toBe(0);
+    }
+  });
+
+  it('alternating lunges: every rep on either leg counts', () => {
+    const reps = Array.from({ length: 12 }, () => 'good' as RepKind);
+    const { c } = run('lunge', 99, simulate('lunge', reps, 51, { alternate: true, spikes: true }));
+    expect(c.count).toBe(12);
+  });
+});
+
+// ---------- holds ----------
+
+function holdSim(key: MovementKey, plan: { kind: 'in' | 'out' | 'lost'; ms: number }[], seed: number) {
+  const m = MOVEMENTS[key];
+  const r = rng(seed);
+  const dir = m.target < m.start ? 1 : -1;
+  const D = Math.abs(m.start - m.target);
+  const scale = D / 60;
+  const inV = m.holdAt === 'target' ? m.target - dir * 4 * scale : m.start;
+  const outV = m.holdAt === 'target' ? m.start - dir * D * 0.45 : m.start - dir * D * 0.7;
+  const frames: Frame[] = [];
+  let t = 0;
+  let seenIn = 0;
+  const dt = 33;
+  // walking into position first: must not count
+  for (let k = 0; k < 30; k++, t += dt) frames.push({ t, left: { value: outV, conf: 0.9 }, right: { value: outV, conf: 0.9 } });
+  for (const p of plan) {
+    for (let k = 0; k < p.ms / dt; k++, t += dt) {
+      const v = (p.kind === 'out' ? outV : inV) + (r() - 0.5) * 4 * scale + (r() < 0.03 ? 40 * scale : 0);
+      const conf = p.kind === 'lost' ? 0.1 : 0.9;
+      frames.push({ t, left: { value: v, conf }, right: { value: v, conf } });
+      if (p.kind === 'in') seenIn += dt;
+    }
+  }
+  return { frames, seenIn };
+}
+
+describe('hold timer', () => {
+  const holds = MOVEMENT_ORDER.filter((k) => MOVEMENTS[k].holdAt);
+  it('times only what it sees in position, and stops exactly at the target', () => {
+    for (const key of holds) {
+      const { frames, seenIn } = holdSim(key, [{ kind: 'in', ms: 4000 }, { kind: 'out', ms: 1500 }, { kind: 'lost', ms: 1500 }, { kind: 'in', ms: 4000 }], 7);
+      const h = new HoldTimer(MOVEMENTS[key], 60);
+      const evs: HoldEvent[] = [];
+      for (const f of frames) evs.push(...h.push(f));
+      // arming takes 0.9 s and the median filter a couple of frames; nothing outside or unseen counts
+      expect(h.heldMs, key).toBeLessThanOrEqual(seenIn - 900);
+      expect(h.heldMs, key).toBeGreaterThan(seenIn - 2200);
+      expect(evs.some((e) => e.type === 'out'), key).toBe(true);
+      expect(evs.some((e) => e.type === 'paused'), key).toBe(true);
+      const capped = new HoldTimer(MOVEMENTS[key], 3);
+      let completes = 0;
+      for (const f of frames) completes += capped.push(f).filter((e) => e.type === 'complete').length;
+      expect(capped.seconds, key).toBe(3);
+      expect(completes, key).toBe(1);
+    }
+  });
+  it('sit-ups have no hold', () => {
+    expect(() => new HoldTimer(MOVEMENTS.situp, 30)).toThrow();
+  });
+});
+
+// ---------- end to end: synthetic pose landmarks → signals → engine ----------
+import { toFrame, type P } from '../poseSignals';
+
+const JOINTS: Partial<Record<MovementKey, [number, number, number][]>> = {
+  // [a, b, c] landmark indices per side; the angle is measured at b
+  squat: [[23, 25, 27], [24, 26, 28]],
+  pushup: [[11, 13, 15], [12, 14, 16]],
+  dip: [[11, 13, 15], [12, 14, 16]],
+  pullup: [[11, 13, 15], [12, 14, 16]],
+  situp: [[11, 23, 25], [12, 24, 26]],
+  'glute-bridge': [[11, 23, 25], [12, 24, 26]],
+};
+
+function landmarks(key: MovementKey, deg: number, jitter: () => number, vis = 0.95): P[] {
+  const lm: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: vis }));
+  JOINTS[key]!.forEach(([a, b, c], side) => {
+    const bx = 0.45 + side * 0.04, by = 0.5;
+    const L = 0.15;
+    const rad = (deg * Math.PI) / 180;
+    lm[b] = { x: bx + jitter(), y: by + jitter(), visibility: vis };
+    lm[a] = { x: bx + jitter(), y: by - L + jitter(), visibility: vis }; // straight up from the joint
+    lm[c] = { x: bx + L * Math.sin(rad) + jitter(), y: by - L * Math.cos(rad) + jitter(), visibility: vis };
+  });
+  return lm;
+}
+
+describe('landmarks through the engine', () => {
+  for (const key of Object.keys(JOINTS) as MovementKey[]) {
+    it(`${key}: counts clean reps, ignores shallow ones, no phantom reps from setup`, () => {
+      const m = MOVEMENTS[key];
+      const r = rng(77);
+      const j = () => (r() - 0.5) * 0.004;
+      const c = new RepCounter(m, 50);
+      let t = 0;
+      const feed = (from: number, to: number, ms: number) => {
+        const n = Math.round(ms / 33);
+        for (let k = 0; k <= n; k++, t += 33) c.push(toFrame(key, landmarks(key, from + ((to - from) * k) / n, j), t, 1));
+      };
+      const dir = m.target < m.start ? 1 : -1;
+      const bottom = m.target - dir * 8;
+      feed(m.start, m.start - dir * 50, 600); // walking in, wild angles
+      feed(m.start - dir * 50, m.start, 600);
+      feed(m.start, m.start, 1300); // arming hold
+      for (let i = 0; i < 5; i++) {
+        feed(m.start, bottom, 700);
+        feed(bottom, bottom, 150);
+        feed(bottom, m.start, 700);
+        feed(m.start, m.start, 300);
+        // a shallow one between each good one
+        const mid = m.start - dir * Math.abs(m.start - m.target) * 0.5;
+        feed(m.start, mid, 500);
+        feed(mid, m.start, 500);
+        feed(m.start, m.start, 300);
+      }
+      expect(c.count).toBe(5);
+    });
+  }
 });

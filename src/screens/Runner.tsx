@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, ChevronDown, Delete, Flame, Link2, Minus, MoreVertical, Plus, StickyNote, Timer, Trash2, TrendingUp, Trophy } from 'lucide-react';
+import { Check, ChevronDown, Delete, Flame, Link2, Minus, MoreVertical, Plus, StickyNote, Timer, Trash2, TrendingUp, Trophy } from 'lucide-react';
 import { lastItem, sessionsInWeek, suggestProgression } from '../lib/history';
 import { buildRecords, dimOf, headline, scoreOf, type PREvent } from '../lib/records';
-import { MOVEMENTS } from '../lib/repEngine';
-import { blankSet, itemFromExercise, plateMath, supersetNext, warmups } from '../lib/session';
+import { blankSet, itemFromExercise, plateMath, startWorkout, supersetNext, warmups } from '../lib/session';
 import type { Exercise, LoggedSet, SessionItem, Unit, Workout } from '../lib/types';
 import { cleanNum, fmtDuration, fmtSecs, fmtWeight, fromDisplay, increment, LIMITS, other, toDisplay, trim } from '../lib/units';
 import { clearRest, getRest, patchRest, startRest, setRestLength, addRest, useNow, useRest } from '../store/rest';
@@ -18,7 +17,6 @@ import { ExercisePicker } from './Picker';
 import { rankInfo } from '../lib/rank';
 import { MenuRow } from './Workouts';
 
-export const CAMERA_MOVES = new Map(Object.values(MOVEMENTS).map((m) => [m.exerciseId, m.key]));
 
 // ---------- active-session mutations (all go through setActive → localStorage synchronously) ----------
 
@@ -425,7 +423,6 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
   const working = it.sets.filter((s) => !s.warmup);
   const lastWorking = last ? last.item.sets.filter((s) => s.done && !s.warmup) : [];
   const showSug = sug && !dismissSug && !it.sets.some((s) => s.done) && it.sets.some((s) => !s.done && !s.warmup && s.weight !== null && Math.abs(s.weight - sug.fromKg) < 0.01);
-  const camKey = CAMERA_MOVES.get(it.exerciseId);
   const isTime = it.mode === 'time';
   let wi = 0;
 
@@ -586,11 +583,6 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
         >
           <Plus size={15} strokeWidth={2.6} /> Add set
         </button>
-        {camKey && (
-          <button onClick={() => (play('select'), setUI({ camera: { itemUid: it.uid } }))} className="btn h-10 px-3.5 rounded-[12px] border border-rule text-[13px] font-semibold text-muted inline-flex items-center gap-1.5">
-            <Camera size={15} /> Count
-          </button>
-        )}
       </div>
 
       {keypad && <Keypad target={keypad} onClose={() => setKeypad(null)} unit={unit} it={it} ex={ex} prior={prior} openPlates={(kg) => setPlates(kg)} />}
@@ -633,7 +625,6 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
               }}
             />
           )}
-          {camKey && <MenuRow icon={<Camera size={18} />} label="Count reps with camera" detail="On-device. Nothing is uploaded." onClick={() => (back(), setUI({ camera: { itemUid: it.uid } }))} />}
           <MenuRow
             icon={<Trash2 size={18} />}
             label="Remove exercise"
@@ -1080,18 +1071,34 @@ export function finishWorkout() {
 }
 
 
-/** Camera mode logs the set exactly as counted, then starts rest. Returns false if the set is gone. */
-export function logCountedSet(itemUid: string, setUid: string, reps: number, prior: ReturnType<typeof buildRecords>): boolean {
-  const w = getState().active;
-  const f = w && findSet(w, itemUid, setUid);
-  if (!f?.s || f.s.done) return false;
+/**
+ * Hands-free sets: log a set exactly like a manual tick — same session, same history, same PR
+ * rules, same sounds, same rest timer. Starts a session if none is running.
+ * Fills the next unticked planned set of that exercise if there is one, otherwise adds a set.
+ */
+export function bankSet(ex: Exercise, value: number, rest: number, prior: ReturnType<typeof buildRecords>) {
+  putExercise(ex);
+  if (!getState().active) setActive(startWorkout(null, getState().workouts, lookupExercise, 'Hands-free'));
+  let itemUid = '';
+  let setUid = '';
   mutate((x) => {
-    const r = findSet(x, itemUid, setUid).s!;
-    r.reps = reps;
-    if (r.weight === null) r.weight = 0;
+    let it = x.items.find((i) => i.exerciseId === ex.id && i.sets.some((s) => !s.done && !s.warmup)) ?? x.items.find((i) => i.exerciseId === ex.id);
+    if (!it) {
+      it = { ...itemFromExercise(ex, getState().workouts, undefined, rest), sets: [] };
+      x.items.push(it);
+    }
+    it.rest = rest;
+    let s = it.sets.find((y) => !y.done && !y.warmup);
+    if (!s) {
+      s = blankSet(null, value, 0);
+      it.sets.push(s);
+    }
+    s.reps = value;
+    if (s.weight === null) s.weight = 0;
+    itemUid = it.uid;
+    setUid = s.uid;
   });
   tickSet(itemUid, setUid, prior);
-  return true;
 }
 
 export { usePrior };

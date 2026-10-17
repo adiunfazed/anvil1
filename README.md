@@ -9,7 +9,7 @@ It is a PWA built with React, TypeScript, Vite and Tailwind. It works local-firs
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 52 unit tests (src/lib)
+npm test           # 66 unit tests
 npm run build      # tsc --noEmit + production build + service worker
 ```
 
@@ -94,16 +94,31 @@ When a new version is deployed, open apps check for it every 30 minutes and when
 
 It never touches training data, photos, the sign-in session or unsent sync. A session in progress resumes where it was.
 
-## Spotr chat (optional)
+## Spotr chat (free: Groq + Cloudflare Worker)
 
-The tips in Spotr work offline and cost nothing. They come from pure functions in `src/lib/coach.ts`.
+The tips in Spotr work offline and need no setup. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users can chat (each request carries a Firebase sign-in token the worker checks). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 40 questions a day.
 
-Chat needs a server key. To turn it on:
-1. Deploy `functions/`. See the comments in `functions/index.js`.
-2. Set `VITE_COACH_ENDPOINT` to the function's URL.
-3. Rebuild.
+1. **Groq key:** console.groq.com → sign up (free, no card) → API Keys → Create. Copy the key.
+2. **Cloudflare Worker:** dash.cloudflare.com → sign up (free) → Workers & Pages → Create → Create Worker → name it `anvil-coach` → Deploy → **Edit code**. Delete everything, paste all of `coach-worker/worker.js`, then **Deploy**.
+3. **Worker settings → Variables and Secrets:**
+   - `GROQ_API_KEY`: type **Secret**, your Groq key.
+   - `FIREBASE_PROJECT_ID`: type Text, your Firebase project id.
+   - `ALLOWED_ORIGINS`: type Text, your app address, e.g. `https://anvil-abcd.onrender.com`.
+4. Copy the worker address (`https://anvil-coach.<you>.workers.dev`).
+5. **Render → Environment:** add `VITE_COACH_ENDPOINT` = that address, then **Clear build cache & deploy**.
 
-Chat only receives the user's real numbers. Its rules are in `src/lib/coachContext.ts`.
+The model is `openai/gpt-oss-120b` on Groq's free plan, which allows about 1,000 requests a day for the whole app. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
+
+## Hands-free (camera rep counter)
+
+Train → **Hands-free**. Bodyweight only: push-ups, squats, lunges, glute bridges, calf raises, sit-ups, dips and pull-ups. Everything except sit-ups also has a timed hold.
+
+- **Flow:** pick an exercise, set reps or a hold, sets and rest, then go to the full-screen camera. Each set logs itself at the target, rest runs, and the next set starts on its own. The only controls are an X to leave and Finish once a set is saved.
+- **Logging:** a set logs exactly like a ticked set: same session, history, PR rules, sounds and rest timer.
+- **Counting by hand:** a per-exercise camera switch and a "Count by hand instead" switch give you a plain set list instead.
+- **Privacy:** MediaPipe Pose runs on the phone. The model downloads once and is then cached. No video is uploaded or saved.
+- **Engine:** `src/lib/repEngine.ts`. It handles arming, median-of-3 smoothing, adaptive anchoring, side locking, minimum duration, pause and travel, target lock, explained rejections, and pausing on low confidence.
+- **Tests:** `src/lib/__tests__/repEngine.test.ts` simulates landmark frames through the engine. It covers 50 noisy sets across all 8 movements, shallow reps, alternating lunges and holds.
 
 ## Where things are
 

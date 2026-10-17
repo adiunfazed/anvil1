@@ -36,6 +36,8 @@ export function toFrame(key: MovementKey, lm: P[] | undefined, t: number, aspect
     let value: number;
     switch (key) {
       case 'pushup':
+      case 'dip':
+      case 'pullup':
         pts = [g('shoulder'), g('elbow'), g('wrist')];
         value = angle(pts[0], pts[1], pts[2], aspect);
         break;
@@ -45,6 +47,7 @@ export function toFrame(key: MovementKey, lm: P[] | undefined, t: number, aspect
         value = angle(pts[0], pts[1], pts[2], aspect);
         break;
       case 'glute-bridge':
+      case 'situp':
         pts = [g('shoulder'), g('hip'), g('knee')];
         value = angle(pts[0], pts[1], pts[2], aspect);
         break;

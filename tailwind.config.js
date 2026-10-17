@@ -13,6 +13,8 @@ export default {
       },
       fontFamily: { sans: ['"Manrope Variable"', 'system-ui', 'sans-serif'] },
       borderRadius: { card: '18px', ctl: '12px' },
+      // tints used across the app (Tailwind's default scale has no 8/12/35/45/65)
+      opacity: { 8: '0.08', 12: '0.12', 35: '0.35', 45: '0.45', 65: '0.65' },
     },
   },
   plugins: [],

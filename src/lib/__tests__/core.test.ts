@@ -205,7 +205,7 @@ describe('warm-ups and plates', () => {
 describe('coach', () => {
   const settings: Settings = {
     theme: 'dark', unit: 'kg', sound: true, restAlertsOnly: false, haptics: true, weeklyTarget: 3, barKg: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25],
-    setsPerMuscleTarget: 12, defaultRest: 90, schedule: { kind: 'none', week: [null, null, null, null, null, null, null], cycle: [], programName: null }, syncBody: false, updatedAt: 0,
+    setsPerMuscleTarget: 12, defaultRest: 90, schedule: { kind: 'none', week: [null, null, null, null, null, null, null], cycle: [], programName: null }, syncBody: false, camOff: [], camManual: false, updatedAt: 0,
   };
   const profile = { name: 'A', goal: null, experience: null, daysPerWeek: 3, sex: null, birthYear: null, heightCm: null, weightKg: null, onboarded: true, updatedAt: 0 };
   const base = (workouts: Workout[], now: number) => ({ workouts, templates: [], settings, profile, body: [], records: buildRecords(workouts), lookup: (id: string) => CATALOGUE_BY_ID.get(id), now });
