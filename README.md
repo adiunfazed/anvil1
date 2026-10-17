@@ -9,7 +9,7 @@ It is a PWA built with React, TypeScript, Vite and Tailwind. It works local-firs
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 66 unit tests
+npm test           # 70 unit tests
 npm run build      # tsc --noEmit + production build + service worker
 ```
 
@@ -117,6 +117,8 @@ Train → **Hands-free**. Bodyweight only: push-ups, squats, lunges, glute bridg
 - **Logging:** a set logs exactly like a ticked set: same session, history, PR rules, sounds and rest timer.
 - **Counting by hand:** a per-exercise camera switch and a "Count by hand instead" switch give you a plain set list instead.
 - **Privacy:** MediaPipe Pose runs on the phone. The model downloads once and is then cached. No video is uploaded or saved.
+- **Form checks:** `postureOf` in `src/lib/poseSignals.ts` checks the whole body, not just the counted joint. Examples: a straight horizontal body for push-ups, chest up for squats, hands on the bar for pull-ups, straight knees for calf raises. A rep with 3 or more bad-form frames is not counted, and the reason shows on screen as it happens.
+- **Skeleton:** `src/ui/skeleton.ts` draws the tracked body over the camera. The counted joints are orange, the lines turn red while form is wrong and gold while tracking is unsure.
 - **Engine:** `src/lib/repEngine.ts`. It handles arming, median-of-3 smoothing, adaptive anchoring, side locking, minimum duration, pause and travel, target lock, explained rejections, and pausing on low confidence.
 - **Tests:** `src/lib/__tests__/repEngine.test.ts` simulates landmark frames through the engine. It covers 50 noisy sets across all 8 movements, shallow reps, alternating lunges and holds.
 

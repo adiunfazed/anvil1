@@ -60,6 +60,11 @@ export interface Frame {
   right: SideReading;
   /** horizontal ankle separation ÷ leg length (squat vs lunge stance), when known */
   split?: number | null;
+  /**
+   * Form check for this frame, from the whole body (not just the counted joint).
+   * undefined = not checked (tests that only exercise the angle logic); null issue = good form.
+   */
+  posture?: { issue: string | null };
 }
 
 export type RepEvent =
@@ -68,7 +73,9 @@ export type RepEvent =
   | { type: 'complete'; count: number }
   | { type: 'reject'; reason: string }
   | { type: 'paused'; hint: string }
-  | { type: 'resumed' };
+  | { type: 'resumed' }
+  /** live form feedback while it happens: a rep with bad form will not count */
+  | { type: 'form'; issue: string };
 
 type Side = 'left' | 'right';
 type Phase = 'arming' | 'top' | 'moving';
@@ -76,6 +83,8 @@ type Phase = 'arming' | 'top' | 'moving';
 export const MIN_CONF = 0.55;
 const ARM_MS = 900;
 const LOST_MS = 250; // conf below threshold this long → pause
+const BAD_FORM_FRAMES = 3; // this many bad-form frames in a row spoil a rep (one glitchy frame doesn't)
+const FORM_REPEAT_MS = 1800; // don't repeat the same form message faster than this
 
 export class RepCounter {
   readonly m: Movement;
@@ -94,6 +103,9 @@ export class RepCounter {
   private reachedAt: number | null = null;
   private lowSince: number | null = null;
   private maxSplit = 0;
+  private badRun = 0; // consecutive bad-form frames
+  private spoiled: string | null = null; // form issue that ruined the current rep
+  private lastForm: { issue: string; t: number } | null = null;
 
   constructor(m: Movement, target: number) {
     this.m = m;
@@ -124,9 +136,19 @@ export class RepCounter {
     return this.count >= this.target;
   }
 
+  /** Say a form issue out loud, but not the same one over and over. */
+  private say(ev: RepEvent[], issue: string, t: number) {
+    if (this.lastForm && this.lastForm.issue === issue && t - this.lastForm.t < FORM_REPEAT_MS) return;
+    this.lastForm = { issue, t };
+    ev.push({ type: 'form', issue });
+  }
+
   push(f: Frame): RepEvent[] {
     const ev: RepEvent[] = [];
     if (this.done) return ev;
+    const issue = f.posture ? f.posture.issue : null;
+    this.badRun = issue ? this.badRun + 1 : 0;
+    const badForm = this.badRun >= BAD_FORM_FRAMES;
     const L = this.smooth('left', f.left.value, f.left.conf);
     const R = this.smooth('right', f.right.value, f.right.conf);
     const dl = L === null ? null : this.depth(L);
@@ -172,6 +194,12 @@ export class RepCounter {
       }
       const d = pick();
       if (d === null) return ev;
+      if (badForm) {
+        // can't arm in the wrong position (e.g. standing up for push-ups)
+        this.armWin = [];
+        this.say(ev, issue!, f.t);
+        return ev;
+      }
       const inPos = d <= this.m.anchorMax + this.m.armTol && d >= -this.m.armTol * 2;
       if (!inPos) {
         this.armWin = [];
@@ -210,17 +238,23 @@ export class RepCounter {
     const startMove = this.offset + Math.max(this.m.returnTol, this.D * 0.25);
 
     if (this.phase === 'top') {
+      if (badForm) this.say(ev, issue!, f.t);
       if (d > startMove) {
         this.phase = 'moving';
         this.repStart = f.t;
         this.maxDepth = d;
         this.reachedAt = d >= bottomLine ? f.t : null;
         this.maxSplit = 0;
+        this.spoiled = badForm ? issue : null;
       }
       return ev;
     }
 
     // ---- moving ----
+    if (badForm && !this.spoiled) {
+      this.spoiled = issue;
+      this.say(ev, issue!, f.t); // tell them now, while it's happening
+    }
     this.maxDepth = Math.max(this.maxDepth, d);
     if (d >= bottomLine && this.reachedAt === null) this.reachedAt = f.t;
     if (typeof f.split === 'number' && Number.isFinite(f.split)) this.maxSplit = Math.max(this.maxSplit, f.split);
@@ -231,7 +265,8 @@ export class RepCounter {
       const dur = f.t - this.repStart;
       const held = this.reachedAt !== null ? f.t - this.reachedAt : 0;
       const sawStance = this.maxSplit > 0;
-      if (this.m.key === 'lunge' && sawStance && this.maxSplit < 0.35) ev.push({ type: 'reject', reason: 'That looked like a squat' });
+      if (this.spoiled && this.reachedAt !== null) ev.push({ type: 'reject', reason: this.spoiled });
+      else if (this.m.key === 'lunge' && sawStance && this.maxSplit < 0.35) ev.push({ type: 'reject', reason: 'That looked like a squat' });
       else if (this.m.key === 'squat' && this.maxSplit >= 0.6) ev.push({ type: 'reject', reason: 'That looked like a lunge' });
       else if (this.reachedAt === null) {
         if (this.maxDepth - this.offset >= this.D * 0.4) ev.push({ type: 'reject', reason: this.m.shallow });
@@ -245,6 +280,7 @@ export class RepCounter {
       }
       this.maxDepth = 0;
       this.reachedAt = null;
+      this.spoiled = null;
     }
     return ev;
   }
@@ -260,6 +296,7 @@ export type HoldEvent =
   | { type: 'paused'; hint: string }
   | { type: 'resumed' }
   | { type: 'complete'; seconds: number };
+
 
 /**
  * Times a hold. Same gates as reps: 0.9 s in position before the clock starts, median-of-3
@@ -279,6 +316,7 @@ export class HoldTimer {
   private lastT: number | null = null;
   private lowSince: number | null = null;
   private outSince: number | null = null;
+  private badRun = 0;
 
   constructor(m: Movement, seconds: number) {
     if (!m.holdAt) throw new Error(`${m.name} has no hold`);
@@ -335,7 +373,10 @@ export class HoldTimer {
     }
     // bilateral: average; unilateral (lunge): the deeper side is the working leg
     const d = this.m.bilateral ? ds.reduce((a, b) => a + b, 0) / ds.length : Math.max(...ds);
-    const zone = this.inZone(d);
+    const formIssue = f.posture ? f.posture.issue : null;
+    this.badRun = formIssue ? this.badRun + 1 : 0;
+    const badForm = this.badRun >= BAD_FORM_FRAMES;
+    const zone = this.inZone(d) && !badForm; // bad form = not holding the position
 
     if (this.phase === 'arming') {
       if (!zone) {
@@ -355,7 +396,7 @@ export class HoldTimer {
       if (this.outSince === null) this.outSince = f.t;
       if (this.phase === 'holding' && f.t - this.outSince >= 200) {
         this.phase = 'out';
-        ev.push({ type: 'out', reason: this.m.holdAt === 'target' ? this.m.shallow : 'Back into position' });
+        ev.push({ type: 'out', reason: badForm && formIssue ? formIssue : this.m.holdAt === 'target' ? this.m.shallow : 'Back into position' });
       }
       return ev;
     }

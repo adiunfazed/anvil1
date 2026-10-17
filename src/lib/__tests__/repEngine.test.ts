@@ -225,61 +225,185 @@ describe('hold timer', () => {
   });
 });
 
-// ---------- end to end: synthetic pose landmarks → signals → engine ----------
-import { toFrame, type P } from '../poseSignals';
+// ---------- end to end: synthetic full-body pose landmarks → signals + form checks → engine ----------
+import { angle, toFrame, type P } from '../poseSignals';
 
-const JOINTS: Partial<Record<MovementKey, [number, number, number][]>> = {
-  // [a, b, c] landmark indices per side; the angle is measured at b
-  squat: [[23, 25, 27], [24, 26, 28]],
-  pushup: [[11, 13, 15], [12, 14, 16]],
-  dip: [[11, 13, 15], [12, 14, 16]],
-  pullup: [[11, 13, 15], [12, 14, 16]],
-  situp: [[11, 23, 25], [12, 24, 26]],
-  'glute-bridge': [[11, 23, 25], [12, 24, 26]],
-};
+const rad = (d: number) => (d * Math.PI) / 180;
+const add = (a: P, len: number, deg: number): P => ({ x: a.x + len * Math.cos(rad(deg)), y: a.y + len * Math.sin(rad(deg)), visibility: 0.95 });
+type Flaw = 'none' | 'sag' | 'upright' | 'lean' | 'handsDown';
 
-function landmarks(key: MovementKey, deg: number, jitter: () => number, vis = 0.95): P[] {
-  const lm: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: vis }));
-  JOINTS[key]!.forEach(([a, b, c], side) => {
-    const bx = 0.45 + side * 0.04, by = 0.5;
-    const L = 0.15;
-    const rad = (deg * Math.PI) / 180;
-    lm[b] = { x: bx + jitter(), y: by + jitter(), visibility: vis };
-    lm[a] = { x: bx + jitter(), y: by - L + jitter(), visibility: vis }; // straight up from the joint
-    lm[c] = { x: bx + L * Math.sin(rad) + jitter(), y: by - L * Math.cos(rad) + jitter(), visibility: vis };
-  });
+/** A side-view body (image coords, y down) for `key` with its counted angle at `deg`. */
+function body(key: MovementKey, deg: number, flaw: Flaw = 'none'): P[] {
+  const v = (x: number, y: number): P => ({ x, y, visibility: 0.95 });
+  let sh: P, el: P, wr: P, hp: P, kn: P, an: P;
+  const U = 0.15, F = 0.14;
+  const reach = (th: number) => Math.sqrt(U * U + F * F - 2 * U * F * Math.cos(rad(th))); // shoulder-wrist distance
+  const elbowBetween = (a: P, b: P, side: 1 | -1) => {
+    // elbow on the circle: law of cosines from a toward b, bent to one side
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    const base = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+    const off = (Math.acos(Math.max(-1, Math.min(1, (U * U + d * d - F * F) / (2 * U * d)))) * 180) / Math.PI;
+    return add(a, U, base + side * off);
+  };
+  switch (key) {
+    case 'squat': {
+      const f = 180 - deg;
+      an = v(0.5, 0.9);
+      kn = add(an, 0.2, -90 + f * 0.35);
+      hp = add(kn, 0.2, -90 - (f - f * 0.35));
+      const lean = flaw === 'lean' ? 75 : f * 0.35;
+      sh = add(hp, 0.25, -90 + lean);
+      el = add(sh, U, 80);
+      wr = add(el, F, 60);
+      break;
+    }
+    case 'pushup': {
+      if (flaw === 'upright') {
+        // standing, bending the elbows: arm curls are not push-ups
+        hp = v(0.5, 0.5); sh = v(0.5, 0.25); an = v(0.5, 0.9); kn = v(0.5, 0.7);
+        el = add(sh, U, 90);
+        wr = add(el, F, 90 - (180 - deg));
+        break;
+      }
+      wr = v(0.7, 0.85);
+      sh = v(0.7, 0.85 - reach(deg));
+      el = elbowBetween(sh, wr, -1);
+      an = v(0.15, 0.85);
+      hp = v((sh.x + an.x) / 2, (sh.y + an.y) / 2 + (flaw === 'sag' ? 0.09 : 0));
+      kn = v((hp.x + an.x) / 2, (hp.y + an.y) / 2);
+      break;
+    }
+    case 'dip': {
+      wr = v(0.5, 0.55);
+      sh = v(0.5, 0.55 - reach(deg));
+      el = elbowBetween(sh, wr, -1);
+      hp = add(sh, 0.25, 90 - 12);
+      kn = add(hp, 0.2, 100);
+      an = add(kn, 0.2, 90);
+      break;
+    }
+    case 'pullup': {
+      wr = v(0.5, 0.15);
+      sh = v(0.5, 0.15 + reach(deg));
+      el = elbowBetween(sh, wr, 1);
+      if (flaw === 'handsDown') {
+        wr = v(0.5, sh.y + 0.25);
+        el = elbowBetween(sh, wr, 1);
+        sh = v(0.5, sh.y);
+      }
+      hp = add(sh, 0.25, 90);
+      kn = add(hp, 0.2, 90);
+      an = add(kn, 0.2, 90);
+      break;
+    }
+    case 'situp': {
+      hp = v(0.5, 0.85);
+      kn = add(hp, 0.2, -45);
+      an = v(0.78, 0.85);
+      sh = add(hp, 0.25, -45 - deg);
+      el = add(sh, U, -deg);
+      wr = add(el, F, -deg);
+      break;
+    }
+    case 'glute-bridge': {
+      sh = v(0.2, 0.85);
+      kn = v(0.65, 0.7);
+      an = v(0.75, 0.86);
+      // find the hip height that makes the angle at the hip = deg
+      let lo = 0.767, hi = 0.97; // below the shoulder-knee line, where the angle shrinks as the hips drop
+      for (let k = 0; k < 40; k++) {
+        const mid = (lo + hi) / 2;
+        const a = angle(sh, v(0.45, mid), kn);
+        if (a < deg) hi = mid; else lo = mid;
+      }
+      hp = v(0.45, (lo + hi) / 2);
+      el = add(sh, U, 0);
+      wr = add(el, F, 0);
+      break;
+    }
+    default:
+      throw new Error('no body for ' + key);
+  }
+  const lm: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.2 }));
+  const put = (l: number, r: number, p: P) => ((lm[l] = { ...p }), (lm[r] = { x: p.x + 0.003, y: p.y + 0.002, visibility: 0.9 }));
+  put(11, 12, sh); put(13, 14, el); put(15, 16, wr); put(23, 24, hp); put(25, 26, kn); put(27, 28, an);
+  put(29, 30, { ...an, x: an.x - 0.02 }); put(31, 32, { ...an, x: an.x + 0.04 });
+  lm[0] = { ...sh, y: sh.y - 0.06 };
   return lm;
 }
 
-describe('landmarks through the engine', () => {
-  for (const key of Object.keys(JOINTS) as MovementKey[]) {
-    it(`${key}: counts clean reps, ignores shallow ones, no phantom reps from setup`, () => {
-      const m = MOVEMENTS[key];
-      const r = rng(77);
-      const j = () => (r() - 0.5) * 0.004;
-      const c = new RepCounter(m, 50);
-      let t = 0;
-      const feed = (from: number, to: number, ms: number) => {
-        const n = Math.round(ms / 33);
-        for (let k = 0; k <= n; k++, t += 33) c.push(toFrame(key, landmarks(key, from + ((to - from) * k) / n, j), t, 1));
-      };
-      const dir = m.target < m.start ? 1 : -1;
-      const bottom = m.target - dir * 8;
-      feed(m.start, m.start - dir * 50, 600); // walking in, wild angles
-      feed(m.start - dir * 50, m.start, 600);
-      feed(m.start, m.start, 1300); // arming hold
-      for (let i = 0; i < 5; i++) {
-        feed(m.start, bottom, 700);
-        feed(bottom, bottom, 150);
-        feed(bottom, m.start, 700);
-        feed(m.start, m.start, 300);
-        // a shallow one between each good one
+function runBody(key: MovementKey, script: (feed: (from: number, to: number, ms: number, flaw?: Flaw) => void, m: (typeof MOVEMENTS)[MovementKey]) => void) {
+  const m = MOVEMENTS[key];
+  const r = rng(77);
+  const c = new RepCounter(m, 50);
+  const events: RepEvent[] = [];
+  let t = 0;
+  const feed = (from: number, to: number, ms: number, flaw: Flaw = 'none') => {
+    const n = Math.max(1, Math.round(ms / 33));
+    for (let k = 0; k <= n; k++, t += 33) {
+      const lm = body(key, from + ((to - from) * k) / n, flaw).map((p) => ({ ...p, x: p.x + (r() - 0.5) * 0.004, y: p.y + (r() - 0.5) * 0.004 }));
+      events.push(...c.push(toFrame(key, lm, t, 1)));
+    }
+  };
+  script(feed, m);
+  return { c, events };
+}
+
+const BODY_KEYS: MovementKey[] = ['squat', 'pushup', 'dip', 'pullup', 'situp', 'glute-bridge'];
+
+describe('full-body landmarks through the engine', () => {
+  for (const key of BODY_KEYS) {
+    it(`${key}: clean reps count, shallow ones don't, setup never does`, () => {
+      const { c } = runBody(key, (feed, m) => {
+        const dir = m.target < m.start ? 1 : -1;
+        const bottom = m.target - dir * 8;
         const mid = m.start - dir * Math.abs(m.start - m.target) * 0.5;
-        feed(m.start, mid, 500);
-        feed(mid, m.start, 500);
-        feed(m.start, m.start, 300);
-      }
+        feed(m.start, m.start - dir * 40, 600);
+        feed(m.start - dir * 40, m.start, 600);
+        feed(m.start, m.start, 1300);
+        for (let i = 0; i < 5; i++) {
+          feed(m.start, bottom, 700); feed(bottom, bottom, 150); feed(bottom, m.start, 700); feed(m.start, m.start, 300);
+          feed(m.start, mid, 500); feed(mid, m.start, 500); feed(m.start, m.start, 300);
+        }
+      });
       expect(c.count).toBe(5);
     });
   }
+
+  it('push-up with sagging hips is not counted, and says why while it happens', () => {
+    const { c, events } = runBody('pushup', (feed, m) => {
+      feed(m.start, m.start, 1300);
+      feed(m.start, 90, 700); feed(90, 90, 150); feed(90, m.start, 700); feed(m.start, m.start, 300); // good
+      feed(m.start, 90, 700, 'sag'); feed(90, 90, 150, 'sag'); feed(90, m.start, 700, 'sag'); feed(m.start, m.start, 300); // sag
+    });
+    expect(c.count).toBe(1);
+    expect(events.some((e) => e.type === 'form' && /sagging/.test(e.issue))).toBe(true);
+    expect(events.some((e) => e.type === 'reject' && /sagging/.test(e.reason))).toBe(true);
+  });
+
+  it('standing arm bends never count as push-ups', () => {
+    const { c, events } = runBody('pushup', (feed, m) => {
+      feed(m.start, m.start, 1500, 'upright');
+      for (let i = 0; i < 5; i++) { feed(m.start, 90, 600, 'upright'); feed(90, m.start, 600, 'upright'); }
+    });
+    expect(c.count).toBe(0);
+    expect(events.some((e) => e.type === 'form' && e.issue === 'Get down into a plank')).toBe(true);
+  });
+
+  it('a squat bent over at the hips is rejected: chest up', () => {
+    const { c, events } = runBody('squat', (feed, m) => {
+      feed(m.start, m.start, 1300);
+      feed(m.start, 95, 800, 'lean'); feed(95, 95, 150, 'lean'); feed(95, m.start, 800); feed(m.start, m.start, 300);
+    });
+    expect(c.count).toBe(0);
+    expect(events.some((e) => e.type === 'reject' && e.reason === 'Keep your chest up')).toBe(true);
+  });
+
+  it('pull-ups with the hands off the bar never count', () => {
+    const { c } = runBody('pullup', (feed, m) => {
+      feed(m.start, m.start, 1500, 'handsDown');
+      for (let i = 0; i < 4; i++) { feed(m.start, 70, 700, 'handsDown'); feed(70, m.start, 700, 'handsDown'); }
+    });
+    expect(c.count).toBe(0);
+  });
 });

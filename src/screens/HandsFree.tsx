@@ -16,13 +16,14 @@ import { clearRest, getRest, useNow, useRest } from '../store/rest';
 import { getState, lookupExercise, saveSettings, useStore } from '../store/store';
 import { Button, Card, cx, Screen, Segmented, toast, Toggle } from '../ui/kit';
 import { SquareRing } from '../ui/marks';
+import { drawSkeleton } from '../ui/skeleton';
 import { play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
 import { bankSet, finishWorkout } from './Runner';
 
 // The pose model runs on this phone. These files download once, then are cached for offline use.
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.1/wasm';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
 const PRIVACY = 'Counted on this phone. The video never leaves it and isn’t saved.';
 
 type Kind = 'reps' | 'hold';
@@ -239,7 +240,15 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const [value, setValue] = useState(0);
   const [phase, setPhase] = useState<'arming' | 'counting' | 'paused'>('arming');
-  const [flash, setFlash] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{ text: string; tone: 'good' | 'bad' } | null>(null);
+  const flashTimer = useRef<number | null>(null);
+  const showFlash = (f: { text: string; tone: 'good' | 'bad' } | null, ms: number) => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    setFlash(f);
+    if (f) flashTimer.current = window.setTimeout(() => setFlash(null), ms);
+  };
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const accent = useMemo(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(',')})`, []);
   const [hint, setHint] = useState<string | null>(null);
   const [banked, setBanked] = useState(0);
   const counter = useRef<RepCounter | HoldTimer | null>(null);
@@ -275,6 +284,7 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
       case 'rep':
         setValue(e.count);
         play('tick');
+        showFlash({ text: 'Good rep', tone: 'good' }, 700);
         break;
       case 'second': {
         setValue(e.seconds);
@@ -286,11 +296,16 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
       case 'reject':
       case 'out':
         play('thud');
-        setFlash(e.reason);
-        setTimeout(() => setFlash(null), 1400);
+        try {
+          navigator.vibrate?.([40, 60, 40]);
+        } catch {}
+        showFlash({ text: e.type === 'reject' ? `Not counted: ${e.reason}` : e.reason, tone: 'bad' }, 1800);
+        break;
+      case 'form':
+        showFlash({ text: e.issue, tone: 'bad' }, 1600);
         break;
       case 'back':
-        setFlash(null);
+        showFlash(null, 0);
         break;
       case 'paused':
         setPhase('paused');
@@ -325,7 +340,14 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
         await v.play();
         const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
         const files = await FilesetResolver.forVisionTasks(WASM);
-        landmarker = await PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' }, runningMode: 'VIDEO', numPoses: 1 });
+        landmarker = await PoseLandmarker.createFromOptions(files, {
+          baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.6,
+          minPosePresenceConfidence: 0.6,
+          minTrackingConfidence: 0.6,
+        });
         if (stop) return;
         setStatus({ kind: 'live' });
         arm();
@@ -337,13 +359,18 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
           const t = performance.now();
           if (t - lastT < 30) return; // ~30 fps is plenty
           lastT = t;
+          const res = landmarker.detectForVideo(v, t);
+          const lm = res?.landmarks?.[0];
+          const aspect = v.videoWidth / Math.max(1, v.videoHeight);
+          const frame = toFrame(m.key, lm, t, aspect);
+          const conf = Math.max(frame.left.conf, frame.right.conf);
+          // the skeleton always shows what the camera sees, even while resting
+          if (canvas.current) drawSkeleton(canvas.current, v, lm, m.key, frame.posture?.issue ? 'bad' : conf < 0.55 ? 'unsure' : 'ok', accent);
           const c = counter.current;
           if (!c || c.done || bankedRef.current >= plan.sets) return;
           const r = getRest();
           if (r && r.endsAt > Date.now()) return; // resting: not counting
-          const res = landmarker.detectForVideo(v, t);
-          const aspect = v.videoWidth / Math.max(1, v.videoHeight);
-          for (const e of c.push(toFrame(m.key, res?.landmarks?.[0], t, aspect))) onEventRef.current(e);
+          for (const e of c.push(frame)) onEventRef.current(e);
         };
         loop();
       } catch (e: any) {
@@ -378,7 +405,8 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
   return (
     <div className="relative flex-1 bg-black overflow-hidden select-none">
       <video ref={video} playsInline muted className="absolute inset-0 w-full h-full object-cover -scale-x-100" />
-      <div className="absolute inset-0 bg-black/40" />
+      <div className="absolute inset-0 bg-black/35" />
+      <canvas ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden />
 
       <div className="absolute top-0 inset-x-0 pt-safe z-10">
         <div className="mx-3 mt-3 flex items-center justify-between">
@@ -425,7 +453,9 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
               {unitWord}
             </div>
             <div className="mt-6 min-h-8 text-[19px] font-semibold max-w-[320px] leading-snug">
-              {flash ? <span className="text-gold">{flash}</span> : phase === 'paused' ? <span className="text-gold">{hint ?? m.hint}</span> : phase === 'arming' ? <span className="text-white">Get into position and hold still</span> : <span className="text-accent">{plan.kind === 'hold' ? 'Hold it' : 'Go'}</span>}
+              {flash ? (
+                <span className={cx('inline-flex items-center gap-2 px-4 py-2 rounded-full', flash.tone === 'bad' ? 'bg-danger text-white' : 'bg-white/15 text-white')}>{flash.text}</span>
+              ) : phase === 'paused' ? <span className="text-gold">{hint ?? m.hint}</span> : phase === 'arming' ? <span className="text-white">Get into position and hold still</span> : <span className="text-accent">{plan.kind === 'hold' ? 'Hold it' : 'Go'}</span>}
             </div>
           </>
         )}
