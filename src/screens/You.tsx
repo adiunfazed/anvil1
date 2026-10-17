@@ -1,0 +1,436 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, Cloud, CloudOff, Download, LogOut, Pencil, Upload } from 'lucide-react';
+import { EXPERIENCE, GOALS, profileAdvice, setsTargetFor } from '../lib/advice';
+import { buildRecords } from '../lib/records';
+import type { Goal, Experience, Unit } from '../lib/types';
+import { fmtBody, fromDisplay, LB_PER_KG, toDisplay, trim } from '../lib/units';
+import { DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, alive, getState, normaliseDoc, saveProfile, saveSettings, useStore, putDoc, type CollectionName } from '../store/store';
+import { authErrorText, firebaseConfigured, onAuth, signInGoogle, signOut, type AuthUser } from '../store/sync';
+import { Button, Card, Chip, H2, Label, Segmented, Sheet, TextInput, toast, Toggle } from '../ui/kit';
+import { AnvilGlyph } from '../ui/marks';
+import { PageTitle } from './Workouts';
+import { back } from '../ui/nav';
+import { play } from '../ui/sound';
+import { setUI } from '../ui/uiState';
+import { EmailSheet } from './EmailSheet';
+
+export function YouTab() {
+  const p = useStore((s) => s.profile);
+  const st = useStore((s) => s.settings);
+  const ws = useStore((s) => s.workouts);
+  const book = useMemo(() => buildRecords(ws), [ws]);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [edit, setEdit] = useState(false);
+  const [email, setEmail] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
+  useEffect(() => onAuth(setUser), []);
+  const advice = profileAdvice(p, book.best, st.unit, st.setsPerMuscleTarget);
+  const age = p.birthYear ? new Date().getFullYear() - p.birthYear : null;
+  const goal = GOALS.find((g) => g.key === p.goal)?.title;
+
+  return (
+    <div className="px-4">
+      <PageTitle>You</PageTitle>
+
+      <Card className="p-4">
+        <div className="flex items-center gap-4">
+          <span className="w-10 h-10 rounded-[12px] btn-primary display text-[22px] flex items-center justify-center shrink-0">{(p.name || 'A').slice(0, 1).toUpperCase()}</span>
+          <div className="flex-1 min-w-0">
+            <div className="display text-[20px] text-ink truncate">{p.name || 'Lifter'}</div>
+            <div className="text-[15px] text-muted mt-1 truncate">{[goal, p.daysPerWeek ? `${p.daysPerWeek} days a week` : null].filter(Boolean).join(', ') || 'Add your goal'}</div>
+          </div>
+        </div>
+        <div className="mt-5 grid grid-cols-3 border-t border-rule pt-4">
+          <Mini label="Bodyweight" value={p.weightKg ? fmtBody(p.weightKg, st.unit) : '—'} unit={p.weightKg ? st.unit : ''} />
+          <Mini label="Height" value={p.heightCm ? (st.unit === 'kg' ? trim(Math.round(p.heightCm)) : `${Math.floor(p.heightCm / 30.48)}′${Math.round((p.heightCm / 2.54) % 12)}″`) : '—'} unit={p.heightCm && st.unit === 'kg' ? 'cm' : ''} />
+          <Mini label="Age" value={age ? String(age) : '—'} unit="" />
+        </div>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <Button onClick={() => setEdit(true)}>
+            <Pencil size={17} /> Edit profile
+          </Button>
+          <Button onClick={() => setUI({ tab: 'progress', progressSeg: 'body' })}>Body log</Button>
+        </div>
+      </Card>
+
+      {advice.length > 0 && (
+        <section className="mt-8">
+          <H2>Your targets</H2>
+          <Card className="p-2">
+            {advice.map((a) => (
+              <button key={a.title} onClick={() => (play('select'), setWhy(why === a.title ? null : a.title))} className="w-full text-left px-3 py-3 rounded-[14px] active:bg-sunk">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-bold text-ink">{a.title}</div>
+                    <div className="text-[15px] text-muted mt-0.5 leading-snug">{a.text}</div>
+                  </div>
+                  <ChevronDown size={18} className={why === a.title ? 'text-ink rotate-180 shrink-0 mt-1' : 'text-dim shrink-0 mt-1'} />
+                </div>
+                {why === a.title && <div className="text-[13px] text-dim mt-2">Why: {a.basis}</div>}
+              </button>
+            ))}
+          </Card>
+        </section>
+      )}
+
+      <section className="mt-8">
+        <H2>Account</H2>
+        <Card className="p-4">
+          {user ? (
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-[14px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">
+                <Cloud size={20} />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[15px] font-semibold text-ink truncate">{user.email ?? user.name}</div>
+                <div className="text-[13px] text-dim">Backed up and synced</div>
+              </div>
+              <Button size="sm" onClick={() => signOut()}>
+                <LogOut size={16} /> Sign out
+              </Button>
+            </div>
+          ) : firebaseConfigured ? (
+            <>
+              <div className="text-[15px] font-semibold text-ink">Back up your training</div>
+              <div className="text-[14px] text-muted mt-1">Right now it lives only on this phone. Sign in and everything here comes with you.</div>
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <Button kind="primary" onClick={async () => { try { await signInGoogle(); } catch (e) { const t = authErrorText(e); if (t) toast(t); } }}>
+                  Google
+                </Button>
+                <Button onClick={() => setEmail(true)}>Email</Button>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-start gap-3">
+              <CloudOff size={20} className="text-dim shrink-0 mt-0.5" />
+              <div className="text-[14px] text-muted">Saved on this phone. Sign-in turns on once Firebase is connected.</div>
+            </div>
+          )}
+        </Card>
+      </section>
+
+      <Settings />
+      <Data />
+
+      <p className="text-center text-[13px] text-dim mt-10 flex items-center justify-center gap-2">
+        <AnvilGlyph size={16} /> ANVIL 2.0
+      </p>
+      <ProfileSheet open={edit} onOpenChange={setEdit} />
+      <EmailSheet open={email} onOpenChange={setEmail} />
+    </div>
+  );
+}
+
+function Mini({ label, value, unit }: { label: string; value: string; unit: string }) {
+  return (
+    <div className="text-center">
+      <div className="display text-[18px] text-ink num">
+        {value}
+        {unit && <span className="text-[13px] text-muted ml-0.5">{unit}</span>}
+      </div>
+      <div className="text-[12px] font-medium text-muted mt-1">{label}</div>
+    </div>
+  );
+}
+
+function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const p = useStore((s) => s.profile);
+  const unit = useStore((s) => s.settings.unit);
+  const [name, setName] = useState(p.name);
+  const [goal, setGoal] = useState<Goal | null>(p.goal);
+  const [exp, setExp] = useState<Experience | null>(p.experience);
+  const [days, setDays] = useState(p.daysPerWeek ?? 3);
+  const [h, setH] = useState('');
+  const [wt, setWt] = useState('');
+  const [sex, setSex] = useState<'male' | 'female' | 'skip'>(p.sex ?? 'skip');
+  const [year, setYear] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setName(p.name);
+    setGoal(p.goal);
+    setExp(p.experience);
+    setDays(p.daysPerWeek ?? 3);
+    setH(p.heightCm ? trim(Math.round(unit === 'kg' ? p.heightCm : p.heightCm / 2.54)) : '');
+    setWt(p.weightKg ? fmtBody(p.weightKg, unit) : '');
+    setSex(p.sex ?? 'skip');
+    setYear(p.birthYear ? String(p.birthYear) : '');
+  }, [open]);
+  const save = () => {
+    const heightCm = h ? (unit === 'kg' ? Number(h) : Number(h) * 2.54) : null;
+    const weightKg = wt ? fromDisplay(Number(wt.replace(',', '.')), unit) : null;
+    const expChanged = exp !== p.experience;
+    saveProfile({ name: name.trim() || p.name, goal, experience: exp, daysPerWeek: days, heightCm, weightKg, sex: sex === 'skip' ? null : sex, birthYear: year ? Number(year) : null });
+    if (expChanged && exp) saveSettings({ setsPerMuscleTarget: setsTargetFor(exp) });
+    if (weightKg && Math.abs((p.weightKg ?? 0) - weightKg) > 0.01) {
+      const d = new Date();
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const ex = getState().body.find((b) => b.date === date && !b.deleted);
+      putDoc('body', { ...(ex ?? { id: 'bw-' + date, date, chestCm: null, armsCm: null, waistCm: null, thighsCm: null }), weightKg, updatedAt: Date.now() } as any);
+    }
+    back();
+    toast('Profile saved');
+  };
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="Profile" tall footer={<Button kind="primary" size="lg" className="w-full" onClick={save}>Save</Button>}>
+      <Label className="mb-2">Name</Label>
+      <TextInput value={name} onChange={setName} label="Name" />
+      <Label className="mt-5 mb-2">Goal</Label>
+      <div className="flex flex-wrap gap-2">
+        {GOALS.map((g) => (
+          <Chip key={g.key} active={goal === g.key} onClick={() => setGoal(g.key)}>
+            {g.title}
+          </Chip>
+        ))}
+      </div>
+      <Label className="mt-5 mb-2">Experience</Label>
+      <div className="flex flex-wrap gap-2">
+        {EXPERIENCE.map((e) => (
+          <Chip key={e.key} active={exp === e.key} onClick={() => setExp(e.key)}>
+            {e.title}
+          </Chip>
+        ))}
+      </div>
+      <Label className="mt-5 mb-2">Days a week</Label>
+      <div className="flex gap-2">
+        {[2, 3, 4, 5, 6].map((n) => (
+          <Chip key={n} active={days === n} onClick={() => setDays(n)}>
+            {n}
+          </Chip>
+        ))}
+      </div>
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        <div>
+          <Label className="mb-2">Bodyweight ({unit})</Label>
+          <TextInput value={wt} onChange={setWt} inputMode="decimal" label="Bodyweight" />
+        </div>
+        <div>
+          <Label className="mb-2">Height ({unit === 'kg' ? 'cm' : 'in'})</Label>
+          <TextInput value={h} onChange={setH} inputMode="decimal" label="Height" />
+        </div>
+        <div>
+          <Label className="mb-2">Year of birth</Label>
+          <TextInput value={year} onChange={(v) => setYear(v.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" label="Year of birth" />
+        </div>
+      </div>
+      <Label className="mt-5 mb-2">Sex</Label>
+      <Segmented value={sex} onChange={setSex} options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }, { value: 'skip', label: 'Prefer not' }]} />
+      <p className="text-[12px] text-dim mt-4">Changing bodyweight here also adds it to today’s body log.</p>
+    </Sheet>
+  );
+}
+
+function Settings() {
+  const st = useStore((s) => s.settings);
+  const unit = st.unit;
+  const [plates, setPlates] = useState(false);
+  return (
+    <section className="mt-8">
+      <H2>Settings</H2>
+      <Card className="p-4 flex flex-col gap-4">
+        <div>
+          <Label className="mb-2">Look</Label>
+          <Segmented value={st.theme} onChange={(t) => saveSettings({ theme: t })} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} />
+        </div>
+        <div>
+          <Label className="mb-2">Weights in</Label>
+          <Segmented
+            value={unit}
+            onChange={(u: Unit) => u !== unit && saveSettings({ unit: u, plates: u === 'kg' ? DEFAULT_PLATES_KG : DEFAULT_PLATES_LB, barKg: u === 'kg' ? 20 : 45 / LB_PER_KG })}
+            options={[{ value: 'kg', label: 'Kilograms' }, { value: 'lb', label: 'Pounds' }]}
+          />
+          <p className="text-[13px] text-dim mt-2">The other unit always shows smaller underneath.</p>
+        </div>
+      </Card>
+
+      <Card className="px-5 py-1 mt-3 divide-y divide-rule">
+        <Toggle on={st.sound} onChange={(v) => saveSettings({ sound: v })} label="Sounds" />
+        {st.sound && <Toggle on={st.restAlertsOnly} onChange={(v) => saveSettings({ restAlertsOnly: v })} label="Rest alerts only" detail="Mute everything except the rest timer" />}
+        <Toggle on={st.haptics} onChange={(v) => saveSettings({ haptics: v })} label="Vibration" detail="Android only" />
+      </Card>
+
+      <Card className="px-5 py-1 mt-3 divide-y divide-rule">
+        <Stepper label="Sessions a week" value={st.weeklyTarget} min={1} max={7} onChange={(v) => saveSettings({ weeklyTarget: v })} />
+        <Stepper label="Sets per muscle" detail="Weekly target" value={st.setsPerMuscleTarget} min={4} max={30} onChange={(v) => saveSettings({ setsPerMuscleTarget: v })} />
+        <Stepper label="Default rest" value={st.defaultRest} min={30} max={300} step={15} fmt={(v) => `${v}s`} onChange={(v) => saveSettings({ defaultRest: v })} />
+        <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), setPlates(true))}>
+          <span>
+            <span className="block text-[15px] font-medium text-ink">Bar and plates</span>
+            <span className="block text-[13px] text-dim mt-0.5 num">
+              {trim(Math.round(toDisplay(st.barKg, unit) * 10) / 10)} {unit} bar
+            </span>
+          </span>
+          <ChevronRight size={20} className="text-dim" />
+        </button>
+        <Toggle on={st.syncBody} onChange={(v) => saveSettings({ syncBody: v })} label="Back up body data" detail="Photos never leave this phone" />
+      </Card>
+      <PlatesSheet open={plates} onOpenChange={setPlates} />
+    </section>
+  );
+}
+
+function Stepper({ label, detail, value, min, max, step = 1, fmt = String, onChange }: { label: string; detail?: string; value: number; min: number; max: number; step?: number; fmt?: (v: number) => string; onChange: (v: number) => void }) {
+  const set = (v: number) => {
+    play('select');
+    onChange(Math.min(max, Math.max(min, v)));
+  };
+  return (
+    <div className="flex items-center justify-between gap-3 min-h-[54px] py-2">
+      <span>
+        <span className="block text-[15px] font-medium text-ink">{label}</span>
+        {detail && <span className="block text-[13px] text-dim mt-0.5">{detail}</span>}
+      </span>
+      <span className="flex items-center gap-1 shrink-0">
+        <button aria-label={`Less ${label}`} onClick={() => set(value - step)} className="btn w-10 h-10 rounded-full bg-sunk display text-[17px] text-ink disabled:opacity-30" disabled={value <= min}>
+          −
+        </button>
+        <span className="w-12 text-center display text-[16px] text-ink num">{fmt(value)}</span>
+        <button aria-label={`More ${label}`} onClick={() => set(value + step)} className="btn w-10 h-10 rounded-full bg-sunk display text-[17px] text-ink disabled:opacity-30" disabled={value >= max}>
+          +
+        </button>
+      </span>
+    </div>
+  );
+}
+
+const ALL_KG = [25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5];
+const ALL_LB = [55, 45, 35, 25, 15, 10, 5, 2.5, 1.25];
+
+function PlatesSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const st = useStore((s) => s.settings);
+  const unit = st.unit;
+  const bars = unit === 'kg' ? [20, 15, 10, 7] : [45, 35, 25, 15];
+  const all = unit === 'kg' ? ALL_KG : ALL_LB;
+  const barDisp = Math.round(toDisplay(st.barKg, unit) * 10) / 10;
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="Bar & plates">
+      <Label className="mb-2">Bar ({unit})</Label>
+      <div className="flex gap-2 flex-wrap">
+        {bars.map((b) => (
+          <Chip key={b} active={Math.abs(barDisp - b) < 0.05} onClick={() => saveSettings({ barKg: fromDisplay(b, unit) })}>
+            {b}
+          </Chip>
+        ))}
+      </div>
+      <Label className="mt-5 mb-2">Plates in your gym ({unit})</Label>
+      <div className="flex gap-2 flex-wrap">
+        {all.map((p) => {
+          const on = st.plates.includes(p);
+          return (
+            <Chip key={p} active={on} onClick={() => saveSettings({ plates: on ? st.plates.filter((x) => x !== p) : [...st.plates, p].sort((a, b) => b - a) })}>
+              {trim(p)}
+            </Chip>
+          );
+        })}
+      </div>
+      <p className="text-[12px] text-dim mt-4">The plate calculator only uses the plates you select.</p>
+    </Sheet>
+  );
+}
+
+// ---------- export / import ----------
+
+function download(name: string, text: string, type: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 1000);
+}
+
+function csvCell(v: unknown) {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function buildCsv(): string {
+  const st = getState();
+  const rows = [['date', 'start_time', 'workout', 'exercise', 'set', 'warmup', 'weight_kg', 'weight_lb', 'reps_or_seconds', 'type', 'rpe', 'note']];
+  for (const w of alive(st.workouts).filter((x) => x.endedAt).sort((a, b) => a.startedAt - b.startedAt)) {
+    const d = new Date(w.startedAt);
+    for (const it of w.items) {
+      let n = 0;
+      for (const s of it.sets) {
+        if (!s.done) continue;
+        rows.push([
+          d.toISOString().slice(0, 10),
+          d.toTimeString().slice(0, 5),
+          w.name,
+          it.name,
+          s.warmup ? 'W' : String(++n),
+          s.warmup ? 'yes' : 'no',
+          s.weight === null ? '' : String(Math.round(s.weight * 100) / 100),
+          s.weight === null ? '' : String(Math.round(s.weight * LB_PER_KG * 10) / 10),
+          String(s.reps ?? ''),
+          it.mode === 'time' ? 'seconds' : 'reps',
+          s.rpe === null ? '' : String(s.rpe),
+          s.note,
+        ]);
+      }
+    }
+  }
+  return rows.map((r) => r.map(csvCell).join(',')).join('\n');
+}
+
+function Data() {
+  const input = useRef<HTMLInputElement>(null);
+  const stamp = new Date().toISOString().slice(0, 10);
+  return (
+    <section className="mt-8">
+      <H2>Your data</H2>
+      <Card className="p-4">
+        <div className="grid grid-cols-2 gap-2">
+          <Button onClick={() => (download(`anvil-sets-${stamp}.csv`, buildCsv(), 'text/csv'), toast('CSV downloaded'))}>
+            <Download size={17} /> Sets (CSV)
+          </Button>
+          <Button
+            onClick={() => {
+              const s = getState();
+              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises };
+              download(`anvil-backup-${stamp}.json`, JSON.stringify(out, null, 1), 'application/json');
+              toast('Backup downloaded');
+            }}
+          >
+            <Download size={17} /> Backup
+          </Button>
+        </div>
+        <Button className="w-full mt-2" onClick={() => input.current?.click()}>
+          <Upload size={17} /> Restore a backup
+        </Button>
+        <p className="text-[13px] text-dim mt-3">Importing adds to what you have. Nothing gets deleted.</p>
+        <input
+          ref={input}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            try {
+              const data = JSON.parse(await f.text());
+              if (data?.app !== 'anvil') throw new Error('not an ANVIL backup');
+              let n = 0;
+              for (const col of ['templates', 'workouts', 'body', 'exercises'] as CollectionName[]) {
+                const cur = new Map<string, any>((getState()[col] as any[]).map((d) => [d.id, d]));
+                for (const raw of Array.isArray(data[col]) ? data[col] : []) {
+                  const d = normaliseDoc(col, raw);
+                  if (!d) continue;
+                  const c = cur.get(d.id);
+                  if (!c || (d.updatedAt ?? 0) > (c.updatedAt ?? 0)) {
+                    putDoc(col, d, false);
+                    n++;
+                  }
+                }
+              }
+              toast(`Imported ${n} item${n === 1 ? '' : 's'}`);
+            } catch {
+              toast('That file isn’t an ANVIL backup');
+            }
+          }}
+        />
+      </Card>
+    </section>
+  );
+}
+
