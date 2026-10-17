@@ -9,9 +9,26 @@ It is a PWA built with React, TypeScript, Vite and Tailwind. It works local-firs
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 35 unit tests (src/lib)
+npm test           # 42 unit tests (src/lib)
 npm run build      # tsc --noEmit + production build + service worker
 ```
+
+## Deploy on Render (with Firebase for sign-in and sync)
+
+Render hosts the app files. Firebase provides sign-in and the database. The project includes `render.yaml`, so Render reads every setting from it.
+
+1. **Firebase:** register a Web app, enable Google and Email/Password sign-in, and create Firestore in Production mode (`asia-south1`).
+2. **Rules:** open Firestore → Rules, paste the whole of `firestore.rules`, then Publish.
+3. **GitHub:** push this folder to a GitHub repo.
+4. **Render:** New → Blueprint → choose the repo, then fill the six `VITE_FIREBASE_*` values from your Firebase web config.
+5. **Authorized domains:** in Firebase → Authentication → Settings → Authorized domains, add your `*.onrender.com` address.
+6. **Make Google sign-in run on your own address** (without this, phones come back from the Google screen signed out):
+   - Render → your site → **Redirects/Rewrites**. Add these two rules **above** the `/*` rule, with your Firebase project ID:
+     - Rewrite `/__/auth/*` → `https://YOUR-PROJECT-ID.firebaseapp.com/__/auth/*`
+     - Rewrite `/__/firebase/*` → `https://YOUR-PROJECT-ID.firebaseapp.com/__/firebase/*`
+   - Render → **Environment**: set `VITE_FIREBASE_AUTH_DOMAIN` to your Render address with no `https://`, e.g. `anvil-abcd.onrender.com`.
+   - Google Cloud console → APIs & Services → Credentials → OAuth 2.0 Client IDs → **Web client (auto created by Google Service)** → Authorized redirect URIs → add `https://anvil-abcd.onrender.com/__/auth/handler`. Save.
+   - Render → Manual Deploy → **Clear build cache & deploy**.
 
 ## Connect Firebase (project: Anvil)
 
@@ -37,7 +54,7 @@ Without `.env.local` the app runs in guest mode only, with no sign-in buttons. I
 cd rules-test && npm install && npm test
 ```
 
-This runs 23 checks against the real Firestore emulator. It confirms that every document the app writes is accepted, that other users and signed-out visitors are blocked, and that bad shapes are rejected. It needs Java installed.
+This runs 42 checks against the real Firestore emulator. It confirms that every document the app writes is accepted, that other users and signed-out visitors are blocked, that bad shapes are rejected, and that only the admin can manage plans (and still can't read training). It needs Java installed.
 
 **What syncs:** workouts (templates), sessions, custom exercises, profile and settings.
 
@@ -45,6 +62,29 @@ This runs 23 checks against the real Firestore emulator. It confirms that every 
 - Body data, unless the user turns it on.
 - Progress photos, which never leave the phone.
 - PRs. These are recomputed from session history on the device, so nobody can write a fake one.
+
+## Admin panel
+
+Sign in with Google as **unfazed.adibiz@gmail.com**. An **Admin** card then appears in the You tab. Nobody else sees it, and the Firestore rules refuse everyone else even if they tamper with the app.
+
+- **Numbers:** users, new this week, opened and trained in the last 7 days, Premium, paused, sessions logged, and sign-ups per week.
+- **Users:** search by name or email, filter (Premium, Paused, away 30 days), and export the list as CSV.
+- **Per user:** joined, last opened, sessions, device, app version. You can give **Premium** (+30 days, +1 year, Lifetime) or remove it, **pause** or restore the account, and keep a private note.
+- **What you can't see:** anyone's sets, weights or body data. The rules block that for the admin too.
+- **Pausing** stops a user's cloud backup. Their app keeps working on their phone, nothing is deleted, and everything uploads when you restore them.
+- **Deleting an account completely** is done in Firebase → Authentication.
+
+Users appear in the panel after they open the new version while signed in. To change the admin, edit the email in `firestore.rules` (`isAdmin`) and in `src/store/account.ts` (`ADMIN_EMAIL`).
+
+Each cloud write now also checks the user's plan, which costs one extra Firestore read per write. This is well inside the free quota.
+
+In code, `usePlan()` (from `src/store/account.ts`) returns `{ plan, until, suspended, premium }`. Premium features will check `premium`.
+
+## Updates
+
+When a new version is deployed, open apps check for it every 30 minutes and whenever they come back to the screen. A small **Update available** card then appears at the bottom. **RELAUNCH** clears the old cached files and reloads into the new version.
+
+It never touches training data, photos, the sign-in session or unsent sync. A session in progress resumes where it was.
 
 ## Spotr chat (optional)
 

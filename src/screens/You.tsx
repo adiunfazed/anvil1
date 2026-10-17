@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Cloud, CloudOff, Download, LogOut, Pencil, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Pencil, ShieldCheck, Upload } from 'lucide-react';
 import { EXPERIENCE, GOALS, profileAdvice, setsTargetFor } from '../lib/advice';
 import { buildRecords } from '../lib/records';
 import type { Goal, Experience, Unit } from '../lib/types';
@@ -13,6 +13,9 @@ import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { setUI } from '../ui/uiState';
 import { EmailSheet } from './EmailSheet';
+import { AdminScreen } from './Admin';
+import { isAdmin, planText, usePlan } from '../store/account';
+import { APP_VERSION } from '../lib/version';
 
 export function YouTab() {
   const p = useStore((s) => s.profile);
@@ -23,6 +26,8 @@ export function YouTab() {
   const [edit, setEdit] = useState(false);
   const [email, setEmail] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
+  const [admin, setAdmin] = useState(false);
+  const plan = usePlan();
   useEffect(() => onAuth(setUser), []);
   const advice = profileAdvice(p, book.best, st.unit, st.setsPerMuscleTarget);
   const age = p.birthYear ? new Date().getFullYear() - p.birthYear : null;
@@ -77,18 +82,26 @@ export function YouTab() {
         <H2>Account</H2>
         <Card className="p-4">
           {user ? (
+            <>
             <div className="flex items-center gap-3">
               <span className="w-10 h-10 rounded-[14px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">
                 <Cloud size={20} />
               </span>
               <div className="flex-1 min-w-0">
                 <div className="text-[15px] font-semibold text-ink truncate">{user.email ?? user.name}</div>
-                <div className="text-[13px] text-dim">Backed up and synced</div>
+                <div className="text-[13px] text-dim">{plan.suspended ? 'Backup paused' : 'Backed up and synced'}</div>
               </div>
               <Button size="sm" onClick={() => signOut()}>
                 <LogOut size={16} /> Sign out
               </Button>
             </div>
+            {plan.premium && (
+              <div className="mt-3 pt-3 border-t border-rule flex items-center gap-2 text-[14px] font-semibold text-ink">
+                <Crown size={16} className="text-gold" /> {planText(plan)}
+              </div>
+            )}
+            {plan.suspended && <div className="mt-3 pt-3 border-t border-rule text-[13px] text-muted leading-snug">This account is paused, so changes stay on this phone and don’t back up. Everything you log is still saved here.</div>}
+          </>
           ) : firebaseConfigured ? (
             <>
               <div className="text-[15px] font-semibold text-ink">Back up your training</div>
@@ -109,14 +122,35 @@ export function YouTab() {
         </Card>
       </section>
 
+      {isAdmin(user) && (
+        <section className="mt-8">
+          <H2>Admin</H2>
+          <Card className="p-4">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-[14px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">
+                <ShieldCheck size={20} />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[15px] font-semibold text-ink">Users and plans</div>
+                <div className="text-[13px] text-dim">Only you see this</div>
+              </div>
+              <Button size="sm" kind="primary" onClick={() => setAdmin(true)}>
+                Open
+              </Button>
+            </div>
+          </Card>
+        </section>
+      )}
+
       <Settings />
       <Data />
 
       <p className="text-center text-[13px] text-dim mt-10 flex items-center justify-center gap-2">
-        <AnvilGlyph size={16} /> ANVIL 2.0
+        <AnvilGlyph size={16} /> ANVIL {APP_VERSION}
       </p>
       <ProfileSheet open={edit} onOpenChange={setEdit} />
       <EmailSheet open={email} onOpenChange={setEmail} />
+      <AdminScreen open={admin} onOpenChange={setAdmin} />
     </div>
   );
 }

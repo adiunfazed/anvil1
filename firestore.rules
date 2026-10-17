@@ -2,7 +2,8 @@ rules_version = '2';
 
 // ANVIL — every user can read and write ONLY their own documents, and only in valid shapes.
 // Records (PRs) are never stored: they are recomputed from workouts on the device, so there is
-// no client-written PR, rank or entitlement for anyone to forge.
+// no client-written PR or rank to forge. Plans (entitlements) are written only by the admin.
+// The admin can see account summaries and manage plans, but can NOT read anyone's training.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -36,13 +37,29 @@ service cloud.firestore {
     function items(d) {
       return d.get('items', null) is list && d.items.size() <= 60;
     }
+    // The admin: this exact Google account, with a verified email. Change it here AND in
+    // src/store/account.ts (ADMIN_EMAIL) if the admin ever changes.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.get('email', '') == 'unfazed.adibiz@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
+    }
+    // A suspended account can still read its data, but can't change anything in the cloud.
+    function active(uid) {
+      let p = /databases/$(database)/documents/entitlements/$(uid);
+      return !exists(p) || get(p).data.get('suspended', false) != true;
+    }
+    function own(uid) {
+      return signedIn(uid) && active(uid);
+    }
 
     match /users/{uid} {
       allow read, write: if false; // nothing lives at the root
 
       match /templates/{id} {
-        allow read, delete: if signedIn(uid);
-        allow create, update: if signedIn(uid)
+        allow read: if signedIn(uid);
+        allow delete: if own(uid);
+        allow create, update: if own(uid)
           && idMatches(request.resource.data, id)
           && stamped(request.resource.data)
           && str(request.resource.data.get('name', null), 60)
@@ -50,8 +67,9 @@ service cloud.firestore {
       }
 
       match /workouts/{id} {
-        allow read, delete: if signedIn(uid);
-        allow create, update: if signedIn(uid)
+        allow read: if signedIn(uid);
+        allow delete: if own(uid);
+        allow create, update: if own(uid)
           && idMatches(request.resource.data, id)
           && stamped(request.resource.data)
           && str(request.resource.data.get('name', null), 60)
@@ -61,8 +79,9 @@ service cloud.firestore {
       }
 
       match /bodyweight/{id} {
-        allow read, delete: if signedIn(uid);
-        allow create, update: if signedIn(uid)
+        allow read: if signedIn(uid);
+        allow delete: if own(uid);
+        allow create, update: if own(uid)
           && idMatches(request.resource.data, id)
           && stamped(request.resource.data)
           && request.resource.data.get('date', null) is string
@@ -71,8 +90,9 @@ service cloud.firestore {
       }
 
       match /exercises/{id} {
-        allow read, delete: if signedIn(uid);
-        allow create, update: if signedIn(uid)
+        allow read: if signedIn(uid);
+        allow delete: if own(uid);
+        allow create, update: if own(uid)
           && idMatches(request.resource.data, id)
           && str(request.resource.data.get('name', null), 60)
           && request.resource.data.get('mode', null) in ['reps', 'time'];
@@ -80,7 +100,7 @@ service cloud.firestore {
 
       match /profile/{doc} {
         allow read: if signedIn(uid);
-        allow write: if signedIn(uid) && doc == 'main'
+        allow write: if own(uid) && doc == 'main'
           && stamped(request.resource.data)
           && str(request.resource.data.get('name', ''), 40)
           && optNum(request.resource.data, 'heightCm', 100, 250)
@@ -89,16 +109,60 @@ service cloud.firestore {
 
       match /settings/{doc} {
         allow read: if signedIn(uid);
-        allow write: if signedIn(uid) && doc == 'main'
+        allow write: if own(uid) && doc == 'main'
           && stamped(request.resource.data)
           && request.resource.data.get('unit', null) in ['kg', 'lb']
           && request.resource.data.get('theme', null) in ['dark', 'light'];
       }
 
-      // records, ranks, entitlements: never client-writable
+      // records and ranks: never client-writable
       match /records/{id} {
         allow read, write: if false;
       }
+    }
+
+    // Account summary, written by the user's own app. Counts only, no training content.
+    match /accounts/{uid} {
+      allow get: if signedIn(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow delete: if isAdmin();
+      allow create, update: if signedIn(uid)
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'createdAt', 'lastSeenAt', 'sessions', 'sessionsWeek', 'firstSessionAt', 'lastSessionAt', 'platform', 'installed', 'version', 'updatedAt'])
+        && request.resource.data.get('uid', '') == uid
+        && request.resource.data.get('email', null) == request.auth.token.get('email', null)
+        && str(request.resource.data.get('name', null), 60)
+        && num(request.resource.data.get('createdAt', null), 0, soon())
+        && num(request.resource.data.get('lastSeenAt', null), 0, soon())
+        && num(request.resource.data.get('sessions', null), 0, 100000)
+        && num(request.resource.data.get('sessionsWeek', null), 0, 100)
+        && optNum(request.resource.data, 'firstSessionAt', 0, soon())
+        && optNum(request.resource.data, 'lastSessionAt', 0, soon())
+        && request.resource.data.get('platform', null) in ['ios', 'android', 'desktop', 'other']
+        && request.resource.data.get('installed', null) is bool
+        && str(request.resource.data.get('version', null), 20)
+        && num(request.resource.data.get('updatedAt', null), 0, soon());
+    }
+
+    // Plan and suspension. The user reads their own; only the admin writes.
+    match /entitlements/{uid} {
+      allow get: if signedIn(uid) || isAdmin();
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['plan', 'until', 'suspended', 'updatedAt', 'updatedBy'])
+        && request.resource.data.get('plan', null) in ['free', 'premium']
+        && optNum(request.resource.data, 'until', 0, 4102444800000)
+        && request.resource.data.get('suspended', null) is bool
+        && num(request.resource.data.get('updatedAt', null), 0, soon())
+        && str(request.resource.data.get('updatedBy', null), 120);
+    }
+
+    // Private admin notes about a user. Only the admin.
+    match /adminNotes/{uid} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['text', 'updatedAt'])
+        && str(request.resource.data.get('text', null), 1000)
+        && num(request.resource.data.get('updatedAt', null), 0, soon());
     }
   }
 }

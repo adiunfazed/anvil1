@@ -1,11 +1,10 @@
-import { useEffect, useRef } from 'react';
-import { ChartNoAxesColumnIncreasing, CircleUserRound, ClipboardList } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChartNoAxesColumnIncreasing, CircleUserRound, ClipboardList, RefreshCw, X } from 'lucide-react';
 import { useNow } from './store/rest';
 import { fmtDuration } from './lib/units';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { getState, useStore } from './store/store';
 import { Button, cx, toast, Toaster } from './ui/kit';
-import { AnvilGlyph } from './ui/marks';
 import { installBack } from './ui/nav';
 import { play, unlockAudio } from './ui/sound';
 import { getUI, setUI, useUI, type Tab } from './ui/uiState';
@@ -69,8 +68,16 @@ export function App() {
 
   useEffect(() => {
     const onErr = () => toast('Phone storage is full — free some space so ANVIL can save.');
+    const onAuthErr = (e: Event) => {
+      const t = (e as CustomEvent<string>).detail;
+      if (t) toast(t);
+    };
     window.addEventListener('anvil:storage-error', onErr);
-    return () => window.removeEventListener('anvil:storage-error', onErr);
+    window.addEventListener('anvil:auth-error', onAuthErr);
+    return () => {
+      window.removeEventListener('anvil:storage-error', onErr);
+      window.removeEventListener('anvil:auth-error', onAuthErr);
+    };
   }, []);
 
   if (!onboarded) {
@@ -178,24 +185,75 @@ function TabBar() {
   );
 }
 
+/**
+ * "Update available" card. RELAUNCH swaps in the new version and reloads.
+ * Safe by design: it only touches the browser's file caches. Training data (localStorage),
+ * photos, the sign-in session and the offline sync queue (IndexedDB) are never touched,
+ * and a session in progress resumes exactly where it was after the reload.
+ */
 function UpdateBanner() {
   const {
     needRefresh: [need, setNeed],
-    updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_url, reg) {
+      if (!reg) return;
+      // look for a new version every 30 minutes and whenever the app comes back to the front
+      const check = () => {
+        if (navigator.onLine) reg.update().catch(() => {});
+      };
+      setInterval(check, 30 * 60000);
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+    },
+  });
+  const [going, setGoing] = useState(false);
+  useEffect(() => {
+    if (need) play('swell');
+  }, [need]);
   if (!need) return null;
   return (
-    <div className="fixed top-0 inset-x-0 z-[95] pt-safe">
-      <div className="mx-3 mt-3 rounded-[14px] bg-surface p-2 pl-4 flex items-center gap-3 shadow-2xl max-w-[540px] sm:mx-auto sheet-in">
-        <AnvilGlyph size={22} className="text-accent" />
-        <span className="flex-1 text-[15px] font-semibold text-ink">New version ready</span>
-        <Button kind="ghost" size="sm" onClick={() => setNeed(false)}>
-          Later
+    <div className="fixed inset-x-0 z-[95] px-3 pointer-events-none" style={{ bottom: 'calc(84px + env(safe-area-inset-bottom))' }} role="status" aria-live="polite">
+      <div className="pointer-events-auto max-w-[540px] mx-auto rounded-[18px] bg-surface border border-rule shadow-2xl p-3 pl-3.5 flex items-center gap-3 sheet-in">
+        <span className="w-10 h-10 rounded-[12px] btn-primary flex items-center justify-center shrink-0">
+          <RefreshCw size={19} strokeWidth={2.4} className={going ? 'animate-spin' : ''} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-bold text-ink leading-tight">Update available</span>
+          <span className="block text-[12.5px] text-muted leading-snug mt-0.5">Your data stays safe.</span>
+        </span>
+        <Button kind="primary" size="sm" className="tracking-[0.06em] px-3" disabled={going} onClick={() => (setGoing(true), relaunch())}>
+          RELAUNCH
         </Button>
-        <Button kind="primary" size="sm" onClick={() => updateServiceWorker(true)}>
-          Update
-        </Button>
+        <button aria-label="Later" onClick={() => (play('select'), setNeed(false))} className="btn w-8 h-8 -ml-1 rounded-full text-dim active:text-ink flex items-center justify-center shrink-0">
+          <X size={17} strokeWidth={2.4} />
+        </button>
       </div>
     </div>
   );
+}
+
+async function relaunch() {
+  // Old file caches go (the camera's pose model stays, so camera mode keeps working offline).
+  // The new version's own cache was filled when it downloaded, and it removes the old
+  // version's files from it the moment it takes over.
+  try {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => !k.startsWith('workbox-precache') && k !== 'pose-assets').map((k) => caches.delete(k)));
+  } catch {}
+  let done = false;
+  const reload = () => {
+    if (done) return;
+    done = true;
+    location.reload();
+  };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const waiting = reg?.waiting;
+    if (waiting) {
+      navigator.serviceWorker.addEventListener('controllerchange', reload);
+      waiting.postMessage({ type: 'SKIP_WAITING' });
+      setTimeout(reload, 4000); // never leave the user stuck
+      return;
+    }
+  } catch {}
+  reload();
 }
