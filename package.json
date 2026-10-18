@@ -1,11 +1,11 @@
 {
   "name": "anvil",
   "private": true,
-  "version": "3.6.1",
+  "version": "4.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev": "node scripts/copy-pose.mjs && vite",
+    "build": "node scripts/copy-pose.mjs && tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview"

@@ -64,7 +64,7 @@ export interface Frame {
    * Form check for this frame, from the whole body (not just the counted joint).
    * undefined = not checked (tests that only exercise the angle logic); null issue = good form.
    */
-  posture?: { issue: string | null };
+  posture?: { issue: string | null; framing?: boolean };
 }
 
 export type RepEvent =
@@ -75,7 +75,7 @@ export type RepEvent =
   | { type: 'paused'; hint: string }
   | { type: 'resumed' }
   /** live form feedback while it happens: a rep with bad form will not count */
-  | { type: 'form'; issue: string };
+  | { type: 'form'; issue: string; framing?: boolean };
 
 type Side = 'left' | 'right';
 type Phase = 'arming' | 'top' | 'moving';
@@ -83,7 +83,7 @@ type Phase = 'arming' | 'top' | 'moving';
 export const MIN_CONF = 0.55;
 const ARM_MS = 900;
 const LOST_MS = 250; // conf below threshold this long → pause
-const BAD_FORM_FRAMES = 3; // this many bad-form frames in a row spoil a rep (one glitchy frame doesn't)
+const BAD_FORM_FRAMES = 5; // this many bad-form frames in a row spoil a rep (one glitchy frame doesn't)
 const FORM_REPEAT_MS = 1800; // don't repeat the same form message faster than this
 
 export class RepCounter {
@@ -137,10 +137,10 @@ export class RepCounter {
   }
 
   /** Say a form issue out loud, but not the same one over and over. */
-  private say(ev: RepEvent[], issue: string, t: number) {
+  private say(ev: RepEvent[], issue: string, t: number, framing?: boolean) {
     if (this.lastForm && this.lastForm.issue === issue && t - this.lastForm.t < FORM_REPEAT_MS) return;
     this.lastForm = { issue, t };
-    ev.push({ type: 'form', issue });
+    ev.push({ type: 'form', issue, framing });
   }
 
   push(f: Frame): RepEvent[] {
@@ -195,9 +195,10 @@ export class RepCounter {
       const d = pick();
       if (d === null) return ev;
       if (badForm) {
-        // can't arm in the wrong position (e.g. standing up for push-ups)
+        // can't arm in the wrong position (e.g. standing up for push-ups); while getting set up
+        // this is guidance, not a fault
         this.armWin = [];
-        this.say(ev, issue!, f.t);
+        this.say(ev, issue!, f.t, true);
         return ev;
       }
       const inPos = d <= this.m.anchorMax + this.m.armTol && d >= -this.m.armTol * 2;
@@ -238,7 +239,7 @@ export class RepCounter {
     const startMove = this.offset + Math.max(this.m.returnTol, this.D * 0.25);
 
     if (this.phase === 'top') {
-      if (badForm) this.say(ev, issue!, f.t);
+      if (badForm) this.say(ev, issue!, f.t, f.posture?.framing);
       if (d > startMove) {
         this.phase = 'moving';
         this.repStart = f.t;
@@ -253,7 +254,7 @@ export class RepCounter {
     // ---- moving ----
     if (badForm && !this.spoiled) {
       this.spoiled = issue;
-      this.say(ev, issue!, f.t); // tell them now, while it's happening
+      this.say(ev, issue!, f.t, f.posture?.framing); // tell them now, while it's happening
     }
     this.maxDepth = Math.max(this.maxDepth, d);
     if (d >= bottomLine && this.reachedAt === null) this.reachedAt = f.t;

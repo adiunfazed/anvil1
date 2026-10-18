@@ -269,7 +269,7 @@ function body(key: MovementKey, deg: number, flaw: Flaw = 'none'): P[] {
       sh = v(0.7, 0.85 - reach(deg));
       el = elbowBetween(sh, wr, -1);
       an = v(0.15, 0.85);
-      hp = v((sh.x + an.x) / 2, (sh.y + an.y) / 2 + (flaw === 'sag' ? 0.09 : 0));
+      hp = v((sh.x + an.x) / 2, (sh.y + an.y) / 2 + (flaw === 'sag' ? 0.11 : 0));
       kn = v((hp.x + an.x) / 2, (hp.y + an.y) / 2);
       break;
     }
@@ -321,6 +321,37 @@ function body(key: MovementKey, deg: number, flaw: Flaw = 'none'): P[] {
       wr = add(el, F, 0);
       break;
     }
+    case 'calf-raise': {
+      hp = v(0.5, 0.45); kn = v(0.5, 0.65); an = v(0.5, 0.85);
+      sh = add(hp, 0.25, -90);
+      el = add(sh, U, 90); wr = add(el, F, 90);
+      const shin = 0.2;
+      const toe = v(0.56, 0.88);
+      const heel = v(0.47, toe.y - (deg * shin) / 100);
+      const lm0: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.2 }));
+      const both = (l: number, r: number, p: P) => ((lm0[l] = { ...p }), (lm0[r] = { ...p, x: p.x + 0.003 }));
+      both(11, 12, sh); both(13, 14, el); both(15, 16, wr); both(23, 24, hp); both(25, 26, kn); both(27, 28, an); both(29, 30, heel); both(31, 32, toe);
+      return lm0;
+    }
+    case 'lunge': {
+      // left leg in front doing the work, right leg behind; feet well apart
+      const f = 180 - deg;
+      const anF = v(0.62, 0.9), anB = v(0.3, 0.9);
+      const knF = add(anF, 0.2, -90 + f * 0.3);
+      hp = add(knF, 0.2, -90 - (f - f * 0.3));
+      const knB = v(hp.x - 0.08, Math.min(0.88, hp.y + 0.19));
+      sh = add(hp, 0.25, -90 + 5);
+      el = add(sh, U, 90); wr = add(el, F, 90);
+      const lm0: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.2 }));
+      const set = (i: number, p: P) => (lm0[i] = { ...p, visibility: 0.9 });
+      set(11, sh); set(12, { ...sh, x: sh.x + 0.003 }); set(13, el); set(14, el); set(15, wr); set(16, wr);
+      set(23, hp); set(24, { ...hp, x: hp.x + 0.003 });
+      set(25, knF); set(27, anF); set(29, anF); set(31, { ...anF, x: anF.x + 0.04 });
+      // the back leg stays fairly straight-ish so it never looks like the working leg
+      set(26, v(hp.x - 0.12, hp.y + 0.17)); set(28, anB); set(30, anB); set(32, { ...anB, x: anB.x + 0.04 });
+      void knB;
+      return lm0;
+    }
     default:
       throw new Error('no body for ' + key);
   }
@@ -349,7 +380,7 @@ function runBody(key: MovementKey, script: (feed: (from: number, to: number, ms:
   return { c, events };
 }
 
-const BODY_KEYS: MovementKey[] = ['squat', 'pushup', 'dip', 'pullup', 'situp', 'glute-bridge'];
+const BODY_KEYS: MovementKey[] = ['squat', 'pushup', 'dip', 'pullup', 'situp', 'glute-bridge', 'calf-raise', 'lunge'];
 
 describe('full-body landmarks through the engine', () => {
   for (const key of BODY_KEYS) {
@@ -405,5 +436,21 @@ describe('full-body landmarks through the engine', () => {
       for (let i = 0; i < 4; i++) { feed(m.start, 70, 700, 'handsDown'); feed(70, m.start, 700, 'handsDown'); }
     });
     expect(c.count).toBe(0);
+  });
+});
+
+describe('phone on its side (landscape)', () => {
+  const rotate = (lm: P[]) => lm.map((p) => ({ ...p, x: p.y, y: 1 - p.x })); // body turned 90° in the image
+  it('push-ups still count when the phone lies sideways and we know it', () => {
+    const m = MOVEMENTS.pushup;
+    const c = new RepCounter(m, 20);
+    let t = 0;
+    const feed = (from: number, to: number, ms: number) => {
+      const n = Math.round(ms / 33);
+      for (let k = 0; k <= n; k++, t += 33) c.push(toFrame('pushup', rotate(body('pushup', from + ((to - from) * k) / n)), t, 1, 'x'));
+    };
+    feed(m.start, m.start, 1300);
+    for (let i = 0; i < 4; i++) { feed(m.start, 90, 700); feed(90, 90, 150); feed(90, m.start, 700); feed(m.start, m.start, 300); }
+    expect(c.count).toBe(4);
   });
 });

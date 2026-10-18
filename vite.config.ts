@@ -25,18 +25,14 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // the camera counter's pack (~20 MB) is cached on first use by the app itself, never precached
+        globIgnores: ['pose/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // /__/auth/* and /__/firebase/* are Firebase's sign-in pages (proxied on Render). The
         // service worker must never answer them with the cached app, or sign-in silently fails.
         navigateFallbackDenylist: [/^\/__\//],
-        runtimeCaching: [
-          {
-            // Pose model + wasm, cached after first camera use so camera mode works offline afterwards.
-            urlPattern: /^https:\/\/(cdn\.jsdelivr\.net|storage\.googleapis\.com)\/.*/,
-            handler: 'CacheFirst',
-            options: { cacheName: 'pose-assets', expiration: { maxEntries: 20 } },
-          },
-        ],
+        // the tracker's small loader script, so Hands-free also starts offline after the first time
+        runtimeCaching: [{ urlPattern: /\/pose\/wasm\/.*\.js$/, handler: 'CacheFirst', options: { cacheName: 'pose-assets' } }],
       },
     }),
   ],

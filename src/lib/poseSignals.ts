@@ -26,7 +26,11 @@ const IDX = {
 const vis = (p: P | undefined) => (p ? p.visibility ?? 0 : 0);
 
 /** Turn one set of 33 pose landmarks (normalised image coords) into a rep-engine frame. */
-export function toFrame(key: MovementKey, lm: P[] | undefined, t: number, aspect: number): Frame {
+/**
+ * `up` is which image axis points up in the real world: 'y' when the phone stands upright,
+ * 'x' when it lies on its side (landscape). Form checks that depend on gravity use it.
+ */
+export function toFrame(key: MovementKey, lm: P[] | undefined, t: number, aspect: number, up: Axis = 'y'): Frame {
   const none = { value: null, conf: 0 };
   if (!lm || lm.length < 33) return { t, left: none, right: none, split: null };
   const side = (s: 'left' | 'right') => {
@@ -68,16 +72,23 @@ export function toFrame(key: MovementKey, lm: P[] | undefined, t: number, aspect
       split = leg > 0 ? (Math.abs(la.x - ra.x) * aspect) / leg : null;
     }
   }
-  return { t, left: side('left'), right: side('right'), split, posture: postureOf(key, lm, aspect) };
+  return { t, left: side('left'), right: side('right'), split, posture: postureOf(key, lm, aspect, up) };
 }
 
 // ---------- whole-body form checks ----------
 
-/** Degrees between the hip→shoulder line and straight up (0 = standing tall, 90 = lying flat). */
-export function torsoTilt(shoulder: P, hip: P, aspect = 1): number {
-  const dx = (shoulder.x - hip.x) * aspect;
-  const dy = hip.y - shoulder.y; // image y grows downward
-  return (Math.atan2(Math.abs(dx), dy) * 180) / Math.PI;
+export type Axis = 'x' | 'y';
+
+/**
+ * Degrees between the hip–shoulder line and vertical (0 = upright, 90 = lying flat).
+ * Measured against the vertical axis as a line, so it doesn't matter which way the phone is
+ * rotated: a push-up plank reads ~90 whether the phone is portrait or on its side.
+ */
+export function torsoTilt(shoulder: P, hip: P, aspect = 1, up: Axis = 'y'): number {
+  const dx = Math.abs((shoulder.x - hip.x) * aspect);
+  const dy = Math.abs(shoulder.y - hip.y);
+  const [along, across] = up === 'y' ? [dy, dx] : [dx, dy];
+  return (Math.atan2(across, along) * 180) / Math.PI;
 }
 
 type Need = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle';
@@ -91,16 +102,18 @@ const FRAME_HINT: Record<MovementKey, string> = {
   dip: 'Keep shoulders, hips and hands in frame',
   pullup: 'Keep hands, shoulders and hips in frame',
 };
+/** Body parts that must be visible to judge form at all (the rest are checked when seen). */
 const NEEDS: Record<MovementKey, Need[]> = {
-  pushup: ['shoulder', 'hip', 'ankle'],
-  squat: ['shoulder', 'hip', 'knee', 'ankle'],
-  lunge: ['shoulder', 'hip', 'knee', 'ankle'],
-  'glute-bridge': ['shoulder', 'hip', 'knee'],
-  'calf-raise': ['hip', 'knee', 'ankle'],
-  situp: ['shoulder', 'hip', 'knee'],
-  dip: ['shoulder', 'hip', 'wrist'],
-  pullup: ['shoulder', 'hip', 'wrist'],
+  pushup: ['shoulder', 'hip'],
+  squat: ['shoulder', 'hip'],
+  lunge: ['shoulder', 'hip'],
+  'glute-bridge': ['shoulder', 'hip'],
+  'calf-raise': ['knee', 'ankle'],
+  situp: ['shoulder', 'hip'],
+  dip: ['shoulder', 'wrist'],
+  pullup: ['shoulder', 'wrist'],
 };
+const SEEN = 0.4;
 
 /**
  * Is the body in the right shape for this exercise? Checks what the counted angle can't see:
@@ -108,57 +121,58 @@ const NEEDS: Record<MovementKey, Need[]> = {
  * hands overhead on the bar. Returns the first problem in plain words, or null.
  * If the body parts needed for the check aren't visible, that's a problem too: we never assume.
  */
-export function postureOf(key: MovementKey, lm: P[], aspect: number): { issue: string | null } {
+export function postureOf(key: MovementKey, lm: P[], aspect: number, up: Axis = 'y'): { issue: string | null; framing?: boolean } {
   // use the side the camera sees best
   const best = (['left', 'right'] as const)
     .map((s) => ({ s, v: Math.min(...NEEDS[key].map((n) => vis(lm[IDX[s][n]]))) }))
     .sort((a, b) => b.v - a.v)[0];
-  if (best.v < 0.5) return { issue: FRAME_HINT[key] };
+  if (best.v < SEEN) return { issue: FRAME_HINT[key], framing: true };
   const i = IDX[best.s];
   const g = (n: Need) => lm[i[n]];
-  const tilt = g('shoulder') && g('hip') ? torsoTilt(g('shoulder'), g('hip'), aspect) : 0;
+  const ok = (n: Need) => vis(g(n)) >= SEEN;
+  const tilt = ok('shoulder') && ok('hip') ? torsoTilt(g('shoulder'), g('hip'), aspect, up) : null;
+  const upright = up === 'y'; // above/below checks only make sense when we know which way is up
 
   switch (key) {
     case 'pushup': {
-      if (tilt < 50) return { issue: 'Get down into a plank' };
-      const line = angle(g('shoulder'), g('hip'), g('ankle'), aspect);
-      if (line < 155) {
-        // which way does the hip break the shoulder-to-ankle line?
-        const sh = g('shoulder'), an = g('ankle'), hp = g('hip');
-        const k = (hp.x - sh.x) / (an.x - sh.x || 1e-6);
-        const lineY = sh.y + (an.y - sh.y) * k;
-        return { issue: hp.y > lineY ? 'Hips are sagging. Brace your core' : 'Hips too high. Straight body' };
+      if (tilt !== null && tilt < 45) return { issue: 'Get down into a plank' };
+      // straight body: shoulder → hip → ankle (or knee when the feet are out of view)
+      const end = ok('ankle') ? g('ankle') : ok('knee') ? g('knee') : null;
+      if (end) {
+        const line = angle(g('shoulder'), g('hip'), end, aspect);
+        if (line < 145) {
+          if (!upright) return { issue: 'Keep your body in a straight line' };
+          const sh = g('shoulder'), hp = g('hip');
+          const k = (hp.x - sh.x) / (end.x - sh.x || 1e-6);
+          const lineY = sh.y + (end.y - sh.y) * k;
+          return { issue: hp.y > lineY ? 'Hips are sagging. Brace your core' : 'Hips too high. Straight body' };
+        }
       }
       return { issue: null };
     }
     case 'squat':
     case 'lunge':
-      if (tilt > 55) return { issue: 'Keep your chest up' };
+      if (tilt !== null && tilt > 65) return { issue: 'Keep your chest up' };
       return { issue: null };
     case 'glute-bridge':
-      if (tilt < 45) return { issue: 'Lie on your back to bridge' };
+      if (tilt !== null && tilt < 45) return { issue: 'Lie on your back to bridge' };
       return { issue: null };
     case 'calf-raise': {
-      const knee = angle(g('hip'), g('knee'), g('ankle'), aspect);
-      if (knee < 155) return { issue: 'Keep your knees straight' };
-      if (g('shoulder') && vis(g('shoulder')) > 0.5 && tilt > 30) return { issue: 'Stand tall' };
+      if (ok('hip') && angle(g('hip'), g('knee'), g('ankle'), aspect) < 150) return { issue: 'Keep your knees straight' };
+      if (tilt !== null && tilt > 35) return { issue: 'Stand tall' };
       return { issue: null };
     }
     case 'situp': {
-      // knees stay bent and the hips stay down; the counted angle does the rest
-      if (vis(g('ankle')) > 0.5) {
-        const knee = angle(g('hip'), g('knee'), g('ankle'), aspect);
-        if (knee > 150) return { issue: 'Keep your knees bent' };
-      }
+      if (ok('knee') && ok('ankle') && angle(g('hip'), g('knee'), g('ankle'), aspect) > 155) return { issue: 'Keep your knees bent' };
       return { issue: null };
     }
     case 'dip':
-      if (tilt > 50) return { issue: 'Stay upright on the bars' };
-      if (g('wrist').y < g('shoulder').y) return { issue: 'Hands down on the bars' };
+      if (tilt !== null && tilt > 60) return { issue: 'Stay upright on the bars' };
+      if (upright && g('wrist').y < g('shoulder').y) return { issue: 'Hands down on the bars' };
       return { issue: null };
     case 'pullup':
-      if (g('wrist').y > g('shoulder').y) return { issue: 'Hands up on the bar' };
-      if (tilt > 35) return { issue: 'Stop swinging' };
+      if (upright && g('wrist').y > g('shoulder').y) return { issue: 'Hands up on the bar' };
+      if (tilt !== null && tilt > 40) return { issue: 'Stop swinging' };
       return { issue: null };
   }
 }

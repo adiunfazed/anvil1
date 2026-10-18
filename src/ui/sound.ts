@@ -29,7 +29,6 @@ export type Sfx =
   | 'restStart' | 'pip1' | 'pip2' | 'pip3' | 'chime' | 'levelUp' | 'fanfare' | 'triad' | 'weekGoal'
   | 'thud' | 'swell' | 'toggleOn' | 'toggleOff';
 
-const REST_ALERTS: Sfx[] = ['pip1', 'pip2', 'pip3', 'chime'];
 
 const HAPTIC: Partial<Record<Sfx, number | number[]>> = {
   log: 14,
@@ -158,7 +157,7 @@ function build(c: AudioContext) {
   set('pip1', [{ f: 880, at: 0, dur: 0.09, gain: 0.32 }], 0.1);
   set('pip2', [{ f: 990, at: 0, dur: 0.09, gain: 0.32 }], 0.1);
   set('pip3', [{ f: 1175, at: 0, dur: 0.09, gain: 0.35 }], 0.1);
-  set('chime', [{ f: 880, at: 0, dur: 0.7, gain: 0.3, type: 'bell' }, { f: 1318.5, at: 0.18, dur: 0.9, gain: 0.28, type: 'bell' }], 1.1);
+  set('chime', [{ f: 1318.5, at: 0, dur: 1.1, gain: 0.34, type: 'bell' }, { f: 2637, at: 0, dur: 0.5, gain: 0.06, type: 'bell' }], 1.2);
 
   set('levelUp', [
     { f: 330, sweepTo: 1320, at: 0, dur: 0.22, gain: 0.18 },
@@ -212,21 +211,37 @@ export function unlockAudio() {
   }
 }
 
+/**
+ * Only three sounds are ever heard:
+ *   tick    ± on reps / weight / sets, adding a set, and each rep the camera counts
+ *   ding    rest is over
+ *   record  a new personal record
+ * Every other call site stays silent (kept so a sound can be brought back in one place).
+ */
+const AUDIBLE: Partial<Record<Sfx, Sfx>> = { tick: 'tick', stepUp: 'tick', stepDown: 'tick', add: 'tick', chime: 'chime', fanfare: 'fanfare' };
+
 export function play(s: Sfx, opts: { force?: boolean } = {}) {
+  const real = AUDIBLE[s];
+  if (!real) return;
   const st = getState().settings;
-  const audible = opts.force || (st.sound && (!st.restAlertsOnly || REST_ALERTS.includes(s)));
-  if (audible && ctx && buffers.has(s)) {
-    try {
-      if (ctx.state === 'suspended') void ctx.resume();
-      const src = ctx.createBufferSource();
-      src.buffer = buffers.get(s)!;
-      const g = ctx.createGain();
-      g.gain.value = 0.9;
-      src.connect(g).connect(ctx.destination);
-      src.start();
-    } catch {}
-  }
-  haptic(s);
+  if (!(opts.force || st.sound) || !ctx || !buffers.has(real)) return;
+  try {
+    if (ctx.state === 'suspended') void ctx.resume();
+    const src = ctx.createBufferSource();
+    src.buffer = buffers.get(real)!;
+    const g = ctx.createGain();
+    g.gain.value = real === 'tick' ? 0.6 : 0.9;
+    src.connect(g).connect(ctx.destination);
+    src.start();
+  } catch {}
+}
+
+/** A short buzz when switching between the four tabs (Android; iPhones have no vibration API). */
+export function navHaptic() {
+  if (!getState().settings.haptics) return;
+  try {
+    navigator.vibrate?.(8);
+  } catch {}
 }
 
 export function haptic(s: Sfx) {

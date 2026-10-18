@@ -6,7 +6,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { getState, useStore } from './store/store';
 import { Button, cx, toast, Toaster } from './ui/kit';
 import { installBack } from './ui/nav';
-import { play, unlockAudio } from './ui/sound';
+import { navHaptic, play, unlockAudio } from './ui/sound';
 import { getUI, setUI, useUI, type Tab } from './ui/uiState';
 import { Onboarding } from './screens/Onboarding';
 import { TrainTab } from './screens/Train';
@@ -170,7 +170,7 @@ function TabBar() {
               key={key}
               aria-current={on ? 'page' : undefined}
               onClick={() => {
-                if (!on) play('select');
+                if (!on) navHaptic();
                 setUI({ tab: key });
               }}
               className={cx('flex flex-col items-center justify-center gap-1 text-[11px] transition-colors', on ? 'text-ink font-bold' : 'text-dim font-medium')}

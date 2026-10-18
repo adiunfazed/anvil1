@@ -118,9 +118,13 @@ function TemplateList() {
               </Card>
             );
           })}
-          <div className="mt-3">
-            <div className="text-[13px] font-semibold text-muted mb-2.5 px-1">Add more</div>
-            <StartCards />
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            <Button onClick={() => (play('select'), setUI({ splitWizard: true }))}>
+              <CalendarDays size={17} /> Plan my week
+            </Button>
+            <Button onClick={() => (play('select'), setUI({ programSheet: true }))}>
+              <Layers size={17} /> Ready-made
+            </Button>
           </div>
         </div>
       )}

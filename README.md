@@ -88,6 +88,10 @@ Each cloud write now also checks the user's plan, which costs one extra Firestor
 
 In code, `usePlan()` (from `src/store/account.ts`) returns `{ plan, until, suspended, premium }`. Premium features will check `premium`.
 
+## Sounds
+
+Only three sounds play: a **tick** for ± buttons, adding a set and each counted rep, a **ding** when rest ends, and a **cheer** for a new personal record. Tab switches give a short vibration on Android. Both can be turned off in You → Settings. Every other sound is muted in one place: `play()` in `src/ui/sound.ts`.
+
 ## Updates
 
 When a new version is deployed, open apps check for it every 30 minutes and whenever they come back to the screen. A small **Update available** card then appears at the bottom. **RELAUNCH** clears the old cached files and reloads into the new version.
@@ -116,7 +120,9 @@ Train → **Hands-free**. Bodyweight only: push-ups, squats, lunges, glute bridg
 - **Flow:** pick an exercise, set reps or a hold, sets and rest, then go to the full-screen camera. Each set logs itself at the target, rest runs, and the next set starts on its own. The only controls are an X to leave and Finish once a set is saved.
 - **Logging:** a set logs exactly like a ticked set: same session, history, PR rules, sounds and rest timer.
 - **Counting by hand:** a per-exercise camera switch and a "Count by hand instead" switch give you a plain set list instead.
-- **Privacy:** MediaPipe Pose runs on the phone. The model downloads once and is then cached. No video is uploaded or saved.
+- **Privacy:** MediaPipe Pose runs on the phone. No video is uploaded or saved.
+- **Camera counter pack (~22 MB):** served from this app, not a third-party CDN. The pose model is in `public/pose/`, and the WebAssembly runtime is copied from `node_modules` by `scripts/copy-pose.mjs` before every build. `src/lib/poseLoader.ts` downloads it once with a real progress bar, keeps it in Cache Storage so it works offline afterwards, and falls back from GPU to CPU on phones where the GPU path fails.
+- **Phone orientation:** the gravity sensor tells the form checks which way is up, so the phone can stand upright or lie on its side.
 - **Form checks:** `postureOf` in `src/lib/poseSignals.ts` checks the whole body, not just the counted joint. Examples: a straight horizontal body for push-ups, chest up for squats, hands on the bar for pull-ups, straight knees for calf raises. A rep with 3 or more bad-form frames is not counted, and the reason shows on screen as it happens.
 - **Skeleton:** `src/ui/skeleton.ts` draws the tracked body over the camera. The counted joints are orange, the lines turn red while form is wrong and gold while tracking is unsure.
 - **Engine:** `src/lib/repEngine.ts`. It handles arming, median-of-3 smoothing, adaptive anchoring, side locking, minimum duration, pause and travel, target lock, explained rejections, and pausing on low confidence.

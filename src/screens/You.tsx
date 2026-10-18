@@ -277,13 +277,22 @@ function Settings() {
       </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
-        <Toggle on={st.sound} onChange={(v) => saveSettings({ sound: v })} label="Sounds" />
-        {st.sound && <Toggle on={st.restAlertsOnly} onChange={(v) => saveSettings({ restAlertsOnly: v })} label="Rest alerts only" detail="Mute everything except the rest timer" />}
-        <Toggle on={st.haptics} onChange={(v) => saveSettings({ haptics: v })} label="Vibration" detail="Android only" />
+        <Toggle on={st.sound} onChange={(v) => saveSettings({ sound: v })} label="Sounds" detail="Ticks on ± buttons, a ding when rest ends, a cheer on a new record" />
+        <Toggle on={st.haptics} onChange={(v) => saveSettings({ haptics: v })} label="Vibration" detail="Tab switches and rest over. Android only" />
       </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
-        <Stepper label="Sessions a week" value={st.weeklyTarget} min={1} max={7} onChange={(v) => saveSettings({ weeklyTarget: v })} />
+        {st.schedule.week.some(Boolean) ? (
+          <div className="flex items-center justify-between gap-3 min-h-[54px] py-2">
+            <span>
+              <span className="block text-[15px] font-medium text-ink">Sessions a week</span>
+              <span className="block text-[13px] text-dim mt-0.5">Set by your split</span>
+            </span>
+            <span className="w-12 text-center display text-[16px] text-ink num">{st.schedule.week.filter(Boolean).length}</span>
+          </div>
+        ) : (
+          <Stepper label="Sessions a week" value={st.weeklyTarget} min={1} max={7} onChange={(v) => saveSettings({ weeklyTarget: v })} />
+        )}
         <Stepper label="Sets per muscle" detail="Weekly target" value={st.setsPerMuscleTarget} min={4} max={30} onChange={(v) => saveSettings({ setsPerMuscleTarget: v })} />
         <Stepper label="Default rest" value={st.defaultRest} min={30} max={300} step={15} fmt={(v) => `${v}s`} onChange={(v) => saveSettings({ defaultRest: v })} />
         <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), setPlates(true))}>
@@ -304,7 +313,7 @@ function Settings() {
 
 function Stepper({ label, detail, value, min, max, step = 1, fmt = String, onChange }: { label: string; detail?: string; value: number; min: number; max: number; step?: number; fmt?: (v: number) => string; onChange: (v: number) => void }) {
   const set = (v: number) => {
-    play('select');
+    play(v > value ? 'stepUp' : 'stepDown');
     onChange(Math.min(max, Math.max(min, v)));
   };
   return (

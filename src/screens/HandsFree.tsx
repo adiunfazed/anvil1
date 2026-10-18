@@ -5,10 +5,11 @@
  * the next set starts by itself. Counting by hand is always one switch away.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Check, Hand, Lock, Minus, Plus, X } from 'lucide-react';
+import { ArrowLeft, Camera, Check, ChevronRight, Download, Hand, Lock, Minus, Plus, X } from 'lucide-react';
 import { customExercise } from '../lib/catalogue';
 import { HoldTimer, MOVEMENT_ORDER, MOVEMENTS, RepCounter, type HoldEvent, type Movement, type MovementKey, type RepEvent } from '../lib/repEngine';
-import { toFrame } from '../lib/poseSignals';
+import { toFrame, type Axis } from '../lib/poseSignals';
+import { loadTracker, packCached, type PackProgress } from '../lib/poseLoader';
 import { buildRecords } from '../lib/records';
 import type { Exercise } from '../lib/types';
 import { fmtSecs } from '../lib/units';
@@ -21,9 +22,6 @@ import { play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
 import { bankSet, finishWorkout } from './Runner';
 
-// The pose model runs on this phone. These files download once, then are cached for offline use.
-const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.1/wasm';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
 const PRIVACY = 'Counted on this phone. The video never leaves it and isn’t saved.';
 
 type Kind = 'reps' | 'hold';
@@ -80,40 +78,27 @@ function Flow({ close }: { close: () => void }) {
       <>
         <Header title="Hands-free" onBack={close} />
         <div className="flex-1 overflow-y-auto px-4 pb-8">
-          <p className="text-[15px] text-muted leading-snug">Bodyweight sets counted by your camera. Prop the phone up, do your reps, and each set logs itself.</p>
-          <Privacy className="mt-3" />
-          <Card className="mt-4 px-4 py-0.5">
-            <Toggle on={st.camManual} onChange={(v) => saveSettings({ camManual: v })} label="Count by hand instead" detail="Turns the camera off for every exercise" />
-          </Card>
-          <div className="mt-5 text-[13px] font-semibold text-muted px-1 mb-2">Exercises</div>
-          <Card className="divide-y divide-rule overflow-hidden">
+          <p className="text-[15px] text-muted leading-snug">Prop the phone up, do your reps, and each set logs itself.</p>
+          {!st.camManual && <PackCard />}
+          <Card className="mt-3 divide-y divide-rule overflow-hidden">
             {MOVEMENT_ORDER.map((k) => {
               const m = MOVEMENTS[k];
-              const camOn = !st.camOff.includes(k);
               return (
-                <div key={k} className="flex items-center gap-3 pl-4 pr-3 py-3">
-                  <button className="flex-1 min-w-0 text-left" onClick={() => pick(k)}>
+                <button key={k} className="w-full flex items-center gap-3 pl-4 pr-3 py-3.5 text-left active:bg-sunk" onClick={() => pick(k)}>
+                  <span className="flex-1 min-w-0">
                     <span className="block text-[16px] font-bold text-ink">{m.name}</span>
-                    <span className="block text-[12px] text-dim truncate mt-0.5">{st.camManual || !camOn ? 'Counted by hand' : m.setup}</span>
-                  </button>
-                  <button
-                    role="switch"
-                    aria-checked={camOn}
-                    aria-label={`Camera for ${m.name}`}
-                    disabled={st.camManual}
-                    onClick={() => {
-                      play(camOn ? 'toggleOff' : 'toggleOn');
-                      saveSettings({ camOff: camOn ? [...st.camOff, k] : st.camOff.filter((x) => x !== k) });
-                    }}
-                    className={cx('btn shrink-0 h-9 pl-2.5 pr-2 rounded-full inline-flex items-center gap-1.5 border text-[12px] font-bold disabled:opacity-40', camOn && !st.camManual ? 'border-accent/40 bg-accent/10 text-accent-ink' : 'border-rule text-dim')}
-                  >
-                    <Camera size={14} /> {camOn && !st.camManual ? 'On' : 'Off'}
-                  </button>
-                </div>
+                    <span className="block text-[12px] text-dim truncate mt-0.5">{manual(k) ? 'Counted by hand' : m.holdAt ? 'Reps or a timed hold' : 'Reps'}</span>
+                  </span>
+                  <ChevronRight size={18} className="text-dim shrink-0" />
+                </button>
               );
             })}
           </Card>
-          <p className="text-[12px] text-dim mt-4 px-1 leading-snug">Only movements the counter was built to judge are here. Anything with a barbell, dumbbell or machine is logged in a normal workout.</p>
+          <Card className="mt-3 px-4 py-0.5">
+            <Toggle on={st.camManual} onChange={(v) => saveSettings({ camManual: v })} label="Count by hand instead" detail="No camera for any exercise" />
+          </Card>
+          <Privacy className="mt-4" />
+          <p className="text-[12px] text-dim mt-2 leading-snug">Only movements the counter can judge reliably are here. Weighted lifts are logged in a normal workout.</p>
         </div>
       </>
     );
@@ -154,7 +139,7 @@ function Flow({ close }: { close: () => void }) {
           <Privacy className="mt-4" />
         </div>
         <div className="shrink-0 border-t border-rule bg-ground px-4 pt-3 pb-safe">
-          <Button kind="primary" size="lg" className="w-full mb-3" onClick={() => (play('swell'), setStep('go'))}>
+          <Button kind="primary" size="lg" className="w-full mb-3" onClick={() => (void requestMotion(), setStep('go'))}>
             {manual(plan.key) ? <Hand size={18} /> : <Camera size={18} />} Start {plan.sets} {plan.sets === 1 ? 'set' : 'sets'}
           </Button>
         </div>
@@ -162,8 +147,75 @@ function Flow({ close }: { close: () => void }) {
     );
   }
 
-  if (step === 'go' && plan) return manual(plan.key) ? <ManualSets plan={plan} onLeave={() => setStep('setup')} onClose={close} /> : <CameraSets plan={plan} onLeave={() => setStep('setup')} onClose={close} />;
+  if (step === 'go' && plan) return manual(plan.key) ? <ManualSets plan={plan} onLeave={() => setStep('setup')} onClose={close} /> : <CameraSets plan={plan} onLeave={() => setStep('setup')} onClose={close} onManual={() => saveSettings({ camOff: [...st.camOff.filter((x) => x !== plan.key), plan.key] })} />;
   return null;
+}
+
+/** Movement pack status on the list: download it ahead of time (e.g. on Wi-Fi) or see it's ready. */
+function PackCard() {
+  const [state, setState] = useState<'checking' | 'ready' | 'missing' | 'error'>('checking');
+  const [p, setP] = useState<PackProgress | null>(null);
+  useEffect(() => {
+    let live = true;
+    packCached().then((ok) => live && setState(ok ? 'ready' : 'missing'), () => live && setState('missing'));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const get = () => {
+    setState('missing');
+    loadTracker(setP).then(
+      () => (setP(null), setState('ready')),
+      () => (setP(null), setState('error')),
+    );
+  };
+  if (state === 'checking') return null;
+  if (p) return <div className="mt-4"><PackPanel p={p} light /></div>;
+  return (
+    <div className="mt-4 flex items-center gap-3 p-3.5 rounded-[14px] bg-surface border border-rule">
+      <span className={cx('w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0', state === 'ready' ? 'bg-accent/12 text-accent-ink' : 'bg-sunk text-ink')}>{state === 'ready' ? <Check size={18} strokeWidth={3} /> : <Download size={18} />}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[14px] font-bold text-ink">{state === 'ready' ? 'Camera counter ready' : state === 'error' ? 'Download didn’t finish' : 'Camera counter: 22 MB'}</span>
+        <span className="block text-[12px] text-dim">{state === 'ready' ? 'Works offline' : 'Downloads once. Best on Wi-Fi.'}</span>
+      </span>
+      {state !== 'ready' && (
+        <Button size="sm" kind="primary" onClick={get}>
+          {state === 'error' ? 'Retry' : 'Download'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Which image axis is "up" in the real world, from the phone's gravity sensor. */
+let motionAsked = false;
+async function requestMotion() {
+  if (motionAsked) return;
+  motionAsked = true;
+  try {
+    const D = (window as any).DeviceMotionEvent;
+    if (D && typeof D.requestPermission === 'function') await D.requestPermission(); // iPhone asks once
+  } catch {}
+}
+function useUpAxis(): React.MutableRefObject<Axis> {
+  const axis = useRef<Axis>('y');
+  useEffect(() => {
+    const on = (e: DeviceMotionEvent) => {
+      const g = e.accelerationIncludingGravity;
+      if (!g || g.x == null || g.y == null) return;
+      const ax = Math.abs(g.x), ay = Math.abs(g.y);
+      let dev: Axis | null = null;
+      if (ax > 6 && ax > ay * 1.5) dev = 'x';
+      else if (ay > 6 && ay > ax * 1.5) dev = 'y';
+      if (!dev) return; // flat or diagonal: keep the last answer
+      // if the screen itself rotated, the camera picture rotated with it
+      const ang = Math.abs((screen.orientation?.angle ?? (window as any).orientation ?? 0) as number) % 180;
+      axis.current = ang === 90 ? (dev === 'x' ? 'y' : 'x') : dev;
+    };
+    window.addEventListener('devicemotion', on);
+    return () => window.removeEventListener('devicemotion', on);
+  }, []);
+  return axis;
 }
 
 function Header({ title, onBack }: { title: string; onBack: () => void }) {
@@ -227,9 +279,9 @@ function useFinish(onClose: () => void) {
 
 // ---------- counting by camera ----------
 
-type Status = { kind: 'loading' } | { kind: 'error'; text: string } | { kind: 'live' };
+type Status = { kind: 'camera' } | { kind: 'pack'; p: PackProgress } | { kind: 'error'; text: string } | { kind: 'live' };
 
-function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => void; onClose: () => void }) {
+function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave: () => void; onClose: () => void; onManual: () => void }) {
   const m = MOVEMENTS[plan.key];
   const ex = useMemo(() => exerciseFor(m, plan.kind), [plan.key, plan.kind]);
   const ws = useStore((s) => s.workouts);
@@ -237,12 +289,13 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
   const priorRef = useRef(prior);
   priorRef.current = prior;
   const video = useRef<HTMLVideoElement>(null);
-  const [status, setStatus] = useState<Status>({ kind: 'loading' });
+  const [status, setStatus] = useState<Status>({ kind: 'camera' });
+  const [attempt, setAttempt] = useState(0);
   const [value, setValue] = useState(0);
   const [phase, setPhase] = useState<'arming' | 'counting' | 'paused'>('arming');
-  const [flash, setFlash] = useState<{ text: string; tone: 'good' | 'bad' } | null>(null);
+  const [flash, setFlash] = useState<{ text: string; tone: 'good' | 'bad' | 'warn' } | null>(null);
   const flashTimer = useRef<number | null>(null);
-  const showFlash = (f: { text: string; tone: 'good' | 'bad' } | null, ms: number) => {
+  const showFlash = (f: { text: string; tone: 'good' | 'bad' | 'warn' } | null, ms: number) => {
     if (flashTimer.current) clearTimeout(flashTimer.current);
     setFlash(f);
     if (f) flashTimer.current = window.setTimeout(() => setFlash(null), ms);
@@ -256,6 +309,7 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
   const rest = useRest();
   const now = useNow(true, 200);
   const finish = useFinish(onClose);
+  const upAxis = useUpAxis();
   const allDone = banked >= plan.sets;
 
   const arm = () => {
@@ -288,9 +342,6 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
         break;
       case 'second': {
         setValue(e.seconds);
-        const left = plan.target - e.seconds;
-        if (left >= 1 && left <= 3) play((['pip1', 'pip2', 'pip3'] as const)[3 - left]);
-        else if (e.seconds % 5 === 0) play('tick');
         break;
       }
       case 'reject':
@@ -302,7 +353,7 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
         showFlash({ text: e.type === 'reject' ? `Not counted: ${e.reason}` : e.reason, tone: 'bad' }, 1800);
         break;
       case 'form':
-        showFlash({ text: e.issue, tone: 'bad' }, 1600);
+        showFlash({ text: e.issue, tone: e.framing ? 'warn' : 'bad' }, 1600);
         break;
       case 'back':
         showFlash(null, 0);
@@ -333,25 +384,27 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
     (async () => {
       try {
         lock = await (navigator as any).wakeLock?.request('screen').catch(() => null);
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        // download the pack (with progress) while the camera starts; whichever is slower shows
+        let cameraReady = false;
+        const pack = loadTracker((p) => {
+          if (!stop) setStatus((cur) => (cur.kind === 'error' || cur.kind === 'live' ? cur : { kind: 'pack', p }));
+        });
+        pack.catch(() => {});
+        if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no camera api'), { name: 'NotFoundError' });
+        const timeout = new Promise<never>((_, bad) => setTimeout(() => !cameraReady && bad(Object.assign(new Error('camera timeout'), { name: 'CameraTimeout' })), 20000));
+        stream = await Promise.race([navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }), timeout]);
+        cameraReady = true;
         if (stop) return;
         const v = video.current!;
         v.srcObject = stream;
-        await v.play();
-        const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision');
-        const files = await FilesetResolver.forVisionTasks(WASM);
-        landmarker = await PoseLandmarker.createFromOptions(files, {
-          baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' },
-          runningMode: 'VIDEO',
-          numPoses: 1,
-          minPoseDetectionConfidence: 0.6,
-          minPosePresenceConfidence: 0.6,
-          minTrackingConfidence: 0.6,
-        });
+        v.muted = true;
+        await Promise.race([v.play().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+        landmarker = await pack;
         if (stop) return;
         setStatus({ kind: 'live' });
         arm();
         let lastT = -1;
+        let badRun = 0;
         const loop = () => {
           if (stop) return;
           raf = requestAnimationFrame(loop);
@@ -362,10 +415,13 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
           const res = landmarker.detectForVideo(v, t);
           const lm = res?.landmarks?.[0];
           const aspect = v.videoWidth / Math.max(1, v.videoHeight);
-          const frame = toFrame(m.key, lm, t, aspect);
+          const frame = toFrame(m.key, lm, t, aspect, upAxis.current);
           const conf = Math.max(frame.left.conf, frame.right.conf);
           // the skeleton always shows what the camera sees, even while resting
-          if (canvas.current) drawSkeleton(canvas.current, v, lm, m.key, frame.posture?.issue ? 'bad' : conf < 0.55 ? 'unsure' : 'ok', accent);
+          // red only after a few bad frames in a row, the same rule the counter uses (no flicker)
+          const settingUp = !counter.current || counter.current.phase === 'arming';
+          badRun = frame.posture?.issue && !frame.posture.framing && !settingUp ? badRun + 1 : 0;
+          if (canvas.current) drawSkeleton(canvas.current, v, lm, m.key, badRun >= 5 ? 'bad' : conf < 0.55 || frame.posture?.framing ? 'unsure' : 'ok', accent);
           const c = counter.current;
           if (!c || c.done || bankedRef.current >= plan.sets) return;
           const r = getRest();
@@ -374,10 +430,24 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
         };
         loop();
       } catch (e: any) {
+        if (stop) return;
         const name = e?.name ?? '';
         setStatus({
           kind: 'error',
-          text: name === 'NotAllowedError' ? 'Camera permission was declined. Allow it in your browser settings, or count by hand.' : name === 'NotFoundError' ? 'No camera found on this device. Count by hand instead.' : navigator.onLine ? 'The pose model could not start on this phone. Count by hand instead.' : 'The pose model downloads once, the first time. Connect to the internet and try again.',
+          text:
+            name === 'NotAllowedError'
+              ? 'Camera access is blocked. Allow the camera for this site in your browser settings, then try again.'
+              : name === 'CameraTimeout'
+                ? 'The camera didn’t start. If your phone asked for permission, allow it, then try again.'
+                : name === 'PackDownload'
+                  ? 'The download stopped. Check your internet connection and try again. It picks up quickly once it works.'
+                : name === 'NotFoundError' || name === 'OverconstrainedError'
+                ? 'No usable camera found on this device.'
+                : name === 'NotReadableError'
+                  ? 'Another app is using the camera. Close it and try again.'
+                  : !navigator.onLine
+                    ? 'The movement pack downloads once, the first time. Connect to the internet and try again.'
+                    : 'The movement tracker couldn’t start on this phone. Try again, or count by hand.',
         });
       }
     })();
@@ -386,11 +456,9 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
       lock?.release?.().catch?.(() => {});
-      try {
-        landmarker?.close();
-      } catch {}
+      // the tracker is kept for the next set and the next visit (see poseLoader)
     };
-  }, []);
+  }, [attempt]);
 
   // when rest ends, the next set begins by itself
   const resting = !!rest && rest.endsAt > now && !allDone;
@@ -422,8 +490,25 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
       </div>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-        {status.kind === 'loading' && <div className="text-[17px] text-white">Starting the camera…</div>}
-        {status.kind === 'error' && <div className="text-[17px] text-white max-w-[300px] leading-snug">{status.text}</div>}
+        {status.kind === 'camera' && (
+          <div className="flex flex-col items-center">
+            <span className="w-10 h-10 rounded-full border-[3px] border-white/20 border-t-accent animate-spin" />
+            <div className="text-[17px] font-semibold text-white mt-4">Starting the camera</div>
+            <div className="text-[14px] text-white/60 mt-1 max-w-[260px]">Allow camera access if your phone asks.</div>
+          </div>
+        )}
+        {status.kind === 'pack' && <PackPanel p={status.p} />}
+        {status.kind === 'error' && (
+          <div className="max-w-[320px] flex flex-col items-center">
+            <div className="text-[17px] text-white leading-snug">{status.text}</div>
+            <div className="mt-5 flex gap-2">
+              <Button kind="primary" onClick={() => (setStatus({ kind: 'camera' }), setAttempt((n) => n + 1))}>
+                Try again
+              </Button>
+              <Button onClick={onManual}>Count by hand</Button>
+            </div>
+          </div>
+        )}
         {status.kind === 'live' && allDone && (
           <>
             <div className="w-16 h-16 rounded-full btn-primary flex items-center justify-center">
@@ -454,7 +539,7 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
             </div>
             <div className="mt-6 min-h-8 text-[19px] font-semibold max-w-[320px] leading-snug">
               {flash ? (
-                <span className={cx('inline-flex items-center gap-2 px-4 py-2 rounded-full', flash.tone === 'bad' ? 'bg-danger text-white' : 'bg-white/15 text-white')}>{flash.text}</span>
+                <span className={cx('inline-flex items-center gap-2 px-4 py-2 rounded-full', flash.tone === 'bad' ? 'bg-danger text-white' : flash.tone === 'warn' ? 'bg-gold text-on-gold' : 'bg-white/15 text-white')}>{flash.text}</span>
               ) : phase === 'paused' ? <span className="text-gold">{hint ?? m.hint}</span> : phase === 'arming' ? <span className="text-white">Get into position and hold still</span> : <span className="text-accent">{plan.kind === 'hold' ? 'Hold it' : 'Go'}</span>}
             </div>
           </>
@@ -472,6 +557,35 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** First-time download of the movement pack, with a real progress bar. */
+function PackPanel({ p, light }: { p: PackProgress; light?: boolean }) {
+  const mb = (b: number) => (b / 1048576).toFixed(1);
+  const frac = p.total ? Math.min(1, p.loaded / p.total) : 0;
+  return (
+    <div className={cx('w-full rounded-[20px] border border-white/10 p-5 text-left', light ? 'bg-[#141210]' : 'max-w-[340px] bg-[#141210]/95 shadow-2xl')}>
+      <div className="flex items-center gap-3">
+        <span className="w-10 h-10 rounded-[12px] bg-accent/15 text-accent flex items-center justify-center shrink-0">
+          <Download size={20} />
+        </span>
+        <div className="min-w-0">
+          <div className="text-[16px] font-bold text-white">{p.stage === 'starting' ? 'Starting the tracker' : p.stage === 'checking' ? 'Checking the movement pack' : 'Downloading the movement pack'}</div>
+          <div className="text-[12.5px] text-white/60 leading-snug">{p.stage === 'starting' ? 'Almost there…' : 'One time only. After this, Hands-free works offline.'}</div>
+        </div>
+      </div>
+      <div className="mt-5 h-2.5 rounded-full bg-white/10 overflow-hidden">
+        <div className={cx('h-full rounded-full bg-accent transition-[width] duration-200', p.stage === 'starting' && 'animate-pulse')} style={{ width: `${p.stage === 'starting' ? 100 : Math.max(2, frac * 100)}%` }} />
+      </div>
+      <div className="mt-2 flex justify-between text-[12.5px] text-white/70 num">
+        <span>{p.stage === 'downloading' ? `${mb(p.loaded)} of ${mb(p.total)} MB` : p.stage === 'starting' ? 'Downloaded' : ' '}</span>
+        <span>{p.stage === 'downloading' ? `${Math.round(frac * 100)}%` : ''}</span>
+      </div>
+      <p className="mt-4 text-[12px] text-white/50 flex items-center gap-1.5">
+        <Lock size={11} /> The tracker runs on this phone. No video is uploaded.
+      </p>
     </div>
   );
 }

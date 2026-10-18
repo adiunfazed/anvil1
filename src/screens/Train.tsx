@@ -10,6 +10,7 @@ import { useNow } from '../store/rest';
 import { Button, Card, Confirm, cx, H2, Sheet } from '../ui/kit';
 import { RankButton, RankSheet, StreakChip, StreakSheet } from './Standing';
 import { createWorkout } from './Builder';
+import { SpotrButton } from './Spotr';
 import { cancelWorkout } from './Runner';
 import { SquareRing } from '../ui/marks';
 import { back } from '../ui/nav';
@@ -51,7 +52,10 @@ export function TrainTab() {
             <StreakChip />
           </div>
         </div>
-        <RankButton />
+        <div className="flex items-start gap-2.5 shrink-0">
+          <SpotrButton />
+          <RankButton />
+        </div>
       </header>
 
       {s.active ? (

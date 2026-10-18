@@ -201,13 +201,14 @@ function useRestAlerts() {
     if (!rest) return;
     const left = Math.ceil((rest.endsAt - Date.now()) / 1000);
     if (left <= 3 && left >= 1 && left < rest.pipped) {
-      play((['pip1', 'pip2', 'pip3'] as const)[3 - left]);
       patchRest({ pipped: left });
     }
     if (left <= 0 && !rest.alerted) {
       patchRest({ alerted: true });
       play('chime');
-      setTimeout(() => play('chime'), 900);
+      try {
+        if (getState().settings.haptics) navigator.vibrate?.([60, 80, 60]);
+      } catch {}
       if (document.visibilityState !== 'visible') void notify('Rest over', rest.label);
       setTimeout(() => {
         const r = getRest();
@@ -1060,7 +1061,6 @@ export function finishWorkout() {
   const rankAfter = rankInfo(getState().workouts).rank;
   const target = st.settings.weeklyTarget;
   if (rankAfter.key !== rankBefore.key) {
-    play('fanfare');
     setTimeout(() => toast(`New rank: ${rankAfter.name}`), 600);
   } else {
     play(before < target && before + 1 >= target ? 'weekGoal' : 'triad');

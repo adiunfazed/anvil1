@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { CATALOGUE_BY_ID } from '../lib/catalogue';
-import { bestSessionVolume, dayKey, finishedWorkouts, longestWeekStreak, mostSetsInAWeek, sessionsInWeek, setsBySection, tonnageBetween, weekStart, weekStreak } from '../lib/history';
+import { streakInfo } from '../lib/streak';
+import { bestSessionVolume, dayKey, finishedWorkouts, mostSetsInAWeek, sessionsInWeek, setsBySection, tonnageBetween, weekStart, weekStreak } from '../lib/history';
 import { buildRecords, headline } from '../lib/records';
 import type { Section } from '../lib/types';
 import { fmtVolume, other } from '../lib/units';
@@ -72,7 +73,7 @@ function Overview() {
   const cols = Array.from({ length: 16 }, (_, c) => Array.from({ length: 7 }, (_, r) => new Date(firstWeek + (c * 7 + r) * 864e5 + 3 * 3600e3)));
 
   const streak = weekStreak(ws, st.weeklyTarget, now);
-  const longest = longestWeekStreak(ws, st.weeklyTarget);
+  const daily = streakInfo(ws, st.schedule, now);
   const bsv = bestSessionVolume(ws);
   const msw = mostSetsInAWeek(ws);
   const board = [...book.best.keys()]
@@ -169,7 +170,7 @@ function Overview() {
         <Card className="p-2">
           <Row label="Most lifted in a session" value={bsv ? `${fmtVolume(bsv.kg, unit)} ${unit}` : '—'} sub={bsv ? `${bsv.workout.name}, ${new Date(bsv.workout.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : undefined} />
           <Row label="Most sets in a week" value={msw ? String(msw.sets) : '—'} sub={msw ? `Week of ${new Date(msw.week).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : undefined} />
-          <Row label="Longest streak" value={`${longest} ${longest === 1 ? 'week' : 'weeks'}`} sub={`${st.weeklyTarget} or more sessions a week`} />
+          <Row label="Best day streak" value={`${daily.best} ${daily.best === 1 ? 'day' : 'days'}`} sub={`Now: ${daily.current}`} />
         </Card>
       </section>
     </div>

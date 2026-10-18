@@ -14,64 +14,36 @@ import { beginWorkout } from './Train';
 
 const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
 
-export function Spotr() {
+/** The current coach tip, if any (shared by the header button and the panel). */
+function useInsight() {
   const s = useStore((x) => x);
-  const ui = useUI((u) => u);
   const book = useMemo(() => buildRecords(s.workouts), [s.workouts]);
   const insight = useMemo(
     () => topInsight({ workouts: s.workouts, templates: alive(s.templates), settings: s.settings, profile: s.profile, body: s.body, records: book, lookup: lookupExercise }, s.dismissed),
     [s.workouts, s.templates, s.settings, s.profile, s.body, book, s.dismissed],
   );
-  // in the runner Spotr lives in the header so it can never cover the set table
-  const hideBubble = ui.tab !== 'train' || ui.handsFree || !!ui.builderId || !!ui.summaryId || (ui.runner && !!s.active);
-  return (
-    <>
-      {!hideBubble && <Bubble dot={!!insight} bottom={92} onTap={() => setUI({ spotr: true })} />}
-      <SpotrPanel insight={insight} book={book} />
-    </>
-  );
+  return { insight, book };
 }
 
-/** Draggable anywhere; snaps back home on release. A tap (no real drag) opens the panel. */
-function Bubble({ dot, bottom, onTap }: { dot: boolean; bottom: number; onTap: () => void }) {
-  const [d, setD] = useState({ x: 0, y: 0, dragging: false });
-  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+export function Spotr() {
+  const { insight, book } = useInsight();
+  return <SpotrPanel insight={insight} book={book} />;
+}
+
+/** Spotr lives in the Train header: no floating bubble covering the screen. */
+export function SpotrButton() {
+  const { insight } = useInsight();
   return (
     <button
-      aria-label={dot ? 'Spotr — you have a tip' : 'Spotr'}
-      className="fixed z-[41] w-10 h-10 rounded-[14px] bg-surface text-accent shadow-[0_10px_30px_-8px_rgb(0_0_0/0.6)] ring-1 ring-rule-strong flex items-center justify-center touch-none"
-      style={{ right: 16, bottom: `calc(${bottom}px + env(safe-area-inset-bottom))`, transform: `translate(${d.x}px, ${d.y}px)`, transition: d.dragging ? 'none' : 'transform 220ms cubic-bezier(.2,.9,.3,1.2)' }}
-      onPointerDown={(e) => {
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, y: e.clientY, moved: false };
-      }}
-      onPointerMove={(e) => {
-        const st = start.current;
-        if (!st) return;
-        const dx = e.clientX - st.x, dy = e.clientY - st.y;
-        if (!st.moved && Math.hypot(dx, dy) > 8) st.moved = true;
-        if (st.moved) setD({ x: dx, y: dy, dragging: true });
-      }}
-      onPointerUp={() => {
-        const moved = start.current?.moved;
-        start.current = null;
-        setD({ x: 0, y: 0, dragging: false });
-        if (!moved) {
-          play('select');
-          onTap();
-        }
-      }}
-      onPointerCancel={() => {
-        start.current = null;
-        setD({ x: 0, y: 0, dragging: false });
-      }}
+      aria-label={insight ? 'Spotr, you have a tip' : 'Spotr'}
+      onClick={() => setUI({ spotr: true })}
+      className="btn relative w-10 h-10 rounded-[12px] bg-sunk border border-rule text-accent flex items-center justify-center"
     >
-      <SpotrMark size={26} />
-      {dot && <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-accent ring-[3px] ring-ground" />}
+      <SpotrMark size={24} />
+      {insight && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-accent ring-[3px] ring-ground" />}
     </button>
   );
 }
-
 
 interface Msg {
   role: 'user' | 'assistant';
@@ -149,7 +121,7 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
             </span>
             <span className="flex-1 min-w-0">
               <span className="block text-[15px] font-bold text-ink">Chat with Spotr</span>
-              <span className="block text-[13px] text-muted">Ask about your training, form or what to do today</span>
+              <span className="block text-[13px] text-muted">Training, food, recovery, habits. Ask anything</span>
             </span>
           </button>
         ) : (
@@ -164,7 +136,7 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
 
 // ---------- chat ----------
 
-const SUGGESTIONS = ['What should I train today?', 'Am I training each muscle enough?', 'How do I break a plateau on bench?'];
+const SUGGESTIONS = ['How much protein do I need?', 'How do I break a plateau on bench?', 'How do I stay consistent with the gym?', 'What should I train today?'];
 let saved: Msg[] = []; // the conversation survives closing and reopening the chat (not app restarts)
 
 /** Follow the on-screen keyboard: the visible height of the page. */
@@ -249,7 +221,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
     } catch (e: any) {
       reply = e?.auth ? 'Sign in to chat with Spotr.' : navigator.onLine ? 'I couldn’t reach the coach. Try again in a moment.' : 'You’re offline. Chat needs a connection.';
     }
-    setMsgs((m) => [...m, { role: 'assistant', text: String(reply).slice(0, 3000) }]);
+    setMsgs((m) => [...m, { role: 'assistant', text: String(reply).slice(0, 4000) }]);
     setBusy(false);
     play('tick');
   };
@@ -266,7 +238,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
           </span>
           <div className="flex-1 min-w-0">
             <div className="text-[16px] font-bold text-ink leading-tight">Spotr</div>
-            <div className="text-[12px] text-dim leading-tight">{busy ? 'Thinking…' : 'Uses only what you’ve logged'}</div>
+            <div className="text-[12px] text-dim leading-tight">{busy ? 'Thinking…' : 'Fitness, food, habits. Knows your logs'}</div>
           </div>
           {msgs.length > 0 && (
             <button onClick={() => (play('remove'), setMsgs(() => []))} className="btn h-9 px-3 rounded-full text-[13px] font-semibold text-muted">
@@ -287,7 +259,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
           </div>
         ) : msgs.length === 0 ? (
           <div className="h-full flex flex-col justify-end">
-            <p className="text-[14px] text-muted mb-3 px-1">Ask anything about your training. Try:</p>
+            <p className="text-[14px] text-muted mb-3 px-1">Ask anything about training, food, recovery or habits. Try:</p>
             <div className="flex flex-col items-start gap-2">
               {SUGGESTIONS.map((x) => (
                 <button key={x} onClick={() => send(x)} className="btn max-w-full px-4 py-2.5 rounded-[14px] border border-rule bg-surface text-[14px] font-semibold text-ink text-left">
