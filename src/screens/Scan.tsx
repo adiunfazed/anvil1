@@ -1,13 +1,19 @@
 /** Spotr scanner screens: one scan's result, and the food day view. */
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Lock, RotateCcw, Trash2, WifiOff } from 'lucide-react';
-import { dayTotals, PORTIONS, scaled, targetsFor } from '../lib/nutrition';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Plus, RotateCcw, Trash2, WifiOff } from 'lucide-react';
+import { dayGoal, dayTotals, dayXP, FOOD_XP, KCAL_BAND, PORTIONS, proteinStreak, scaled, type FoodEntry } from '../lib/nutrition';
 import { dayKey } from '../lib/streak';
-import { addFood, deleteScan, getTargetOverride, POSE_LABEL, removeFood, retryScan, saveToProgress, setAction, setTargetOverride, useFood, useScans, type ScanRecord } from '../store/scans';
+import { recentDishes, removeFood, setTargetOverride, useFood, useTargets } from '../store/food';
+import { closeScan, deleteScan, markSeen, POSE_LABEL, retryScan, saveToProgress, useScans, type ScanRecord } from '../store/scans';
 import { useStore } from '../store/store';
 import { Button, Card, Confirm, cx, IconButton, Screen, Sheet, TextInput, toast } from '../ui/kit';
 import { back } from '../ui/nav';
+import { Flame } from '../ui/ranks';
+import { logFood } from '../ui/reward';
 import { setUI, useUI } from '../ui/uiState';
+import { useToday } from '../ui/useToday';
+
+const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
 
 /** An object URL for a stored image, released when no longer shown. */
 export function useBlobUrl(b: Blob | undefined | null): string | null {
@@ -20,16 +26,20 @@ export function scanTitle(r: ScanRecord): string {
   if (r.status === 'queued') return 'Waiting for a connection';
   if (r.status === 'working') return 'Analysing…';
   if (r.status === 'failed') return 'Scan didn’t work';
-  const x = r.result;
-  if (!x) return 'Scan';
-  if (x.type === 'food') return x.food.dish;
-  if (x.type === 'physique') return `Progress photo · ${POSE_LABEL[x.physique.pose]}`;
-  if (x.type === 'child') return 'Skipped';
-  return 'Not sure what this is';
+  return 'Result ready';
 }
+
+const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
 export function ScanScreen() {
   const id = useUI((u) => u.scanId);
+  // no scan history: once a finished result is closed, the scan (and its photo) is deleted
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = last.current;
+    last.current = id;
+    if (prev && prev !== id) void closeScan(prev);
+  }, [id]);
   return (
     <Screen open={!!id} onOpenChange={(v) => !v && setUI({ scanId: null })} z={57}>
       {(close) => (id ? <ScanBody id={id} close={close} /> : null)}
@@ -42,6 +52,9 @@ function ScanBody({ id, close }: { id: string; close: () => void }) {
   const r = scans.find((s) => s.id === id) ?? null;
   const img = useBlobUrl(r?.image);
   const [del, setDel] = useState(false);
+  useEffect(() => {
+    if (r?.status === 'done' && !r.seen) void markSeen(r.id);
+  }, [r?.status, r?.seen, r?.id]);
   if (!r) return null;
   return (
     <>
@@ -54,9 +67,11 @@ function ScanBody({ id, close }: { id: string; close: () => void }) {
             <div className="text-[15px] font-bold text-ink">Scan</div>
             <div className="text-[12px] text-dim">{new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
           </div>
-          <IconButton label="Delete scan" onClick={() => setDel(true)}>
-            <Trash2 size={19} />
-          </IconButton>
+          {r.status !== 'done' && (
+            <IconButton label="Cancel scan" onClick={() => setDel(true)}>
+              <Trash2 size={19} />
+            </IconButton>
+          )}
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-4 pb-8">
@@ -88,7 +103,7 @@ function ScanBody({ id, close }: { id: string; close: () => void }) {
           {r.status === 'done' && r.result?.type === 'child' && <p className="text-[15px] text-ink">Can’t analyse this photo.</p>}
         </div>
       </div>
-      <Confirm open={del} onOpenChange={setDel} title="Delete this scan?" body="The photo and its result are removed from this phone." confirm="Delete" danger onConfirm={() => (void deleteScan(r.id), setTimeout(() => back(), 0))} />
+      <Confirm open={del} onOpenChange={setDel} title="Cancel this scan?" body="The photo is removed from this phone." confirm="Cancel scan" cancel="Keep" danger onConfirm={() => (void deleteScan(r.id), setTimeout(() => back(), 0))} />
     </>
   );
 }
@@ -111,7 +126,6 @@ function FoodResult({ r, close }: { r: ScanRecord; close: () => void }) {
   const [editing, setEditing] = useState(false);
   if (!f) return null;
   const t = scaled(f, factor);
-  const done = r.action === 'logged' || r.action === 'discarded';
   return (
     <>
       <div className="flex items-start justify-between gap-3">
@@ -146,7 +160,7 @@ function FoodResult({ r, close }: { r: ScanRecord; close: () => void }) {
       )}
       {f.note && <p className="mt-3 text-[14px] text-ink px-1">{f.note}</p>}
 
-      {editing && !done && (
+      {editing && (
         <div className="mt-4">
           <div className="text-[13px] font-semibold text-muted mb-2">Portion you ate</div>
           <div className="grid grid-cols-6 gap-1.5">
@@ -159,34 +173,28 @@ function FoodResult({ r, close }: { r: ScanRecord; close: () => void }) {
         </div>
       )}
 
-      {done ? (
-        <p className="mt-5 text-[14px] font-semibold text-muted">{r.action === 'logged' ? 'Logged to your day.' : 'Discarded.'}</p>
-      ) : (
-        <div className="mt-5 grid grid-cols-3 gap-2">
-          <Button
-            kind="primary"
-            onClick={() => {
-              const d = new Date(r.at);
-              addFood({ date: dayKey(d), at: r.at, dish: f.dish, portion: f.portion, factor, ...t, scanId: r.id });
-              void setAction(r.id, 'logged');
-              toast('Logged to today');
-              close();
-              setTimeout(() => setUI({ foodDay: true }), 0);
-            }}
-          >
-            Log it
-          </Button>
-          <Button onClick={() => setEditing((v) => !v)}>Edit portion</Button>
-          <Button kind="ghost" onClick={() => (void setAction(r.id, 'discarded'), close())}>
-            Discard
-          </Button>
-        </div>
-      )}
+      <div className="mt-5 grid grid-cols-3 gap-2">
+        <Button
+          kind="primary"
+          onClick={() => {
+            logFood({ date: dayKey(r.at), at: r.at, dish: f.dish, portion: f.portion, factor, ...t, scanId: null });
+            close();
+            setTimeout(() => setUI({ foodDay: true }), 0);
+          }}
+        >
+          Log it
+        </Button>
+        <Button onClick={() => setEditing((v) => !v)}>Edit portion</Button>
+        <Button kind="ghost" onClick={close}>
+          Discard
+        </Button>
+      </div>
     </>
   );
 }
 
 function PhysiqueResult({ r, close }: { r: ScanRecord; close: () => void }) {
+  const [saving, setSaving] = useState(false);
   if (r.result?.type !== 'physique') return null;
   const p = r.result.physique;
   const lowFromLog = r.result.lowVolume;
@@ -194,7 +202,6 @@ function PhysiqueResult({ r, close }: { r: ScanRecord; close: () => void }) {
     const x = new Date(d + 'T12:00');
     return x.toLocaleDateString('en-GB', x.getFullYear() === new Date().getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
   };
-  const done = r.action === 'saved' || r.action === 'discarded';
   return (
     <>
       <div className="flex items-center gap-2">
@@ -211,7 +218,7 @@ function PhysiqueResult({ r, close }: { r: ScanRecord; close: () => void }) {
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-[14px] text-muted">{p.pose === 'other' ? 'Use a front, back or side pose to compare over time.' : `First ${POSE_LABEL[p.pose].toLowerCase()} photo. Save it and the next one gets compared.`}</p>
+            <p className="mt-1 text-[14px] text-muted">{p.pose === 'other' ? 'Use a front, back or side pose to compare over time.' : `No earlier ${POSE_LABEL[p.pose].toLowerCase()} photo to compare with. Save this one, and later photos in this pose get compared to it.`}</p>
           )}
         </div>
         <div className="border-t border-rule pt-3">
@@ -232,59 +239,100 @@ function PhysiqueResult({ r, close }: { r: ScanRecord; close: () => void }) {
       <p className="mt-3 text-[12px] text-dim flex items-center gap-1.5">
         <Lock size={11} /> Progress photos stay on this phone.
       </p>
-      {done ? (
-        <p className="mt-4 text-[14px] font-semibold text-muted">{r.action === 'saved' ? 'Saved to your progress photos.' : 'Discarded.'}</p>
-      ) : (
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <Button kind="primary" onClick={async () => (await saveToProgress(r.id), toast('Saved to progress'), close())}>
-            Save to progress
-          </Button>
-          <Button kind="ghost" onClick={() => (void setAction(r.id, 'discarded'), close())}>
-            Discard
-          </Button>
-        </div>
-      )}
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Button
+          kind="primary"
+          disabled={saving}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              await saveToProgress(r.id);
+              toast('Saved to progress');
+              close();
+            } catch {
+              setSaving(false);
+              toast('Couldn’t save the photo. Try again.');
+            }
+          }}
+        >
+          Save to progress
+        </Button>
+        <Button kind="ghost" onClick={close}>
+          Discard
+        </Button>
+      </div>
     </>
   );
 }
 
 // ---------- food day ----------
 
+const ASK = 'What should I eat for the rest of today to hit my calorie and protein targets? Give me 2 or 3 simple options with rough numbers.';
+
 export function FoodDay() {
   const open = useUI((u) => u.foodDay);
   const profile = useStore((s) => s.profile);
   const entries = useFood();
-  const [date, setDate] = useState(() => dayKey(Date.now()));
+  const tg = useTargets(profile);
+  const todayK = useToday();
+  const [date, setDate] = useState(todayK);
   const [edit, setEdit] = useState(false);
+  const [add, setAdd] = useState(false);
+  // opening shows today; while open, a midnight rollover moves "today" along with it
+  const wasToday = useRef(true);
   useEffect(() => {
-    if (open) setDate(dayKey(Date.now()));
+    if (open) setDate(todayK);
   }, [open]);
+  useEffect(() => {
+    if (wasToday.current) setDate(todayK);
+  }, [todayK]);
+  const today = date === todayK;
+  wasToday.current = today;
+  const current = { kcal: tg.kcal, protein: tg.protein };
+  const goal = dayGoal(entries, date, current);
   const tot = dayTotals(entries, date);
-  const est = targetsFor(profile);
-  const own = getTargetOverride();
-  const kT = own.kcal ?? est.kcal;
-  const pT = own.protein ?? est.protein;
+  const xp = dayXP(entries, date, current);
+  const streak = proteinStreak(entries, current, todayK);
   const list = entries.filter((e) => e.date === date).sort((a, b) => a.at - b.at);
+  const recent = recentDishes(entries, 5);
   const shift = (n: number) => {
     const d = new Date(date + 'T12:00');
     d.setDate(d.getDate() + n);
-    setDate(dayKey(d));
+    const k = dayKey(d);
+    if (k <= todayK) setDate(k);
   };
-  const today = date === dayKey(Date.now());
+  const at = () => (today ? Date.now() : new Date(date + 'T12:00').getTime());
+  const relog = (e: FoodEntry) => logFood({ date, at: at(), dish: e.dish, portion: e.portion, factor: e.factor, kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat, scanId: null });
+
+  // what's left today, in plain words
+  const left: string[] = [];
+  if (today && list.length) {
+    if (goal.kcal) {
+      const d = goal.kcal - tot.kcal;
+      if (tot.kcal > goal.kcal * (1 + KCAL_BAND)) left.push(`${(-d).toLocaleString('en-IN')} kcal over`);
+      else if (d > 0) left.push(`${d.toLocaleString('en-IN')} kcal to go`);
+    }
+    if (goal.protein) {
+      const d = goal.protein - tot.protein;
+      left.push(xp.protein ? 'protein target hit' : `${d} g protein to go`);
+    }
+  }
+
   return (
     <Sheet open={open} onOpenChange={(v) => setUI({ foodDay: v })} title="Food" tall>
       <div className="flex items-center justify-between">
         <IconButton label="Previous day" onClick={() => shift(-1)}>
           <ChevronLeft size={20} />
         </IconButton>
-        <span className="text-[15px] font-bold text-ink">{today ? 'Today' : new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+        <span className="text-[15px] font-bold text-ink">{today ? 'Today' : fmtDay(date)}</span>
         <IconButton label="Next day" onClick={() => !today && shift(1)} className={today ? 'opacity-30' : ''}>
           <ChevronRight size={20} />
         </IconButton>
       </div>
+
       <Card tone="sunk" className="mt-2 p-4 flex flex-col gap-4">
-        <Bar label="Calories" v={tot.kcal} target={kT} unit="kcal" />
-        <Bar label="Protein" v={tot.protein} target={pT} unit="g" />
+        <Bar label="Calories" v={tot.kcal} target={goal.kcal} unit="kcal" band />
+        <Bar label="Protein" v={tot.protein} target={goal.protein} unit="g" />
         <div className="grid grid-cols-2 gap-3 text-[14px]">
           <span className="text-muted">
             Carbs <b className="text-ink num">{tot.carbs} g</b>
@@ -293,16 +341,42 @@ export function FoodDay() {
             Fat <b className="text-ink num">{tot.fat} g</b>
           </span>
         </div>
+        {left.length > 0 && <p className="text-[14px] font-semibold text-ink -mt-1">{left.join(' · ').replace(/^./, (c) => c.toUpperCase())}</p>}
       </Card>
-      <div className="mt-2 flex items-start justify-between gap-3 px-1">
-        <p className="text-[12px] text-dim leading-snug">{own.kcal || own.protein ? 'Your own targets.' : est.basis || 'Add weight, height and birth year in your profile for targets.'} Photo values are estimates.</p>
-        <button className="text-[13px] font-semibold text-accent-ink shrink-0" onClick={() => setEdit(true)}>
-          Targets
-        </button>
+
+      {(goal.kcal || goal.protein) && (
+        <div className="mt-3">
+          <div className="flex items-baseline justify-between px-1 mb-1.5">
+            <span className="text-[13px] font-semibold text-muted">{today ? 'XP today' : 'XP that day'}</span>
+            <span className="display text-[15px] text-ink num">+{xp.total} XP</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <XPChip on={!!xp.protein} label="Protein" xp={FOOD_XP.protein} />
+            <XPChip on={!!xp.kcal} label="Calories" xp={FOOD_XP.kcal} />
+            <XPChip on={!!xp.logged} label="2+ meals" xp={FOOD_XP.logged} />
+          </div>
+        </div>
+      )}
+      {streak > 0 && (
+        <div className="mt-2.5 flex items-center gap-1.5 text-[13px] text-muted">
+          <Flame size={16} /> Protein target hit <b className="text-ink num">{streak}</b> {streak === 1 ? 'day' : 'days'} in a row
+        </div>
+      )}
+
+      <div className={cx('mt-4 grid gap-2', ENDPOINT && today ? 'grid-cols-2' : 'grid-cols-1')}>
+        <Button onClick={() => setAdd(true)}>
+          <Plus size={17} /> Add food
+        </Button>
+        {ENDPOINT && today && (
+          <Button onClick={() => setUI({ spotrChat: true, chatAsk: ASK })}>
+            <MessageCircle size={17} className="text-accent" /> What to eat
+          </Button>
+        )}
       </div>
+
       <div className="mt-4">
         {list.length === 0 ? (
-          <p className="text-[14px] text-dim text-center py-8">Nothing logged{today ? ' yet today' : ''}. Scan a meal from Spotr.</p>
+          <p className="text-[14px] text-dim text-center py-6">Nothing logged{today ? ' yet today' : ''}. Scan a meal from Spotr, or add it yourself.</p>
         ) : (
           <div className="divide-y divide-rule">
             {list.map((e) => (
@@ -323,13 +397,54 @@ export function FoodDay() {
           </div>
         )}
       </div>
-      <TargetsSheet open={edit} onOpenChange={setEdit} kcal={kT} protein={pT} />
+
+      {recent.length > 0 && (
+        <div className="mt-5">
+          <div className="text-[13px] font-semibold text-muted mb-1">Log again</div>
+          <div className="divide-y divide-rule">
+            {recent.map((e) => (
+              <button key={e.id} onClick={() => relog(e)} className="btn w-full flex items-center gap-3 py-2.5 text-left">
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[14px] font-semibold text-ink truncate">{e.dish}</span>
+                  <span className="block text-[12px] text-dim num">
+                    {e.kcal} kcal · {e.protein} g protein
+                  </span>
+                </span>
+                <span className="w-8 h-8 rounded-full bg-sunk border border-rule flex items-center justify-center text-accent shrink-0" aria-hidden>
+                  <Plus size={16} />
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="mt-5 flex items-start justify-between gap-3 px-1">
+        <p className="text-[12px] text-dim leading-snug">
+          {tg.own ? 'Your own targets.' : tg.basis || 'Add weight, height and birth year in your profile for targets.'} Photo values are estimates. Food XP: protein at 90%+ of target, calories within 10%, 2+ meals logged.
+        </p>
+        <button className="text-[13px] font-semibold text-accent-ink shrink-0" onClick={() => setEdit(true)}>
+          Targets
+        </button>
+      </div>
+      <TargetsSheet open={edit} onOpenChange={setEdit} kcal={tg.kcal} protein={tg.protein} />
+      <AddFoodSheet open={add} onOpenChange={setAdd} onSave={(e) => logFood({ ...e, date, at: at(), portion: '', factor: 1, scanId: null })} />
     </Sheet>
   );
 }
 
-function Bar({ label, v, target, unit }: { label: string; v: number; target: number | null; unit: string }) {
+function XPChip({ on, label, xp }: { on: boolean; label: string; xp: number }) {
+  return (
+    <span className={cx('inline-flex items-center justify-center gap-1 h-8 px-1.5 rounded-full text-[12px] font-bold whitespace-nowrap', on ? 'bg-accent/12 text-accent-ink' : 'bg-sunk text-dim')}>
+      {on ? <Check size={13} strokeWidth={3} /> : <span className="w-[13px] h-[13px] rounded-full border-[1.5px] border-current opacity-60" />}
+      {label} +{xp}
+    </span>
+  );
+}
+
+function Bar({ label, v, target, unit, band }: { label: string; v: number; target: number | null; unit: string; band?: boolean }) {
   const frac = target ? Math.min(1, v / target) : 0;
+  const over = !!target && (band ? v > target * (1 + KCAL_BAND) : false);
   return (
     <div>
       <div className="flex items-baseline justify-between">
@@ -343,10 +458,59 @@ function Bar({ label, v, target, unit }: { label: string; v: number; target: num
       </div>
       {target ? (
         <div className="mt-2 h-2 rounded-full bg-surface overflow-hidden">
-          <div className={cx('h-full rounded-full', v > target ? 'bg-gold' : 'bg-accent')} style={{ width: `${Math.max(2, frac * 100)}%` }} />
+          <div className={cx('h-full rounded-full', over ? 'bg-danger' : v >= target * (band ? 1 - KCAL_BAND : 0.9) ? 'bg-gold' : 'bg-accent')} style={{ width: `${Math.max(2, frac * 100)}%` }} />
         </div>
       ) : null}
     </div>
+  );
+}
+
+function AddFoodSheet({ open, onOpenChange, onSave }: { open: boolean; onOpenChange: (v: boolean) => void; onSave: (e: { dish: string; kcal: number; protein: number; carbs: number; fat: number }) => void }) {
+  const [name, setName] = useState('');
+  const [k, setK] = useState('');
+  const [p, setP] = useState('');
+  const [c, setC] = useState('');
+  const [f, setF] = useState('');
+  useEffect(() => {
+    if (open) (setName(''), setK(''), setP(''), setC(''), setF(''));
+  }, [open]);
+  const n = (s: string, hi: number) => {
+    const v = Number(s);
+    return s.trim() && Number.isFinite(v) && v >= 0 ? Math.min(hi, Math.round(v)) : 0;
+  };
+  const protein = n(p, 500);
+  const carbs = n(c, 1000);
+  const fat = n(f, 500);
+  const fromMacros = protein * 4 + carbs * 4 + fat * 9;
+  const kcal = k.trim() ? n(k, 6000) : fromMacros;
+  const ok = name.trim().length > 0 && kcal > 0;
+  const field = (label: string, v: string, set: (s: string) => void, max: number) => (
+    <div>
+      <div className="text-[13px] font-semibold text-muted mb-2">{label}</div>
+      <TextInput value={v} onChange={(x) => set(x.replace(/\D/g, '').slice(0, max))} inputMode="numeric" label={label} />
+    </div>
+  );
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Add food"
+      footer={
+        <Button kind="primary" size="lg" className="w-full" disabled={!ok} onClick={() => (onSave({ dish: name.trim().slice(0, 60), kcal, protein, carbs, fat }), back())}>
+          Log it
+        </Button>
+      }
+    >
+      <div className="text-[13px] font-semibold text-muted mb-2">What you ate</div>
+      <TextInput value={name} onChange={(v) => setName(v.slice(0, 60))} placeholder="e.g. 2 eggs and toast" label="Food name" />
+      <div className="grid grid-cols-2 gap-3 mt-4">
+        {field('Calories', k, setK, 4)}
+        {field('Protein (g)', p, setP, 3)}
+        {field('Carbs (g)', c, setC, 4)}
+        {field('Fat (g)', f, setF, 3)}
+      </div>
+      <p className="text-[12px] text-dim mt-3">{!k.trim() && fromMacros > 0 ? `Calories from the macros: ${fromMacros} kcal.` : 'Leave calories empty to work them out from the macros. Use the label or a nutrition app for exact numbers.'}</p>
+    </Sheet>
   );
 }
 
@@ -363,6 +527,9 @@ function TargetsSheet({ open, onOpenChange, kcal, protein }: { open: boolean; on
     const n = Number(s);
     return s.trim() && Number.isFinite(n) && n >= lo && n <= hi ? Math.round(n) : null;
   };
+  const kv = num(k, 800, 8000);
+  const pv = num(p, 20, 400);
+  const bad = (k.trim() && kv === null) || (p.trim() && pv === null);
   return (
     <Sheet
       open={open}
@@ -373,7 +540,7 @@ function TargetsSheet({ open, onOpenChange, kcal, protein }: { open: boolean; on
           <Button className="flex-1" onClick={() => (setTargetOverride({ kcal: null, protein: null }), back())}>
             Use estimate
           </Button>
-          <Button kind="primary" className="flex-1" onClick={() => (setTargetOverride({ kcal: num(k, 800, 8000), protein: num(p, 20, 400) }), back())}>
+          <Button kind="primary" className="flex-1" disabled={!!bad} onClick={() => (setTargetOverride({ kcal: kv, protein: pv }), back())}>
             Save
           </Button>
         </div>
@@ -389,6 +556,7 @@ function TargetsSheet({ open, onOpenChange, kcal, protein }: { open: boolean; on
           <TextInput value={p} onChange={(v) => setP(v.replace(/\D/g, '').slice(0, 3))} inputMode="numeric" label="Protein target" />
         </div>
       </div>
+      <p className="text-[12px] text-dim mt-3">{bad ? 'Calories 800–8,000 and protein 20–400 g.' : 'New targets apply from today. Past days keep the targets they were logged with.'}</p>
     </Sheet>
   );
 }

@@ -281,6 +281,17 @@ export function replaceAll(patch: Partial<Pick<State, CollectionName>>) {
 export function migrateGuestInto(uid: string) {
   const guest = loadSpace('guest');
   const acct = loadSpace(uid);
+  // food log + own targets (kept outside the synced collections, see store/food.ts)
+  const gFood = read(k('guest', 'food'));
+  if (Array.isArray(gFood) && gFood.length) {
+    const aFood = read(k(uid, 'food'));
+    const ids = new Set((Array.isArray(aFood) ? aFood : []).map((x: any) => x?.id));
+    write(k(uid, 'food'), [...(Array.isArray(aFood) ? aFood : []), ...gFood.filter((x: any) => !ids.has(x?.id))]);
+    write(k('guest', 'food'), null);
+  }
+  const gT = read(k('guest', 'foodTargets'));
+  if (gT && !read(k(uid, 'foodTargets'))) write(k(uid, 'foodTargets'), gT);
+  write(k('guest', 'foodTargets'), null);
   const hasGuest = guest.workouts.length || guest.templates.length || guest.profile.onboarded || guest.body.length;
   if (!hasGuest) return;
   const merge = <T extends Doc>(a: T[], b: T[]) => {

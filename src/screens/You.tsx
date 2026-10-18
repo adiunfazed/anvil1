@@ -16,6 +16,7 @@ import { EmailSheet } from './EmailSheet';
 import { AdminScreen } from './Admin';
 import { isAdmin, planText, usePlan } from '../store/account';
 import { APP_VERSION } from '../lib/version';
+import { getFood, getTargetOverride, importFood, setTargetOverride } from '../store/food';
 
 export function YouTab() {
   const p = useStore((s) => s.profile);
@@ -429,7 +430,7 @@ function Data() {
           <Button
             onClick={() => {
               const s = getState();
-              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises };
+              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises, food: getFood(), foodTargets: getTargetOverride() };
               download(`anvil-backup-${stamp}.json`, JSON.stringify(out, null, 1), 'application/json');
               toast('Backup downloaded');
             }}
@@ -465,6 +466,13 @@ function Data() {
                     n++;
                   }
                 }
+              }
+              n += importFood(data.food);
+              const own = getTargetOverride();
+              if (own.kcal === null && own.protein === null && data.foodTargets && (typeof data.foodTargets.kcal === 'number' || typeof data.foodTargets.protein === 'number')) {
+                const k = Number(data.foodTargets.kcal);
+                const pr = Number(data.foodTargets.protein);
+                setTargetOverride({ kcal: k >= 800 && k <= 8000 ? Math.round(k) : null, protein: pr >= 20 && pr <= 400 ? Math.round(pr) : null });
               }
               toast(`Imported ${n} item${n === 1 ? '' : 's'}`);
             } catch {

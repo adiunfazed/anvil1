@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayTotals, lowVolumeMuscles, scaled, targetsFor, type FoodEntry } from '../nutrition';
+import { dayGoal, dayTotals, dayXP, FOOD_XP, foodXP, lowVolumeMuscles, proteinStreak, scaled, targetsFor, type FoodEntry } from '../nutrition';
 import type { Profile, Section, Workout } from '../types';
 
 const P = (p: Partial<Profile>): Profile => ({ name: 'A', goal: 'muscle', experience: 'some', daysPerWeek: 4, sex: 'male', birthYear: 1998, heightCm: 178, weightKg: 75, onboarded: true, updatedAt: 1, ...p });
@@ -34,5 +34,37 @@ describe('nutrition', () => {
     expect(r.list).toEqual(['Lats', 'Biceps', 'Triceps', 'Glutes']);
     const r2 = lowVolumeMuscles([...ws, w(2, 'Lats', 30), w(4, 'Biceps', 30), w(6, 'Triceps', 30), w(7, 'Glutes', 30), w(9, 'Core', 30)], 12, now);
     expect(r2.list).toEqual(['Calves', 'Shoulders']);
+  });
+  it('food XP: protein at 90%+, calories within 10%, 2+ meals logged', () => {
+    const G = { kcal: 2000, protein: 150 };
+    let n = 0;
+    const e = (date: string, kcal: number, protein: number, snap?: { tk: number | null; tp: number | null }): FoodEntry => ({ id: 'e' + n++, date, at: n, dish: 'x', portion: '', factor: 1, kcal, protein, carbs: 0, fat: 0, scanId: null, ...snap });
+    // one meal, nothing hit
+    expect(dayXP([e('2026-10-18', 600, 40)], '2026-10-18', G).total).toBe(0);
+    // two meals: logged only
+    expect(dayXP([e('2026-10-18', 600, 40), e('2026-10-18', 600, 40)], '2026-10-18', G)).toMatchObject({ logged: FOOD_XP.logged, protein: 0, kcal: 0 });
+    // protein 135 = exactly 90% → hit; kcal 1800 = exactly -10% → hit
+    expect(dayXP([e('d', 900, 70), e('d', 900, 65)], 'd', G)).toMatchObject({ protein: 5, kcal: 5, logged: 2, total: 12 });
+    // 134 g is under 90%; 2201 kcal is over +10%
+    expect(dayXP([e('d', 1100, 70), e('d', 1101, 64)], 'd', G)).toMatchObject({ protein: 0, kcal: 0 });
+    // no targets → no target XP
+    expect(dayXP([e('d', 2000, 150), e('d', 1, 1)], 'd', { kcal: null, protein: null }).total).toBe(FOOD_XP.logged);
+    // a day keeps the targets it was logged with
+    const past = [e('2026-10-10', 1000, 100, { tk: 1000, tp: 100 }), e('2026-10-10', 0, 0, { tk: 1000, tp: 100 })];
+    expect(dayGoal(past, '2026-10-10', G)).toEqual({ kcal: 1000, protein: 100 });
+    expect(dayXP(past, '2026-10-10', G).total).toBe(12);
+    // the total adds up the days
+    expect(foodXP([...past, e('2026-10-11', 600, 40)], G).total).toBe(12);
+  });
+  it('protein streak: today adds once hit and never breaks it; a missed day does', () => {
+    const G = { kcal: null, protein: 100 };
+    let n = 0;
+    const e = (date: string, protein: number): FoodEntry => ({ id: 'p' + n++, date, at: n, dish: 'x', portion: '', factor: 1, kcal: 0, protein, carbs: 0, fat: 0, scanId: null });
+    const log = [e('2026-10-14', 100), e('2026-10-15', 50), e('2026-10-16', 95), e('2026-10-17', 120)];
+    expect(proteinStreak(log, G, '2026-10-18')).toBe(2); // 16 and 17; today still open
+    expect(proteinStreak([...log, e('2026-10-18', 90)], G, '2026-10-18')).toBe(3);
+    // across a month boundary
+    expect(proteinStreak([e('2026-09-30', 100), e('2026-10-01', 100)], G, '2026-10-01')).toBe(2);
+    expect(proteinStreak([], G, '2026-10-18')).toBe(0);
   });
 });

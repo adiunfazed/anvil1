@@ -30,6 +30,9 @@ export interface FoodEntry {
   carbs: number;
   fat: number;
   scanId: string | null;
+  /** the daily targets in force when this was logged (so past days keep their own goal) */
+  tk?: number | null;
+  tp?: number | null;
 }
 
 export const PORTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -102,4 +105,76 @@ export function lowVolumeMuscles(ws: Workout[], weeklyTarget: number, now = Date
   const perWeek = (s: Section) => (sets.get(s) ?? 0) / 4;
   const list = TRACKED.filter((s) => perWeek(s) < weeklyTarget * 0.5).sort((a, b) => perWeek(a) - perWeek(b)).slice(0, 4);
   return { list, enough: true };
+}
+
+// ---------- daily goals and XP ----------
+
+/** XP for food, per day. Earned from the log, recomputed every time (never stored). */
+export const FOOD_XP = { logged: 2, protein: 5, kcal: 5 };
+/** "Hit" means at least 90% of the protein target, and calories within 10% of the target. */
+export const PROTEIN_HIT = 0.9;
+export const KCAL_BAND = 0.1;
+
+export interface DayGoal {
+  kcal: number | null;
+  protein: number | null;
+}
+
+/** The targets a day is judged against: the latest snapshot logged that day, else today's. */
+export function dayGoal(entries: FoodEntry[], date: string, current: DayGoal): DayGoal {
+  let at = -1;
+  let g: DayGoal | null = null;
+  for (const e of entries) {
+    if (e.date !== date || e.at < at) continue;
+    if (typeof e.tk === 'number' || typeof e.tp === 'number') {
+      at = e.at;
+      g = { kcal: typeof e.tk === 'number' ? e.tk : null, protein: typeof e.tp === 'number' ? e.tp : null };
+    }
+  }
+  return g ?? current;
+}
+
+export const proteinHit = (v: number, t: number | null) => !!t && v >= t * PROTEIN_HIT;
+export const kcalHit = (v: number, t: number | null) => !!t && v > 0 && Math.abs(v - t) <= t * KCAL_BAND;
+
+export interface DayXP {
+  date: string;
+  logged: number;
+  protein: number;
+  kcal: number;
+  total: number;
+}
+
+export function dayXP(entries: FoodEntry[], date: string, current: DayGoal): DayXP {
+  const t = dayTotals(entries, date);
+  const g = dayGoal(entries, date, current);
+  const logged = t.count >= 2 ? FOOD_XP.logged : 0;
+  const protein = proteinHit(t.protein, g.protein) ? FOOD_XP.protein : 0;
+  const kcal = kcalHit(t.kcal, g.kcal) ? FOOD_XP.kcal : 0;
+  return { date, logged, protein, kcal, total: logged + protein + kcal };
+}
+
+/** XP from every logged day, oldest first. */
+export function foodXP(entries: FoodEntry[], current: DayGoal): { days: DayXP[]; total: number } {
+  const dates = [...new Set(entries.map((e) => e.date))].sort();
+  const days = dates.map((d) => dayXP(entries, d, current)).filter((d) => d.total > 0);
+  return { days, total: days.reduce((a, d) => a + d.total, 0) };
+}
+
+function prevKey(date: string): string {
+  const d = new Date(date + 'T12:00');
+  d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Days in a row with the protein target hit. Today only adds once it's hit; it never breaks the run. */
+export function proteinStreak(entries: FoodEntry[], current: DayGoal, today: string): number {
+  const hit = (d: string) => proteinHit(dayTotals(entries, d).protein, dayGoal(entries, d, current).protein);
+  let n = hit(today) ? 1 : 0;
+  let d = prevKey(today);
+  for (let guard = 0; guard < 3700 && hit(d); guard++) {
+    n++;
+    d = prevKey(d);
+  }
+  return n;
 }

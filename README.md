@@ -69,7 +69,7 @@ This runs 42 checks against the real Firestore emulator. It confirms that every 
 - **Split:** your week, with a workout or rest on each day. **Plan my week** builds it in one go: pick your days, name them (the same name on two days means the same workout), add exercises to each, then save. Tap any day in Workouts → My split to change it. The old "rotate in order" plans are converted into a week automatically.
 - **Empty workout:** opens the exercise picker straight away and shows your recent lifts as one-tap chips. **Cancel** sits next to Finish, and on the Train card while a session is running.
 - **Streak** (`src/lib/streak.ts`) is strict. A day counts when you finish a workout with at least 3 ticked sets. A skipped training day resets it to 0. Rest days in your split don't count and don't break it. Today is never a miss until it's over.
-- **Rank** (`src/lib/rank.ts`): forge points are recomputed from history every time and never stored. A workout earns 10 points, each set 1 point (up to 40), and each record beaten 5 points (up to 5 records). The ranks are Ore 0, Ingot 150, Wrought 500, Forged 1,200, Tempered 2,500, Damascus 5,000 and Meteoric 9,000. The emblems are drawn in `src/ui/ranks.tsx`.
+- **Rank** (`src/lib/rank.ts`): XP is recomputed from your logs every time and never stored: training XP from workouts plus food XP (see XP and rank below). The ranks are Ore 0, Ingot 150, Wrought 500, Forged 1,200, Tempered 2,500, Damascus 5,000 and Meteoric 9,000. The emblems are drawn in `src/ui/ranks.tsx`.
 
 ## Admin panel
 
@@ -111,18 +111,28 @@ The tips in Spotr work offline and need no setup. Chat runs through a tiny free 
 4. Copy the worker address (`https://anvil-coach.<you>.workers.dev`).
 5. **Render → Environment:** add `VITE_COACH_ENDPOINT` = that address, then **Clear build cache & deploy**.
 
-The model is `openai/gpt-oss-120b` on Groq's free plan, which allows about 1,000 requests a day for the whole app. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
+The model is `openai/gpt-oss-120b` with `reasoning_effort: medium` on Groq's free plan, which allows about 1,000 requests a day for the whole app. Spotr sees the user's training log and food log (today's meals, targets and the last 7 days), so it can say exactly what to eat to close the gap. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
 
 ## Spotr scanner (food and physique)
 
 Spotr → **Scan** → Camera or Gallery. The same worker handles it, so there's nothing new to set up: just redeploy `coach-worker/worker.js`. The vision model is `qwen/qwen3.8-27b` on Groq. To change it, add a `GROQ_VISION_MODEL` variable.
 
 - **What it does:** the model decides whether the photo is food or a physique photo. If it can't tell, it says so. Photos of children are skipped entirely.
-- **Food:** shows the dish, portion, kcal, protein, carbs and fat, always labelled as an estimate. Portion can be edited (×0.5 to ×2), then the meal is logged to the day view, which shows totals against targets. Targets are estimated from the profile (Mifflin-St Jeor plus training days) or set by hand. The worker re-adds the items and makes calories agree with the macros, so the numbers stay consistent.
-- **Physique:** shows up to 3 observations and changes since the last photo in the same pose, plus muscles that look under-worked compared with the training log (this part needs at least 4 sessions in 4 weeks). It never gives body fat, weight, ratings or appearance comments; the worker filters those out as a second line of defence. Save to progress adds the photo to Progress → Body with its date and pose, where any two photos can be compared side by side.
-- **Privacy:** the photo is redrawn on a canvas, which strips EXIF and location, and resized to 1024 px. Only the worker sees it, and it isn't stored there. Scan history, the food log and progress photos stay on the phone.
-- **Offline:** a scan taken offline is saved and analysed automatically when the phone is back online.
-- **Limits:** Groq's free plan is shared by the whole app (about 1,000 requests a day), so it isn't truly unlimited. Code: `src/store/scans.ts`, `src/screens/Scan.tsx`, `src/lib/nutrition.ts`.
+- **Food accuracy:** the model only identifies each item and estimates its weight from cues in the photo (plate size, katori, roti count…). For about 75 common foods the nutrition numbers come from a reference table in the worker (USDA FoodData Central; IFCT-style values for Indian staples). Other dishes use the model's per-100 g values, which the worker checks: macros can't add up to more than the food's weight, and calories must agree with the macros. Weights are never shown, only household portions. Every result is labelled as an estimate.
+- **Thinking mode:** scans run with reasoning switched on (`reasoning_effort: medium`, reasoning hidden). If Groq rejects that or returns unusable JSON, the worker retries once in plain mode.
+- **Food:** you can edit the portion (×0.5 to ×2) and log the meal to the day view. The day shows totals against targets, what's left, XP and a protein streak. **Add food** logs a meal by hand, **Log again** re-logs one with a tap, and **What to eat** asks Spotr chat what to eat for the rest of the day. Targets are estimated from the profile (Mifflin-St Jeor plus training days) or set by hand. Each day keeps the targets it was logged with.
+- **Physique:** shows up to 3 observations and changes since the latest earlier photo in the same pose, plus muscles that look under-worked compared with the training log (this part needs at least 4 sessions in 4 weeks). It never gives body fat, weight, ratings or appearance comments; the worker filters those out as a second line of defence. Save to progress adds the photo to Progress → Body with its date and pose, where any two photos can be compared side by side.
+- **No scan history:** a scan is deleted, photo included, as soon as its result is closed. Spotr only lists scans still waiting, failed, or finished but not opened yet. Version 4.2's saved scans are removed on first launch.
+- **Privacy:** the photo is redrawn on a canvas, which strips EXIF and location, and resized to 1024 px. Only the worker sees it, and it isn't stored there. The food log and progress photos stay on the phone; the JSON backup (You → Backup) includes the food log.
+- **Offline:** a scan taken offline is analysed automatically when the phone is back online.
+- **Midnight:** "Food today" rolls over at 12 AM local time on its own, and again checks the date whenever the app comes back to the foreground.
+- **Limits:** Groq's free plan is shared by the whole app (about 1,000 requests a day), so it isn't truly unlimited. Code: `src/store/scans.ts`, `src/store/food.ts`, `src/screens/Scan.tsx`, `src/lib/nutrition.ts`.
+
+## XP and rank
+
+Rank comes from XP, recomputed from your logs every time (`src/store/xp.ts`).
+- **Training:** 10 per finished workout with 3+ sets, 1 per set (up to 40), 5 per beaten record (up to 5).
+- **Food, per day:** 5 for hitting the protein target (90%+), 5 for calories within 10% of target, 2 for logging 2+ meals. Logging a meal says which goals it hit and the XP it earned (or cost, if it takes calories past the target). Food XP is counted on this phone.
 
 ## Hands-free (camera rep counter)
 

@@ -4,15 +4,16 @@
  * Privacy: the photo is redrawn on a canvas before upload, which drops every bit of EXIF
  * (location, camera, time), and downscaled to 1024 px. It goes to our own server, which calls
  * the vision model and returns only cleaned results. Scan photos and progress photos stay on
- * this phone (IndexedDB); nothing is synced.
+ * this phone (IndexedDB) only until the result is closed; nothing is synced.
  *
  * Offline: a scan is queued and processed automatically when the phone is back online.
  */
 import { useSyncExternalStore } from 'react';
-import { lowVolumeMuscles, type FoodEntry, type ScannedFood } from '../lib/nutrition';
+import { lowVolumeMuscles, type ScannedFood } from '../lib/nutrition';
 import { uid } from '../lib/programs';
+import { dayKey } from '../lib/streak';
 import { addPhoto, listPhotos } from './photos';
-import { getState, subscribe as subscribeStore } from './store';
+import { getState } from './store';
 import { idToken } from './sync';
 
 const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
@@ -35,6 +36,8 @@ export interface ScanRecord {
   compare?: { date: string; changes: string[] } | null;
   error?: string;
   action?: 'logged' | 'saved' | 'discarded';
+  /** the result has been shown; closing it deletes the scan */
+  seen?: boolean;
 }
 
 // ---------- storage ----------
@@ -91,6 +94,15 @@ export async function deleteScan(id: string) {
 export async function setAction(id: string, action: ScanRecord['action']) {
   const r = getScan(id);
   if (r) await save({ ...r, action });
+}
+export async function markSeen(id: string) {
+  const r = getScan(id);
+  if (r && r.status === 'done' && !r.seen) await save({ ...r, seen: true });
+}
+/** Closing a scan: a finished one is deleted (no history); an unfinished one stays queued. */
+export async function closeScan(id: string) {
+  const r = getScan(id);
+  if (r && r.status === 'done') await deleteScan(id).catch(() => {});
 }
 
 // ---------- images ----------
@@ -183,10 +195,12 @@ export async function process(id: string): Promise<void> {
       result = { type: 'physique', physique: raw.physique, lowVolume: low.list, enoughLog: low.enough };
       // compare with the latest saved progress photo in the same pose
       if (raw.physique.pose !== 'other') {
-        const prev = (await listPhotos()).find((p) => p.pose === raw.physique.pose);
+        const same = (await listPhotos()).filter((p) => p.pose === raw.physique.pose);
+        // the latest one from an EARLIER day: comparing with a photo from the same day says nothing
+        const prev = same.find((p) => p.date < dayKey(rec.at)) ?? null;
         if (prev) {
           try {
-            const c = await call({ kind: 'compare', before: await dataUrl(await prepImage(prev.blob, 768)), after: await dataUrl(await prepImage(rec.image, 768)), beforeDate: prev.date, afterDate: new Date(rec.at).toISOString().slice(0, 10) });
+            const c = await call({ kind: 'compare', before: await dataUrl(await prepImage(prev.blob, 768)), after: await dataUrl(await prepImage(rec.image, 768)), beforeDate: prev.date, afterDate: dayKey(rec.at) });
             compare = { date: prev.date, changes: Array.isArray(c.changes) ? c.changes.map(String).slice(0, 3) : [] };
           } catch (e) {
             if (e instanceof Offline) throw e;
@@ -196,7 +210,8 @@ export async function process(id: string): Promise<void> {
       }
     } else if (raw.type === 'child') result = { type: 'child' };
     else result = { type: 'unsure' };
-    await save({ ...getScan(id)!, status: 'done', result, compare });
+    const now = getScan(id);
+    if (now) await save({ ...now, status: 'done', result, compare }); // deleted meanwhile: drop it
   } catch (e: any) {
     const cur = getScan(id);
     if (cur) await save({ ...cur, status: e instanceof Offline ? 'queued' : 'failed', error: e instanceof Offline ? undefined : String(e?.message ?? 'Scan failed') });
@@ -214,72 +229,34 @@ export async function processQueue() {
 export async function saveToProgress(id: string) {
   const r = getScan(id);
   if (!r || r.result?.type !== 'physique') return;
-  const d = new Date(r.at);
-  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const date = dayKey(r.at);
   await addPhoto({ id: 'scan-' + r.id, date, blob: await prepImage(r.image, 1280), pose: r.result.physique.pose });
   await setAction(id, 'saved');
 }
 
-// ---------- food log (this phone, per account) ----------
-
-const foodKey = () => `anvil:${getState().space}:food`;
-let food: FoodEntry[] = [];
-let foodSpace = '';
-const fl = new Set<() => void>();
-function loadFood() {
-  foodSpace = getState().space;
-  try {
-    const v = JSON.parse(localStorage.getItem(foodKey()) ?? '[]');
-    food = Array.isArray(v) ? v : [];
-  } catch {
-    food = [];
-  }
-  for (const l of fl) l();
-}
-function saveFood(next: FoodEntry[]) {
-  food = next;
-  try {
-    localStorage.setItem(foodKey(), JSON.stringify(next.slice(-2000)));
-  } catch {}
-  for (const l of fl) l();
-}
-export function useFood(): FoodEntry[] {
-  return useSyncExternalStore(
-    (l) => (fl.add(l), () => fl.delete(l)),
-    () => food,
-  );
-}
-export function addFood(e: Omit<FoodEntry, 'id'>) {
-  saveFood([...food, { ...e, id: uid() }]);
-}
-export function removeFood(id: string) {
-  saveFood(food.filter((e) => e.id !== id));
-}
-
-/** Your own daily targets, if you set them (otherwise they're estimated from the profile). */
-const tKey = () => `anvil:${getState().space}:foodTargets`;
-export function getTargetOverride(): { kcal: number | null; protein: number | null } {
-  try {
-    const v = JSON.parse(localStorage.getItem(tKey()) ?? 'null');
-    return { kcal: typeof v?.kcal === 'number' ? v.kcal : null, protein: typeof v?.protein === 'number' ? v.protein : null };
-  } catch {
-    return { kcal: null, protein: null };
-  }
-}
-export function setTargetOverride(t: { kcal: number | null; protein: number | null }) {
-  try {
-    localStorage.setItem(tKey(), JSON.stringify(t));
-  } catch {}
-  for (const l of fl) l();
-}
-
 // ---------- start-up ----------
 
+/**
+ * No scan history is kept. A scan lives only until you've seen its result: closing the result
+ * deletes it (photo included). Unfinished scans stay so the offline queue can finish them, and a
+ * result that finished while you were away waits, unopened, until you look at it.
+ */
+async function tidy() {
+  let wipeAll = false;
+  try {
+    wipeAll = localStorage.getItem('anvil:scans-v2') !== '1';
+    localStorage.setItem('anvil:scans-v2', '1');
+  } catch {}
+  const old = Date.now() - 7 * 864e5;
+  // v4.2 kept every scan as history: remove all finished ones once
+  const gone = cache.filter((r) => r.status === 'done' && (wipeAll || r.seen || r.action || r.at < old));
+  for (const r of gone) await tx('readwrite', (st) => st.delete(r.id)).catch(() => {});
+  if (gone.length) await reload();
+}
+
 if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
-  loadFood();
-  subscribeStore(() => {
-    if (getState().space !== foodSpace) loadFood();
-  });
-  void reload().then(processQueue);
+  void reload()
+    .then(tidy)
+    .then(processQueue);
   window.addEventListener('online', () => void processQueue());
 }

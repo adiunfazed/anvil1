@@ -4,7 +4,9 @@ import { bestSet, itemVolume, lastItem, workoutSets, workoutVolume } from '../li
 import { buildRecords, epley, prsInWorkout } from '../lib/records';
 import { uid } from '../lib/programs';
 import { pointsBySession, rankFor } from '../lib/rank';
-import { MIN_SETS, streakInfo } from '../lib/streak';
+import { foodXP } from '../lib/nutrition';
+import { effectiveTargets, getFood } from '../store/food';
+import { dayKey, MIN_SETS, streakInfo } from '../lib/streak';
 import { Flame, RankEmblem, rankText } from '../ui/ranks';
 import type { Template, Workout } from '../lib/types';
 import { fmtDuration, fmtVolume, fmtWeight, other, trim } from '../lib/units';
@@ -211,7 +213,10 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
   const info = useMemo(() => {
     const pts = pointsBySession(all);
     const mine = pts.find((p) => p.workoutId === w.id) ?? null;
-    const before = pts.filter((p) => p.at < w.startedAt).reduce((a, p) => a + p.total, 0);
+    // food XP from the days before this session counts toward where you stood
+    const day = dayKey(w.startedAt);
+    const foodBefore = foodXP(getFood(), effectiveTargets()).days.filter((d) => d.date < day).reduce((a, d) => a + d.total, 0);
+    const before = pts.filter((p) => p.at < w.startedAt).reduce((a, p) => a + p.total, 0) + foodBefore;
     return { mine, from: rankFor(before), to: rankFor(before + (mine?.total ?? 0)) };
   }, [all, w]);
   const sameDay = new Date(w.startedAt).toDateString() === new Date().toDateString();
@@ -219,7 +224,7 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
   if (!info.mine)
     return (
       <Card tone="sunk" className="mt-4 p-4 text-[14px] text-muted leading-snug">
-        Workouts with at least {MIN_SETS} sets earn forge points and count for your streak. This one had fewer.
+        Workouts with at least {MIN_SETS} sets earn XP and count for your streak. This one had fewer.
       </Card>
     );
   const up = info.to.rank.key !== info.from.rank.key;
@@ -241,7 +246,7 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
           </div>
         )}
         <div className="display text-[18px] text-ink num mt-0.5">
-          +{info.mine.total} <span className="text-[13px] text-muted">forge points</span>
+          +{info.mine.total} <span className="text-[13px] text-muted">XP</span>
         </div>
       </div>
       {sameDay && streak > 0 && (

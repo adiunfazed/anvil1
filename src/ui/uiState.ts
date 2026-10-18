@@ -26,6 +26,10 @@ export interface UI {
   scanId: string | null;
   /** the food day view */
   foodDay: boolean;
+  /** Spotr chat screen */
+  spotrChat: boolean;
+  /** a question to send as soon as the chat opens (e.g. from the food day) */
+  chatAsk: string | null;
 }
 
 let ui: UI = {
@@ -47,6 +51,8 @@ let ui: UI = {
   handsFree: false,
   scanId: null,
   foodDay: false,
+  spotrChat: false,
+  chatAsk: null,
 };
 const ls = new Set<() => void>();
 

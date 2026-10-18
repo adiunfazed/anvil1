@@ -1,9 +1,12 @@
 /** Streak and rank: the header chips on Train and the two sheets they open. */
 import { useMemo } from 'react';
 import { Check, Moon } from 'lucide-react';
+import { FOOD_XP, foodXP, KCAL_BAND, PROTEIN_HIT } from '../lib/nutrition';
 import { RANKS, POINTS, pointsBySession, rankFor } from '../lib/rank';
 import { MIN_SETS, streakInfo } from '../lib/streak';
+import { useFood, useTargets } from '../store/food';
 import { useStore } from '../store/store';
+import { useToday } from '../ui/useToday';
 import { cx, Sheet } from '../ui/kit';
 import { Flame, RANK_COLOR, RankEmblem, rankText } from '../ui/ranks';
 import { play } from '../ui/sound';
@@ -12,13 +15,18 @@ import { setUI, useUI } from '../ui/uiState';
 export function useStanding() {
   const ws = useStore((s) => s.workouts);
   const schedule = useStore((s) => s.settings.schedule);
-  // recompute at most when data changes; the day boundary is picked up on the next render
-  const dayStamp = new Date().toDateString();
+  const profile = useStore((s) => s.profile);
+  const food = useFood();
+  const t = useTargets(profile);
+  const day = useToday(); // rolls over at midnight on its own
+  const tk = t.kcal;
+  const tp = t.protein;
   return useMemo(() => {
     const pts = pointsBySession(ws);
-    const total = pts.reduce((a, p) => a + p.total, 0);
-    return { streak: streakInfo(ws, schedule), rank: rankFor(total), sessions: pts };
-  }, [ws, schedule, dayStamp]);
+    const workout = pts.reduce((a, p) => a + p.total, 0);
+    const fx = foodXP(food, { kcal: tk, protein: tp });
+    return { streak: streakInfo(ws, schedule), rank: rankFor(workout + fx.total), sessions: pts, workoutXP: workout, food: fx };
+  }, [ws, schedule, day, food, tk, tp]);
 }
 
 export function StreakChip() {
@@ -113,7 +121,7 @@ function DayCell({ state, date, label }: { state: string; date: number; label: b
 
 export function RankSheet() {
   const open = useUI((u) => u.rankSheet);
-  const { rank, sessions } = useStanding();
+  const { rank, sessions, workoutXP, food } = useStanding();
   const recent = sessions.slice(-5).reverse();
   return (
     <Sheet open={open} onOpenChange={(v) => setUI({ rankSheet: v })} title="Rank" tall>
@@ -124,7 +132,7 @@ export function RankSheet() {
         </div>
         <p className="text-[14px] text-muted mt-1 max-w-[300px]">{rank.rank.line}</p>
         <div className="display text-[18px] text-ink num mt-3">
-          {rank.points.toLocaleString('en-IN')} <span className="text-[13px] text-muted">forge points</span>
+          {rank.points.toLocaleString('en-IN')} <span className="text-[13px] text-muted">XP</span>
         </div>
       </div>
       {rank.next && (
@@ -142,7 +150,8 @@ export function RankSheet() {
       )}
 
       <div className="mt-6 rounded-[14px] bg-sunk p-4 text-[14px] text-muted leading-relaxed">
-        <div className="text-ink font-bold mb-1">How you earn points</div>
+        <div className="text-ink font-bold mb-1">How you earn XP</div>
+        <div className="text-[12px] font-bold text-dim uppercase tracking-wide mt-2 mb-0.5">Training · {workoutXP.toLocaleString('en-IN')} XP</div>
         <div>
           Finish a workout ({MIN_SETS}+ sets): <b className="text-ink">{POINTS.session}</b>
         </div>
@@ -152,7 +161,17 @@ export function RankSheet() {
         <div>
           Each personal record you beat: <b className="text-ink">{POINTS.perRecord}</b> <span className="text-dim">(up to {POINTS.recordCap})</span>
         </div>
-        <div className="text-[12px] text-dim mt-2">Worked out from your history every time, so deleting a session takes its points away.</div>
+        <div className="text-[12px] font-bold text-dim uppercase tracking-wide mt-3 mb-0.5">Food · {food.total.toLocaleString('en-IN')} XP</div>
+        <div>
+          Protein target hit ({Math.round(PROTEIN_HIT * 100)}%+): <b className="text-ink">{FOOD_XP.protein}</b> <span className="text-dim">a day</span>
+        </div>
+        <div>
+          Calories within {Math.round(KCAL_BAND * 100)}% of target: <b className="text-ink">{FOOD_XP.kcal}</b> <span className="text-dim">a day</span>
+        </div>
+        <div>
+          2 or more meals logged: <b className="text-ink">{FOOD_XP.logged}</b> <span className="text-dim">a day</span>
+        </div>
+        <div className="text-[12px] text-dim mt-2">Worked out from your logs every time, so deleting a session or a meal takes its XP away. Food XP is counted on this phone.</div>
       </div>
 
       {recent.length > 0 && (

@@ -14,7 +14,7 @@ import { play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
 import { NoteSheet, RestSheet } from './Builder';
 import { ExercisePicker } from './Picker';
-import { rankInfo } from '../lib/rank';
+import { rankNow } from '../store/xp';
 import { MenuRow } from './Workouts';
 
 
@@ -1054,11 +1054,11 @@ export function finishWorkout() {
   };
   const st = getState();
   const before = sessionsInWeek(st.workouts, record.startedAt).length;
-  const rankBefore = rankInfo(st.workouts).rank;
+  const rankBefore = rankNow(st.workouts).rank;
   putDoc('workouts', record);
   clearRest();
   setActive(null);
-  const rankAfter = rankInfo(getState().workouts).rank;
+  const rankAfter = rankNow(getState().workouts).rank;
   const target = st.settings.weeklyTarget;
   if (rankAfter.key !== rankBefore.key) {
     setTimeout(() => toast(`New rank: ${rankAfter.name}`), 600);
