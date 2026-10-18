@@ -67,9 +67,12 @@ export function simulate(key: MovementKey, reps: RepKind[], seed: number, opts: 
       move(bottomGood, top, 250, side);
     } else if (kind === 'dropout') {
       move(top, bottomGood, 600, side);
-      // tracking lost through the bottom → this rep cannot be confirmed
+      // tracking lost through the bottom (~0.5 s). Most movements: this rep can't be confirmed.
+      // Push-ups allow a short gap at the bottom of a deep rep (filmed from the front, your face
+      // is at the lens), so there it is a real rep.
       for (let k = 0; k < 15; k++) push(bottomGood, 0.2, side);
       move(bottomGood, top, 600, side);
+      if (m.bottomGapMs) valid++;
     }
     hold(top, 400 + r() * 400, side);
   }
@@ -132,9 +135,34 @@ describe('rep engine', () => {
   });
 
   it('low confidence pauses and never guesses', () => {
-    const { events, c } = run('pushup', 10, simulate('pushup', ['dropout', 'good'], 4));
+    const { events, c } = run('squat', 10, simulate('squat', ['dropout', 'good'], 4));
     expect(events.some((e) => e.type === 'paused')).toBe(true);
     expect(c.count).toBe(1);
+  });
+
+  it('push-ups: a short tracking gap at the bottom of a deep rep still counts, a long or shallow one does not', () => {
+    // short gap at the bottom, seen coming back up → counts
+    expect(run('pushup', 10, simulate('pushup', ['dropout', 'good'], 4)).c.count).toBe(2);
+    const m = MOVEMENTS.pushup;
+    const build = (depth: number, gapMs: number) => {
+      const fr: Frame[] = [];
+      let t = 0;
+      const at = (v: number | null, n: number) => {
+        for (let k = 0; k < n; k++) (fr.push({ t, left: { value: v, conf: v === null ? 0 : 0.9 }, right: { value: v, conf: v === null ? 0 : 0.9 } }), (t += 33));
+      };
+      at(m.start, 45); // arm at the top
+      for (let k = 0; k <= 20; k++) at(m.start - (m.start - depth) * (k / 20), 1); // down
+      at(null, Math.round(gapMs / 33)); // lost
+      for (let k = 0; k <= 20; k++) at(depth + (m.start - depth) * (k / 20), 1); // up
+      at(m.start, 30);
+      return fr;
+    };
+    const target = m.target; // 105
+    const deep = target + (m.start - target) * 0.2; // 80% of the way down
+    const shallow = target + (m.start - target) * 0.5; // only half way
+    expect(run('pushup', 10, { frames: build(deep, 1000), valid: 1 }).c.count).toBe(1);
+    expect(run('pushup', 10, { frames: build(deep, 3200), valid: 0 }).c.count).toBe(0); // too long unseen
+    expect(run('pushup', 10, { frames: build(shallow, 1000), valid: 0 }).c.count).toBe(0); // not deep enough when lost
   });
 
   it('adaptive anchor: a user who cannot fully extend still counts, but must go deeper by the same amount', () => {
@@ -232,7 +260,7 @@ describe('hold timer', () => {
 });
 
 // ---------- end to end: synthetic full-body pose landmarks → signals + form checks → engine ----------
-import { angle, toFrame, type P } from '../poseSignals';
+import { angle, SignalState, toFrame, type P } from '../poseSignals';
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const add = (a: P, len: number, deg: number): P => ({ x: a.x + len * Math.cos(rad(deg)), y: a.y + len * Math.sin(rad(deg)), visibility: 0.95 });
@@ -375,11 +403,13 @@ function runBody(key: MovementKey, script: (feed: (from: number, to: number, ms:
   const c = new RepCounter(m, 50);
   const events: RepEvent[] = [];
   let t = 0;
+  const st = new SignalState(); // as in the app: side-on bodies must keep working through it
   const feed = (from: number, to: number, ms: number, flaw: Flaw = 'none') => {
     const n = Math.max(1, Math.round(ms / 33));
     for (let k = 0; k <= n; k++, t += 33) {
       const lm = body(key, from + ((to - from) * k) / n, flaw).map((p) => ({ ...p, x: p.x + (r() - 0.5) * 0.004, y: p.y + (r() - 0.5) * 0.004 }));
-      events.push(...c.push(toFrame(key, lm, t, 1)));
+      events.push(...c.push(toFrame(key, lm, t, 1, 'y', st)));
+      if (st.view !== 'side') throw new Error(`${key}: side view read as front`);
     }
   };
   script(feed, m);
@@ -450,13 +480,178 @@ describe('phone on its side (landscape)', () => {
   it('push-ups still count when the phone lies sideways and we know it', () => {
     const m = MOVEMENTS.pushup;
     const c = new RepCounter(m, 20);
+    const sig = new SignalState();
     let t = 0;
     const feed = (from: number, to: number, ms: number) => {
       const n = Math.round(ms / 33);
-      for (let k = 0; k <= n; k++, t += 33) c.push(toFrame('pushup', rotate(body('pushup', from + ((to - from) * k) / n)), t, 1, 'x'));
+      for (let k = 0; k <= n; k++, t += 33) c.push(toFrame('pushup', rotate(body('pushup', from + ((to - from) * k) / n)), t, 1, 'x', sig));
     };
     feed(m.start, m.start, 1300);
     for (let i = 0; i < 4; i++) { feed(m.start, 90, 700); feed(90, 90, 150); feed(90, m.start, 700); feed(m.start, m.start, 300); }
     expect(c.count).toBe(4);
+  });
+});
+
+// ---------- push-ups filmed from the front (phone on the floor facing you) ----------
+describe('front-on push-ups', () => {
+  const ASPECT = 0.75; // portrait camera
+  const WR_Y = 0.66;
+  /** A front-view body: `r` = shoulders' height above the hands, in shoulder widths. */
+  function front(r: number, opts: { standing?: boolean; handGlitch?: boolean; narrow?: boolean } = {}): P[] {
+    const lm: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.1 }));
+    const half = opts.narrow ? 0.06 : 0.15; // shoulder half-width in x
+    const W = 2 * half * ASPECT;
+    const shY = WR_Y - r * W;
+    const set = (i: number, x: number, y: number, v = 0.95) => (lm[i] = { x, y, visibility: v });
+    set(0, 0.5, shY - 0.08); // nose
+    set(11, 0.5 + half, shY);
+    set(12, 0.5 - half, shY);
+    set(13, 0.5 + half + 0.03, (shY + WR_Y) / 2, 0.8);
+    set(14, 0.5 - half - 0.03, (shY + WR_Y) / 2, 0.8);
+    set(15, 0.5 + half + 0.02, opts.handGlitch ? WR_Y - 0.2 : WR_Y, 0.8);
+    set(16, 0.5 - half - 0.02, WR_Y, 0.8);
+    set(23, 0.56, shY + 0.12, 0.8); // hips just behind and below the shoulders
+    set(24, 0.44, shY + 0.12, 0.8);
+    if (opts.standing) {
+      set(25, 0.56, 0.9, 0.9); // knees clearly in view, far below the hands
+      set(26, 0.44, 0.9, 0.9);
+    } else {
+      set(25, 0.56, shY + 0.2, 0.2); // hidden behind the body
+      set(26, 0.44, shY + 0.2, 0.2);
+    }
+    return lm;
+  }
+  function runFront(path: { r: number; ms: number; standing?: boolean; glitchEvery?: number; narrowAt?: number[] }[]) {
+    const st = new SignalState();
+    const c = new RepCounter(MOVEMENTS.pushup, 20);
+    const events: RepEvent[] = [];
+    let t = 0;
+    let prev = path[0].r;
+    let n = 0;
+    for (const seg of path) {
+      const steps = Math.max(1, Math.round(seg.ms / 33));
+      for (let k = 1; k <= steps; k++) {
+        const r = prev + (seg.r - prev) * (k / steps);
+        n++;
+        const lm = front(r, { standing: seg.standing, handGlitch: !!seg.glitchEvery && n % seg.glitchEvery === 0, narrow: seg.narrowAt?.includes(k) });
+        events.push(...c.push(toFrame('pushup', lm, t, ASPECT, 'y', st)));
+        t += 33;
+      }
+      prev = seg.r;
+    }
+    return { c, events, st };
+  }
+  const TOP = 1.5;
+  const rep = (bottom: number) => [
+    { r: bottom, ms: 700 },
+    { r: bottom, ms: 150 },
+    { r: TOP, ms: 700 },
+    { r: TOP, ms: 400 },
+  ];
+
+  it('counts good reps from the front, with the depth taken from your own top position', () => {
+    const { c, st } = runFront([{ r: TOP, ms: 1500 }, ...rep(0.65), ...rep(0.7), ...rep(0.6)]);
+    expect(st.view).toBe('front');
+    expect(c.count).toBe(3);
+  });
+  it('arm length does not matter: a longer-armed person (bigger top) is judged against their own top', () => {
+    const T2 = 1.9;
+    const r2 = (b: number) => [{ r: b, ms: 700 }, { r: b, ms: 150 }, { r: T2, ms: 700 }, { r: T2, ms: 400 }];
+    expect(runFront([{ r: T2, ms: 1500 }, ...r2(0.85), ...r2(0.9)]).c.count).toBe(2);
+  });
+  it('half reps from the front are not counted, and say "Go lower"', () => {
+    const { c, events } = runFront([{ r: TOP, ms: 1500 }, ...rep(1.1), ...rep(1.05)]);
+    expect(c.count).toBe(0);
+    expect(events.some((e) => e.type === 'reject' && e.reason === 'Go lower')).toBe(true);
+  });
+  it('standing in front of the phone never counts', () => {
+    const { c, events } = runFront([{ r: TOP, ms: 1500, standing: true }, ...rep(0.6).map((s) => ({ ...s, standing: true }))]);
+    expect(c.count).toBe(0);
+    expect(events.some((e) => e.type === 'form' && e.issue === 'Get down into a plank')).toBe(true);
+  });
+  it('glitch frames (a hand thrown somewhere, a collapsed skeleton) never count or nag while you hold the top', () => {
+    const { c, events } = runFront([
+      { r: TOP, ms: 1500 },
+      { r: TOP, ms: 3000, glitchEvery: 7 },
+      { r: TOP, ms: 1500, narrowAt: [5, 6, 20, 33] },
+    ]);
+    expect(c.count).toBe(0);
+    expect(events.filter((e) => e.type === 'reject' || e.type === 'paused')).toEqual([]);
+  });
+  it('glitches during real reps do not cost reps', () => {
+    const glitchy = (b: number) => rep(b).map((s) => ({ ...s, glitchEvery: 9 }));
+    expect(runFront([{ r: TOP, ms: 1500 }, ...glitchy(0.6), ...glitchy(0.65), ...glitchy(0.6)]).c.count).toBe(3);
+  });
+});
+
+// ---------- a real recording ----------
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+describe('real phone recording: 2 push-ups filmed from the front', () => {
+  // Pose landmarks extracted from a user's screen recording (phone on the floor facing them,
+  // face filling the camera at the bottom, tracking lost for over a second each rep).
+  const fx = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/pushup-front-video.json', import.meta.url)), 'utf8')) as { aspect: number; keep: number[]; frames: [number, number[][] | null][] };
+  const toLm = (pts: number[][] | null): P[] | undefined => {
+    if (!pts) return undefined;
+    const lm: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0 }));
+    fx.keep.forEach((i, k) => (lm[i] = { x: pts[k][0], y: pts[k][1], visibility: pts[k][2] }));
+    return lm;
+  };
+  it('counts exactly 2, with no false "go lower" while holding the top', () => {
+    const st = new SignalState();
+    const c = new RepCounter(MOVEMENTS.pushup, 5);
+    const events: RepEvent[] = [];
+    for (const [t, pts] of fx.frames) events.push(...c.push(toFrame('pushup', toLm(pts), t, fx.aspect, 'y', st)));
+    expect(st.view).toBe('front');
+    expect(c.count).toBe(2);
+    expect(events.filter((e) => e.type === 'reject')).toEqual([]);
+  });
+});
+
+// ---------- squats filmed from the front ----------
+describe('front-on squats', () => {
+  const ASPECT = 0.75;
+  const ANKLE_Y = 0.9;
+  const STAND = 0.4; // hip height above the ankles when standing, in image heights
+  function front(q: number): P[] {
+    const lm: P[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.1 }));
+    const set = (i: number, x: number, y: number, v = 0.95) => (lm[i] = { x, y, visibility: v });
+    const hipY = ANKLE_Y - STAND * q;
+    const shY = hipY - 0.25;
+    set(0, 0.5, shY - 0.08);
+    set(11, 0.6, shY); set(12, 0.4, shY);
+    set(13, 0.64, shY + 0.12); set(14, 0.36, shY + 0.12);
+    set(15, 0.62, shY + 0.2); set(16, 0.38, shY + 0.2);
+    set(23, 0.57, hipY); set(24, 0.43, hipY);
+    set(25, 0.6, (hipY + ANKLE_Y) / 2); set(26, 0.4, (hipY + ANKLE_Y) / 2); // knees out over the toes
+    set(27, 0.58, ANKLE_Y); set(28, 0.42, ANKLE_Y);
+    return lm;
+  }
+  function run(bottoms: number[]) {
+    const st = new SignalState();
+    const c = new RepCounter(MOVEMENTS.squat, 20);
+    const events: RepEvent[] = [];
+    let t = 0;
+    let prev = 1;
+    const go = (q: number, ms: number) => {
+      const n = Math.max(1, Math.round(ms / 33));
+      for (let k = 1; k <= n; k++, t += 33) events.push(...c.push(toFrame('squat', front(prev + (q - prev) * (k / n)), t, ASPECT, 'y', st)));
+      prev = q;
+    };
+    go(1, 1500);
+    for (const b of bottoms) (go(b, 800), go(b, 150), go(1, 800), go(1, 400));
+    return { c, events, st };
+  }
+  it('counts squats to depth from the front', () => {
+    const r = run([0.7, 0.72, 0.65]);
+    expect(r.st.view).toBe('front');
+    expect(r.c.count).toBe(3);
+  });
+  it('the line matches the side view: hips at 76% of standing height counts, 80% does not', () => {
+    expect(run([0.76]).c.count).toBe(1);
+    const shallow = run([0.8, 0.88]);
+    expect(shallow.c.count).toBe(0);
+    expect(shallow.events.some((e) => e.type === 'reject' && e.reason === 'Go lower')).toBe(true);
   });
 });

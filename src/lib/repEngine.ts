@@ -34,11 +34,17 @@ export interface Movement {
   /** timed hold: which position is held ('start' = top/plank/hang, 'target' = bottom/top of the rep), null = no hold */
   holdAt: 'start' | 'target' | null;
   holdName: string; // what the hold is called in the log
+  /**
+   * Tracking may drop for up to this long at the bottom of a deep rep and the rep still counts
+   * (a push-up filmed from the front puts your face right at the lens). Only after the rep was
+   * seen going at least 75% of the way down, and only if you're then seen coming back up.
+   */
+  bottomGapMs?: number;
 }
 
 export const MOVEMENTS: Record<MovementKey, Movement> = {
-  pushup: { key: 'pushup', name: 'Push-up', exerciseId: 'push-up', start: 160, target: 105, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 60, bilateral: true, hint: 'Move back so your whole body is in frame.', setup: 'Phone on the floor, 2 m to your side, whole body in view.', shallow: 'Go lower', holdAt: 'start', holdName: 'High Plank' },
-  squat: { key: 'squat', name: 'Squat', exerciseId: 'bodyweight-squat', start: 165, target: 105, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: true, hint: 'Step back so your hips, knees and feet are in frame.', setup: 'Stand side-on, 2–3 m away, head to feet in view.', shallow: 'Go lower', holdAt: 'target', holdName: 'Squat Hold' },
+  pushup: { key: 'pushup', name: 'Push-up', exerciseId: 'push-up', start: 160, target: 105, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 60, bilateral: true, hint: 'Keep your head, shoulders and hands in view.', setup: 'Phone on the floor, facing you or side-on.', shallow: 'Go lower', holdAt: 'start', holdName: 'High Plank', bottomGapMs: 2500 },
+  squat: { key: 'squat', name: 'Squat', exerciseId: 'bodyweight-squat', start: 165, target: 105, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: true, hint: 'Step back so your hips, knees and feet are in frame.', setup: 'Phone 2–3 m away, facing you or side-on, head to feet in view.', shallow: 'Go lower', holdAt: 'target', holdName: 'Squat Hold' },
   lunge: { key: 'lunge', name: 'Lunge', exerciseId: 'lunge', start: 165, target: 110, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: false, hint: 'Step back so both legs are in frame.', setup: 'Stand side-on, 2–3 m away, both legs in view.', shallow: 'Go lower', holdAt: 'target', holdName: 'Split Squat Hold' },
   'glute-bridge': { key: 'glute-bridge', name: 'Glute bridge', exerciseId: 'glute-bridge', start: 125, target: 165, anchorMax: 10, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 100, bilateral: true, hint: 'Keep shoulders, hips and knees in frame.', setup: 'Phone on the floor at hip height, side-on.', shallow: 'Hips higher', holdAt: 'target', holdName: 'Glute Bridge Hold' },
   'calf-raise': { key: 'calf-raise', name: 'Calf raise', exerciseId: 'bodyweight-calf-raise', start: 0, target: 9, anchorMax: 3, returnTol: 3, armTol: 3, minRepMs: 600, minHoldMs: 80, bilateral: true, hint: 'Keep your feet and knees in frame, with good light.', setup: 'Phone low, side-on, feet clearly visible.', shallow: 'Rise higher', holdAt: 'target', holdName: 'Calf Raise Hold' },
@@ -82,7 +88,7 @@ type Phase = 'arming' | 'top' | 'moving';
 
 export const MIN_CONF = 0.55;
 const ARM_MS = 900;
-const LOST_MS = 250; // conf below threshold this long → pause
+const LOST_MS = 400; // conf below threshold this long → pause (short blips are normal detector noise)
 const BAD_FORM_FRAMES = 5; // this many bad-form frames in a row spoil a rep (one glitchy frame doesn't)
 const FORM_REPEAT_MS = 1800; // don't repeat the same form message faster than this
 
@@ -139,6 +145,11 @@ export class RepCounter {
     return this.count >= this.target;
   }
 
+  /** Is the current tracking gap a short one at the bottom of a deep rep? */
+  private bridging(t: number): boolean {
+    return !!this.m.bottomGapMs && this.phase === 'moving' && this.lowSince !== null && t - this.lowSince <= this.m.bottomGapMs && this.maxDepth - this.offset >= this.D * 0.75;
+  }
+
   /** Say a form issue out loud, but not the same one over and over. */
   private say(ev: RepEvent[], issue: string, t: number, framing?: boolean) {
     if (this.lastForm && this.lastForm.issue === issue && t - this.lastForm.t < FORM_REPEAT_MS) return;
@@ -162,7 +173,7 @@ export class RepCounter {
     const usable = this.m.bilateral ? dl !== null || dr !== null : tracked !== null;
     if (!usable) {
       if (this.lowSince === null) this.lowSince = f.t;
-      if (!this.paused && f.t - this.lowSince >= LOST_MS) {
+      if (!this.paused && f.t - this.lowSince >= LOST_MS && !this.bridging(f.t)) {
         this.paused = true;
         // a rep in progress cannot be completed on frames we didn't see
         if (this.phase === 'moving') this.phase = 'top';
@@ -172,6 +183,8 @@ export class RepCounter {
       }
       return ev;
     }
+    // came back from a short gap at the bottom of a deep rep: the bottom was reached while unseen
+    if (this.lowSince !== null && !this.paused && this.bridging(f.t) && this.reachedAt === null) this.reachedAt = this.lowSince;
     this.lowSince = null;
     if (this.paused) {
       this.paused = false;

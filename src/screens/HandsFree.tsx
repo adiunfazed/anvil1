@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Camera, Check, ChevronRight, Download, Lock, Minus, Plus, X } from 'lucide-react';
 import { customExercise } from '../lib/catalogue';
 import { MOVEMENT_ORDER, MOVEMENTS, RepCounter, type Movement, type MovementKey, type RepEvent } from '../lib/repEngine';
-import { toFrame, type Axis } from '../lib/poseSignals';
+import { SignalState, toFrame, type Axis } from '../lib/poseSignals';
 import { loadTracker, packCached, type PackProgress } from '../lib/poseLoader';
 import { buildRecords } from '../lib/records';
 import type { Exercise } from '../lib/types';
@@ -375,6 +375,7 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
         arm();
         let lastT = -1;
         let badRun = 0;
+        const signals = new SignalState(); // front-on push-ups calibrate to you during this session
         const loop = () => {
           if (stop) return;
           raf = requestAnimationFrame(loop);
@@ -385,7 +386,7 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
           const res = landmarker.detectForVideo(v, t);
           const lm = res?.landmarks?.[0];
           const aspect = v.videoWidth / Math.max(1, v.videoHeight);
-          const frame = toFrame(m.key, lm, t, aspect, upAxis.current);
+          const frame = toFrame(m.key, lm, t, aspect, upAxis.current, signals);
           const conf = Math.max(frame.left.conf, frame.right.conf);
           // the skeleton always shows what the camera sees, even while resting
           // red only after a few bad frames in a row, the same rule the counter uses (no flicker)
