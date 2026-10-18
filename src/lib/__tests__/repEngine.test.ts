@@ -142,13 +142,19 @@ describe('rep engine', () => {
     expect(ok.c.count).toBe(2);
   });
 
-  it('a squat-stance lunge is rejected as a squat', () => {
-    const sim = simulate('lunge', ['good', 'good'], 9);
-    for (const f of sim.frames) f.split = 0.1;
-    const { c, events } = run('lunge', 10, sim);
-    expect(c.count).toBe(0);
-    expect(events.some((e) => e.type === 'reject' && e.reason === 'That looked like a squat')).toBe(true);
+  it('a wide stance never gets a good squat rejected as a lunge', () => {
+    const sim = simulate('squat', ['good', 'good', 'good'], 9);
+    for (const f of sim.frames) f.split = 0.8; // feet apart, facing the camera
+    expect(run('squat', 10, sim).c.count).toBe(3);
   });
+
+  it('push-ups from the side: a half-hidden far arm reading nonsense does not block counting', () => {
+    const sim = simulate('pushup', ['good', 'good', 'good', 'good'], 12);
+    for (const f of sim.frames) f.right = { value: 170 + Math.sin(f.t) * 3, conf: 0.6 }; // far arm stuck "straight"
+    for (const f of sim.frames) f.left = { ...f.left, conf: 0.95 };
+    expect(run('pushup', 10, sim).c.count).toBe(4);
+  });
+
 
   it('every movement: shallow reps are rejected with its own words, clean reps all count', () => {
     for (const key of MOVEMENT_ORDER) {
@@ -269,7 +275,7 @@ function body(key: MovementKey, deg: number, flaw: Flaw = 'none'): P[] {
       sh = v(0.7, 0.85 - reach(deg));
       el = elbowBetween(sh, wr, -1);
       an = v(0.15, 0.85);
-      hp = v((sh.x + an.x) / 2, (sh.y + an.y) / 2 + (flaw === 'sag' ? 0.11 : 0));
+      hp = v((sh.x + an.x) / 2, (sh.y + an.y) / 2 + (flaw === 'sag' ? 0.2 : 0));
       kn = v((hp.x + an.x) / 2, (hp.y + an.y) / 2);
       break;
     }

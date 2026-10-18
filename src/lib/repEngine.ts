@@ -37,7 +37,7 @@ export interface Movement {
 }
 
 export const MOVEMENTS: Record<MovementKey, Movement> = {
-  pushup: { key: 'pushup', name: 'Push-up', exerciseId: 'push-up', start: 160, target: 100, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 60, bilateral: true, hint: 'Move back so your whole body is in frame.', setup: 'Phone on the floor, 2 m to your side, whole body in view.', shallow: 'Go lower', holdAt: 'start', holdName: 'High Plank' },
+  pushup: { key: 'pushup', name: 'Push-up', exerciseId: 'push-up', start: 160, target: 105, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 60, bilateral: true, hint: 'Move back so your whole body is in frame.', setup: 'Phone on the floor, 2 m to your side, whole body in view.', shallow: 'Go lower', holdAt: 'start', holdName: 'High Plank' },
   squat: { key: 'squat', name: 'Squat', exerciseId: 'bodyweight-squat', start: 165, target: 105, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: true, hint: 'Step back so your hips, knees and feet are in frame.', setup: 'Stand side-on, 2–3 m away, head to feet in view.', shallow: 'Go lower', holdAt: 'target', holdName: 'Squat Hold' },
   lunge: { key: 'lunge', name: 'Lunge', exerciseId: 'lunge', start: 165, target: 110, anchorMax: 14, returnTol: 15, armTol: 20, minRepMs: 800, minHoldMs: 60, bilateral: false, hint: 'Step back so both legs are in frame.', setup: 'Stand side-on, 2–3 m away, both legs in view.', shallow: 'Go lower', holdAt: 'target', holdName: 'Split Squat Hold' },
   'glute-bridge': { key: 'glute-bridge', name: 'Glute bridge', exerciseId: 'glute-bridge', start: 125, target: 165, anchorMax: 10, returnTol: 15, armTol: 20, minRepMs: 700, minHoldMs: 100, bilateral: true, hint: 'Keep shoulders, hips and knees in frame.', setup: 'Phone on the floor at hip height, side-on.', shallow: 'Hips higher', holdAt: 'target', holdName: 'Glute Bridge Hold' },
@@ -103,6 +103,9 @@ export class RepCounter {
   private reachedAt: number | null = null;
   private lowSince: number | null = null;
   private maxSplit = 0;
+  private near: Side = 'left';
+  /** how far into the rep you are right now: 0 = start position, 1 = deep enough to count */
+  live: number | null = null;
   private badRun = 0; // consecutive bad-form frames
   private spoiled: string | null = null; // form issue that ruined the current rep
   private lastForm: { issue: string; t: number } | null = null;
@@ -177,10 +180,18 @@ export class RepCounter {
       if (this.phase !== 'arming') this.phase = 'top';
     }
 
-    // bilateral: average the sides we can see, so one mistracked limb can't drive a rep
+    // bilateral: when both sides agree, average them (steadier). From the side the far limb is
+    // half hidden and its angle is often wrong, so when they disagree trust the side the camera
+    // sees better, and keep trusting it.
+    if (this.m.bilateral && dl !== null && dr !== null && Math.abs(f.left.conf - f.right.conf) > 0.05) {
+      this.near = f.left.conf >= f.right.conf ? 'left' : 'right';
+    }
     const pick = (): number | null => {
       if (this.m.bilateral) {
-        if (dl !== null && dr !== null) return (dl + dr) / 2;
+        if (dl !== null && dr !== null) {
+          if (Math.abs(dl - dr) <= 20) return (dl + dr) / 2;
+          return this.near === 'right' ? dr : dl;
+        }
         return dl ?? dr;
       }
       return this.side === 'left' ? dl : this.side === 'right' ? dr : null;
@@ -234,6 +245,7 @@ export class RepCounter {
 
     const d = pick();
     if (d === null) return ev;
+    this.live = Math.max(0, (d - this.offset) / this.D);
     const topLine = this.offset + this.m.returnTol;
     const bottomLine = this.D + this.offset; // moved with the anchor: range never shrinks
     const startMove = this.offset + Math.max(this.m.returnTol, this.D * 0.25);
@@ -265,10 +277,9 @@ export class RepCounter {
       this.phase = 'top';
       const dur = f.t - this.repStart;
       const held = this.reachedAt !== null ? f.t - this.reachedAt : 0;
-      const sawStance = this.maxSplit > 0;
       if (this.spoiled && this.reachedAt !== null) ev.push({ type: 'reject', reason: this.spoiled });
-      else if (this.m.key === 'lunge' && sawStance && this.maxSplit < 0.35) ev.push({ type: 'reject', reason: 'That looked like a squat' });
-      else if (this.m.key === 'squat' && this.maxSplit >= 0.6) ev.push({ type: 'reject', reason: 'That looked like a lunge' });
+      // (no squat-vs-lunge guessing from stance: feet apart facing the camera looks like a lunge
+      // in 2D, and a wrongly rejected good rep is worse than none)
       else if (this.reachedAt === null) {
         if (this.maxDepth - this.offset >= this.D * 0.4) ev.push({ type: 'reject', reason: this.m.shallow });
         // tiny movements are ignored silently (shifting feet, breathing)

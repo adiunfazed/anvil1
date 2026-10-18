@@ -3,6 +3,8 @@ export interface Photo {
   id: string;
   date: string;
   blob: Blob;
+  /** pose tag from the scanner (front, back, side…); older photos have none */
+  pose?: string;
 }
 
 const DB = 'anvil-photos';

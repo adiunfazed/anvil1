@@ -135,12 +135,16 @@ export function postureOf(key: MovementKey, lm: P[], aspect: number, up: Axis = 
 
   switch (key) {
     case 'pushup': {
-      if (tilt !== null && tilt < 45) return { issue: 'Get down into a plank' };
       // straight body: shoulder → hip → ankle (or knee when the feet are out of view)
-      const end = ok('ankle') ? g('ankle') : ok('knee') ? g('knee') : null;
-      if (end) {
+      // only judge the line on clearly seen points: a guessed ankle would fail good reps
+      const sure = (n: Need) => vis(g(n)) >= 0.65;
+      const end = sure('ankle') ? g('ankle') : sure('knee') ? g('knee') : null;
+      // horizontal? measured shoulder→feet, so a sagging hip doesn't read as "standing"
+      const bodyTilt = end ? torsoTilt(g('shoulder'), end, aspect, up) : tilt;
+      if (bodyTilt !== null && bodyTilt < 45) return { issue: 'Get down into a plank' };
+      if (end && vis(g('hip')) >= 0.65) {
         const line = angle(g('shoulder'), g('hip'), end, aspect);
-        if (line < 145) {
+        if (line < 140) {
           if (!upright) return { issue: 'Keep your body in a straight line' };
           const sh = g('shoulder'), hp = g('hip');
           const k = (hp.x - sh.x) / (end.x - sh.x || 1e-6);

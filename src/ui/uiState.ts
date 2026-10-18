@@ -22,6 +22,10 @@ export interface UI {
   spotr: boolean;
   /** hands-free (camera rep counter) screen */
   handsFree: boolean;
+  /** an open photo scan (Spotr scanner) */
+  scanId: string | null;
+  /** the food day view */
+  foodDay: boolean;
 }
 
 let ui: UI = {
@@ -41,6 +45,8 @@ let ui: UI = {
   programSheet: false,
   spotr: false,
   handsFree: false,
+  scanId: null,
+  foodDay: false,
 };
 const ls = new Set<() => void>();
 

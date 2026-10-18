@@ -5,17 +5,17 @@
  * the next set starts by itself. Counting by hand is always one switch away.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Check, ChevronRight, Download, Hand, Lock, Minus, Plus, X } from 'lucide-react';
+import { ArrowLeft, Camera, Check, ChevronRight, Download, Lock, Minus, Plus, X } from 'lucide-react';
 import { customExercise } from '../lib/catalogue';
-import { HoldTimer, MOVEMENT_ORDER, MOVEMENTS, RepCounter, type HoldEvent, type Movement, type MovementKey, type RepEvent } from '../lib/repEngine';
+import { MOVEMENT_ORDER, MOVEMENTS, RepCounter, type Movement, type MovementKey, type RepEvent } from '../lib/repEngine';
 import { toFrame, type Axis } from '../lib/poseSignals';
 import { loadTracker, packCached, type PackProgress } from '../lib/poseLoader';
 import { buildRecords } from '../lib/records';
 import type { Exercise } from '../lib/types';
 import { fmtSecs } from '../lib/units';
 import { clearRest, getRest, useNow, useRest } from '../store/rest';
-import { getState, lookupExercise, saveSettings, useStore } from '../store/store';
-import { Button, Card, cx, Screen, Segmented, toast, Toggle } from '../ui/kit';
+import { getState, lookupExercise, useStore } from '../store/store';
+import { Button, Card, cx, Screen, toast } from '../ui/kit';
 import { SquareRing } from '../ui/marks';
 import { drawSkeleton } from '../ui/skeleton';
 import { play } from '../ui/sound';
@@ -24,20 +24,16 @@ import { bankSet, finishWorkout } from './Runner';
 
 const PRIVACY = 'Counted on this phone. The video never leaves it and isn’t saved.';
 
-type Kind = 'reps' | 'hold';
 interface Plan {
   key: MovementKey;
-  kind: Kind;
-  target: number; // reps, or seconds for a hold
+  target: number; // reps
   sets: number;
   rest: number;
 }
 
-/** The exercise a set logs into: the movement itself, or its timed hold. */
-function exerciseFor(m: Movement, kind: Kind): Exercise {
-  if (kind === 'reps') return lookupExercise(m.exerciseId) ?? customExercise(m.name, 'Full body', 'bodyweight');
-  const base = lookupExercise(m.exerciseId);
-  return customExercise(m.holdName, base?.section ?? 'Full body', 'bodyweight', 'time');
+/** The exercise a set logs into. */
+function exerciseFor(m: Movement): Exercise {
+  return lookupExercise(m.exerciseId) ?? customExercise(m.name, 'Full body', 'bodyweight');
 }
 
 export function HandsFree() {
@@ -50,11 +46,9 @@ export function HandsFree() {
 }
 
 function Flow({ close }: { close: () => void }) {
-  const st = useStore((s) => s.settings);
   const ws = useStore((s) => s.workouts);
   const [step, setStep] = useState<'pick' | 'setup' | 'go'>('pick');
   const [plan, setPlan] = useState<Plan | null>(null);
-  const manual = (k: MovementKey) => st.camManual || st.camOff.includes(k);
 
   const pick = (k: MovementKey) => {
     const m = MOVEMENTS[k];
@@ -68,8 +62,7 @@ function Flow({ close }: { close: () => void }) {
         break;
       }
     }
-    play('select');
-    setPlan({ key: k, kind: 'reps', target: Math.min(100, last ?? 10), sets: 3, rest: lookupExercise(m.exerciseId)?.rest ?? 60 });
+    setPlan({ key: k, target: Math.min(100, last ?? 10), sets: 3, rest: lookupExercise(m.exerciseId)?.rest ?? 60 });
     setStep('setup');
   };
 
@@ -79,7 +72,7 @@ function Flow({ close }: { close: () => void }) {
         <Header title="Hands-free" onBack={close} />
         <div className="flex-1 overflow-y-auto px-4 pb-8">
           <p className="text-[15px] text-muted leading-snug">Prop the phone up, do your reps, and each set logs itself.</p>
-          {!st.camManual && <PackCard />}
+          <PackCard />
           <Card className="mt-3 divide-y divide-rule overflow-hidden">
             {MOVEMENT_ORDER.map((k) => {
               const m = MOVEMENTS[k];
@@ -87,67 +80,51 @@ function Flow({ close }: { close: () => void }) {
                 <button key={k} className="w-full flex items-center gap-3 pl-4 pr-3 py-3.5 text-left active:bg-sunk" onClick={() => pick(k)}>
                   <span className="flex-1 min-w-0">
                     <span className="block text-[16px] font-bold text-ink">{m.name}</span>
-                    <span className="block text-[12px] text-dim truncate mt-0.5">{manual(k) ? 'Counted by hand' : m.holdAt ? 'Reps or a timed hold' : 'Reps'}</span>
+                    <span className="block text-[12px] text-dim truncate mt-0.5">{m.setup}</span>
                   </span>
                   <ChevronRight size={18} className="text-dim shrink-0" />
                 </button>
               );
             })}
           </Card>
-          <Card className="mt-3 px-4 py-0.5">
-            <Toggle on={st.camManual} onChange={(v) => saveSettings({ camManual: v })} label="Count by hand instead" detail="No camera for any exercise" />
-          </Card>
           <Privacy className="mt-4" />
-          <p className="text-[12px] text-dim mt-2 leading-snug">Only movements the counter can judge reliably are here. Weighted lifts are logged in a normal workout.</p>
         </div>
       </>
     );
 
   if (step === 'setup' && plan) {
     const m = MOVEMENTS[plan.key];
-    const isHold = plan.kind === 'hold';
     return (
       <>
         <Header title={m.name} onBack={() => setStep('pick')} />
         <div className="flex-1 overflow-y-auto px-4 pb-6">
-          {m.holdAt && (
-            <Segmented
-              value={plan.kind}
-              onChange={(k: Kind) => setPlan({ ...plan, kind: k, target: k === 'hold' ? 30 : 10 })}
-              options={[
-                { value: 'reps', label: 'Reps' },
-                { value: 'hold', label: `Hold (${m.holdName})` },
-              ]}
-            />
-          )}
-          <Card className="mt-4 p-4 flex flex-col gap-4">
-            <Stepper label={isHold ? 'Hold for' : 'Reps per set'} value={plan.target} min={isHold ? 5 : 1} max={isHold ? 300 : 100} step={isHold ? 5 : 1} fmt={isHold ? fmtSecs : String} onChange={(v) => setPlan({ ...plan, target: v })} />
+          <Card className="p-4 flex flex-col gap-4">
+            <Stepper label="Reps per set" value={plan.target} min={1} max={100} onChange={(v) => setPlan({ ...plan, target: v })} />
             <Stepper label="Sets" value={plan.sets} min={1} max={10} onChange={(v) => setPlan({ ...plan, sets: v })} />
             <Stepper label="Rest between sets" value={plan.rest} min={15} max={300} step={15} fmt={fmtSecs} onChange={(v) => setPlan({ ...plan, rest: v })} />
           </Card>
-          {!manual(plan.key) && (
-            <Card tone="sunk" className="mt-4 p-4">
-              <div className="text-[14px] font-bold text-ink flex items-center gap-2">
-                <Camera size={16} className="text-accent" /> Set up the phone
-              </div>
-              <p className="text-[14px] text-muted mt-1.5 leading-snug">{m.setup} Then get into position and hold still for a second. Counting starts on its own.</p>
-            </Card>
-          )}
-          <Card className="mt-4 px-4 py-0.5">
-            <Toggle on={manual(plan.key)} onChange={(v) => saveSettings(st.camManual && !v ? { camManual: false, camOff: st.camOff.filter((x) => x !== plan.key) } : { camOff: v ? [...st.camOff.filter((x) => x !== plan.key), plan.key] : st.camOff.filter((x) => x !== plan.key) })} label="Count by hand instead" detail={`For ${m.name.toLowerCase()}${isHold ? ' holds' : 's'}`} />
+          <Card tone="sunk" className="mt-4 p-4">
+            <div className="text-[14px] font-bold text-ink flex items-center gap-2">
+              <Camera size={16} className="text-accent" /> Set up the phone
+            </div>
+            <ul className="text-[14px] text-muted mt-2 leading-snug flex flex-col gap-1.5">
+              <li>{m.setup}</li>
+              <li>Your whole body should be in the picture, in good light.</li>
+              <li>Get into the start position and hold still for a second. Counting starts by itself.</li>
+            </ul>
           </Card>
           <Privacy className="mt-4" />
         </div>
         <div className="shrink-0 border-t border-rule bg-ground px-4 pt-3 pb-safe">
           <Button kind="primary" size="lg" className="w-full mb-3" onClick={() => (void requestMotion(), setStep('go'))}>
-            {manual(plan.key) ? <Hand size={18} /> : <Camera size={18} />} Start {plan.sets} {plan.sets === 1 ? 'set' : 'sets'}
+            <Camera size={18} /> Start {plan.sets} {plan.sets === 1 ? 'set' : 'sets'}
           </Button>
         </div>
       </>
     );
   }
 
-  if (step === 'go' && plan) return manual(plan.key) ? <ManualSets plan={plan} onLeave={() => setStep('setup')} onClose={close} /> : <CameraSets plan={plan} onLeave={() => setStep('setup')} onClose={close} onManual={() => saveSettings({ camOff: [...st.camOff.filter((x) => x !== plan.key), plan.key] })} />;
+  if (step === 'go' && plan) return <CameraSets plan={plan} onLeave={() => setStep('setup')} onClose={close} />;
   return null;
 }
 
@@ -281,9 +258,9 @@ function useFinish(onClose: () => void) {
 
 type Status = { kind: 'camera' } | { kind: 'pack'; p: PackProgress } | { kind: 'error'; text: string } | { kind: 'live' };
 
-function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave: () => void; onClose: () => void; onManual: () => void }) {
+function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => void; onClose: () => void }) {
   const m = MOVEMENTS[plan.key];
-  const ex = useMemo(() => exerciseFor(m, plan.kind), [plan.key, plan.kind]);
+  const ex = useMemo(() => exerciseFor(m), [plan.key]);
   const ws = useStore((s) => s.workouts);
   const prior = useMemo(() => buildRecords(ws), [ws]);
   const priorRef = useRef(prior);
@@ -301,10 +278,11 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
     if (f) flashTimer.current = window.setTimeout(() => setFlash(null), ms);
   };
   const canvas = useRef<HTMLCanvasElement>(null);
+  const meter = useRef<HTMLDivElement>(null);
   const accent = useMemo(() => `rgb(${getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().split(/\s+/).join(',')})`, []);
   const [hint, setHint] = useState<string | null>(null);
   const [banked, setBanked] = useState(0);
-  const counter = useRef<RepCounter | HoldTimer | null>(null);
+  const counter = useRef<RepCounter | null>(null);
   const bankedRef = useRef(0);
   const rest = useRest();
   const now = useNow(true, 200);
@@ -313,7 +291,7 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
   const allDone = banked >= plan.sets;
 
   const arm = () => {
-    counter.current = plan.kind === 'hold' ? new HoldTimer(m, plan.target) : new RepCounter(m, plan.target);
+    counter.current = new RepCounter(m, plan.target);
     setValue(0);
     setPhase('arming');
     setHint(null);
@@ -329,7 +307,7 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
     }
   };
 
-  const onEvent = (e: RepEvent | HoldEvent) => {
+  const onEvent = (e: RepEvent) => {
     switch (e.type) {
       case 'armed':
         setPhase('counting');
@@ -340,23 +318,15 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
         play('tick');
         showFlash({ text: 'Good rep', tone: 'good' }, 700);
         break;
-      case 'second': {
-        setValue(e.seconds);
-        break;
-      }
       case 'reject':
-      case 'out':
         play('thud');
         try {
           navigator.vibrate?.([40, 60, 40]);
         } catch {}
-        showFlash({ text: e.type === 'reject' ? `Not counted: ${e.reason}` : e.reason, tone: 'bad' }, 1800);
+        showFlash({ text: `Not counted: ${e.reason}`, tone: 'bad' }, 1800);
         break;
       case 'form':
         showFlash({ text: e.issue, tone: e.framing ? 'warn' : 'bad' }, 1600);
-        break;
-      case 'back':
-        showFlash(null, 0);
         break;
       case 'paused':
         setPhase('paused');
@@ -367,7 +337,7 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
         setHint(null);
         break;
       case 'complete':
-        bank(plan.kind === 'hold' ? (e as any).seconds : (e as any).count);
+        bank(e.count);
         break;
     }
   };
@@ -427,6 +397,12 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
           const r = getRest();
           if (r && r.endsAt > Date.now()) return; // resting: not counting
           for (const e of c.push(frame)) onEventRef.current(e);
+          // depth meter: how far into the rep you are, against the line you need to reach
+          if (meter.current) {
+            const l = c.phase === 'arming' || c.paused ? 0 : Math.min(1.2, c.live ?? 0);
+            meter.current.style.height = `${(l / 1.2) * 100}%`;
+            meter.current.style.background = l >= 1 ? '#3DDC84' : accent;
+          }
         };
         loop();
       } catch (e: any) {
@@ -468,7 +444,6 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
   }, [resting, status.kind, banked]);
 
   const left = rest ? Math.max(0, Math.ceil((rest.endsAt - now) / 1000)) : 0;
-  const unitWord = plan.kind === 'hold' ? 's' : '';
 
   return (
     <div className="relative flex-1 bg-black overflow-hidden select-none">
@@ -505,7 +480,7 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
               <Button kind="primary" onClick={() => (setStatus({ kind: 'camera' }), setAttempt((n) => n + 1))}>
                 Try again
               </Button>
-              <Button onClick={onManual}>Count by hand</Button>
+              <Button onClick={onLeave}>Back</Button>
             </div>
           </div>
         )}
@@ -528,19 +503,23 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
           </>
         )}
         {status.kind === 'live' && !allDone && !resting && (
+          <div className="absolute left-4 top-[22%] bottom-[22%] w-3.5 rounded-full bg-white/15 overflow-hidden" aria-hidden>
+            <div ref={meter} className="absolute bottom-0 inset-x-0 rounded-full transition-[height] duration-100" style={{ height: 0 }} />
+            <div className="absolute inset-x-0 h-[3px] bg-white" style={{ bottom: `${(1 / 1.2) * 100}%` }} />
+          </div>
+        )}
+        {status.kind === 'live' && !allDone && !resting && (
           <>
             <div className="display text-[168px] leading-none text-white num drop-shadow-[0_4px_30px_rgb(0_0_0/0.6)]" aria-live="polite">
               {value}
-              {unitWord && <span className="text-[48px] text-white/70">{unitWord}</span>}
             </div>
             <div className="text-[18px] text-white/75 num mt-2">
               of {plan.target}
-              {unitWord}
             </div>
             <div className="mt-6 min-h-8 text-[19px] font-semibold max-w-[320px] leading-snug">
               {flash ? (
                 <span className={cx('inline-flex items-center gap-2 px-4 py-2 rounded-full', flash.tone === 'bad' ? 'bg-danger text-white' : flash.tone === 'warn' ? 'bg-gold text-on-gold' : 'bg-white/15 text-white')}>{flash.text}</span>
-              ) : phase === 'paused' ? <span className="text-gold">{hint ?? m.hint}</span> : phase === 'arming' ? <span className="text-white">Get into position and hold still</span> : <span className="text-accent">{plan.kind === 'hold' ? 'Hold it' : 'Go'}</span>}
+              ) : phase === 'paused' ? <span className="text-gold">{hint ?? m.hint}</span> : phase === 'arming' ? <span className="text-white">Get into position and hold still</span> : <span className="text-accent">Go</span>}
             </div>
           </>
         )}
@@ -549,8 +528,7 @@ function CameraSets({ plan, onLeave, onClose, onManual }: { plan: Plan; onLeave:
       <div className="absolute bottom-0 inset-x-0 pb-safe z-10">
         <div className="mb-5 text-center">
           <div className="text-[14px] font-bold text-white/90">
-            {m.name}
-            {plan.kind === 'hold' ? ` · ${m.holdName}` : ''} · Set {Math.min(banked + 1, plan.sets)} of {plan.sets}
+            {m.name} · Set {Math.min(banked + 1, plan.sets)} of {plan.sets}
           </div>
           <div className="text-[12px] text-white/65 mt-1 flex items-center justify-center gap-1.5">
             <Lock size={11} /> {PRIVACY}
@@ -589,84 +567,3 @@ function PackPanel({ p, light }: { p: PackProgress; light?: boolean }) {
     </div>
   );
 }
-
-// ---------- counting by hand: a plain set list ----------
-
-function ManualSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => void; onClose: () => void }) {
-  const m = MOVEMENTS[plan.key];
-  const ex = useMemo(() => exerciseFor(m, plan.kind), [plan.key, plan.kind]);
-  const ws = useStore((s) => s.workouts);
-  const prior = useMemo(() => buildRecords(ws), [ws]);
-  const [values, setValues] = useState<number[]>(() => Array.from({ length: plan.sets }, () => plan.target));
-  const [done, setDone] = useState<boolean[]>(() => Array.from({ length: plan.sets }, () => false));
-  const rest = useRest();
-  const now = useNow(!!rest, 250);
-  const finish = useFinish(onClose);
-  const isHold = plan.kind === 'hold';
-  const step = isHold ? 5 : 1;
-  const left = rest ? Math.max(0, Math.ceil((rest.endsAt - now) / 1000)) : 0;
-
-  return (
-    <>
-      <Header title={isHold ? m.holdName : m.name} onBack={onLeave} />
-      <div className="flex-1 overflow-y-auto px-4 pb-6">
-        {rest && rest.endsAt > now && (
-          <Card tone="sunk" className="p-3 mb-3 flex items-center gap-3">
-            <SquareRing frac={(rest.endsAt - now) / (rest.total * 1000)} size={56} stroke={6} radius={16}>
-              <span className="display text-[16px] text-ink num">{left}</span>
-            </SquareRing>
-            <span className="text-[15px] font-semibold text-ink">Rest</span>
-          </Card>
-        )}
-        <Card className="divide-y divide-rule overflow-hidden">
-          {values.map((v, i) => (
-            <div key={i} className={cx('flex items-center gap-3 px-4 py-3', done[i] && 'bg-accent/8')}>
-              <span className="w-12 text-[14px] font-bold text-muted">Set {i + 1}</span>
-              <span className="flex-1 flex items-center justify-center gap-1">
-                <button aria-label={`Less, set ${i + 1}`} disabled={done[i] || v <= step} onClick={() => (play('stepDown'), setValues((xs) => xs.map((x, j) => (j === i ? Math.max(step, x - step) : x))))} className="btn w-10 h-10 rounded-full bg-sunk text-ink flex items-center justify-center disabled:opacity-30">
-                  <Minus size={16} strokeWidth={2.6} />
-                </button>
-                <span className="w-16 text-center">
-                  <span className="display text-[20px] text-ink num">{isHold ? fmtSecs(v) : v}</span>
-                  {!isHold && <span className="block text-[11px] text-dim -mt-0.5">reps</span>}
-                </span>
-                <button aria-label={`More, set ${i + 1}`} disabled={done[i]} onClick={() => (play('stepUp'), setValues((xs) => xs.map((x, j) => (j === i ? Math.min(isHold ? 600 : 200, x + step) : x))))} className="btn w-10 h-10 rounded-full bg-sunk text-ink flex items-center justify-center disabled:opacity-30">
-                  <Plus size={16} strokeWidth={2.6} />
-                </button>
-              </span>
-              <button
-                aria-label={done[i] ? `Set ${i + 1} logged` : `Log set ${i + 1}`}
-                disabled={done[i]}
-                onClick={() => {
-                  bankSet(ex, v, plan.rest, prior);
-                  setDone((d) => d.map((x, j) => (j === i ? true : x)));
-                }}
-                className={cx('btn w-11 h-11 rounded-[12px] flex items-center justify-center', done[i] ? 'btn-primary' : 'bg-sunk border border-rule text-dim')}
-              >
-                <Check size={20} strokeWidth={3} />
-              </button>
-            </div>
-          ))}
-        </Card>
-        <Button
-          size="lg"
-          className="w-full mt-3"
-          onClick={() => {
-            setValues((xs) => [...xs, xs[xs.length - 1] ?? plan.target]);
-            setDone((d) => [...d, false]);
-          }}
-        >
-          <Plus size={18} /> Add set
-        </Button>
-      </div>
-      {done.some(Boolean) && (
-        <div className="shrink-0 border-t border-rule bg-ground px-4 pt-3 pb-safe">
-          <Button kind="primary" size="lg" className="w-full mb-3" onClick={finish}>
-            <Check size={18} strokeWidth={3} /> Finish
-          </Button>
-        </div>
-      )}
-    </>
-  );
-}
-

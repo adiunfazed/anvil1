@@ -100,7 +100,7 @@ It never touches training data, photos, the sign-in session or unsent sync. A se
 
 ## Spotr chat (free: Groq + Cloudflare Worker)
 
-The tips in Spotr work offline and need no setup. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users can chat (each request carries a Firebase sign-in token the worker checks). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 40 questions a day.
+The tips in Spotr work offline and need no setup. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users can chat (each request carries a Firebase sign-in token the worker checks). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 60 chats and scans a day combined.
 
 1. **Groq key:** console.groq.com → sign up (free, no card) → API Keys → Create. Copy the key.
 2. **Cloudflare Worker:** dash.cloudflare.com → sign up (free) → Workers & Pages → Create → Create Worker → name it `anvil-coach` → Deploy → **Edit code**. Delete everything, paste all of `coach-worker/worker.js`, then **Deploy**.
@@ -113,20 +113,30 @@ The tips in Spotr work offline and need no setup. Chat runs through a tiny free 
 
 The model is `openai/gpt-oss-120b` on Groq's free plan, which allows about 1,000 requests a day for the whole app. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
 
+## Spotr scanner (food and physique)
+
+Spotr → **Scan** → Camera or Gallery. The same worker handles it, so there's nothing new to set up: just redeploy `coach-worker/worker.js`. The vision model is `qwen/qwen3.8-27b` on Groq. To change it, add a `GROQ_VISION_MODEL` variable.
+
+- **What it does:** the model decides whether the photo is food or a physique photo. If it can't tell, it says so. Photos of children are skipped entirely.
+- **Food:** shows the dish, portion, kcal, protein, carbs and fat, always labelled as an estimate. Portion can be edited (×0.5 to ×2), then the meal is logged to the day view, which shows totals against targets. Targets are estimated from the profile (Mifflin-St Jeor plus training days) or set by hand. The worker re-adds the items and makes calories agree with the macros, so the numbers stay consistent.
+- **Physique:** shows up to 3 observations and changes since the last photo in the same pose, plus muscles that look under-worked compared with the training log (this part needs at least 4 sessions in 4 weeks). It never gives body fat, weight, ratings or appearance comments; the worker filters those out as a second line of defence. Save to progress adds the photo to Progress → Body with its date and pose, where any two photos can be compared side by side.
+- **Privacy:** the photo is redrawn on a canvas, which strips EXIF and location, and resized to 1024 px. Only the worker sees it, and it isn't stored there. Scan history, the food log and progress photos stay on the phone.
+- **Offline:** a scan taken offline is saved and analysed automatically when the phone is back online.
+- **Limits:** Groq's free plan is shared by the whole app (about 1,000 requests a day), so it isn't truly unlimited. Code: `src/store/scans.ts`, `src/screens/Scan.tsx`, `src/lib/nutrition.ts`.
+
 ## Hands-free (camera rep counter)
 
-Train → **Hands-free**. Bodyweight only: push-ups, squats, lunges, glute bridges, calf raises, sit-ups, dips and pull-ups. Everything except sit-ups also has a timed hold.
+Train → **Hands-free**. Bodyweight reps only: push-ups, squats, lunges, glute bridges, calf raises, sit-ups, dips and pull-ups.
 
-- **Flow:** pick an exercise, set reps or a hold, sets and rest, then go to the full-screen camera. Each set logs itself at the target, rest runs, and the next set starts on its own. The only controls are an X to leave and Finish once a set is saved.
+- **Flow:** pick an exercise, set reps, sets and rest, then go to the full-screen camera. Each set logs itself at the target, rest runs, and the next set starts on its own. The only controls are an X to leave and Finish once a set is saved.
 - **Logging:** a set logs exactly like a ticked set: same session, history, PR rules, sounds and rest timer.
-- **Counting by hand:** a per-exercise camera switch and a "Count by hand instead" switch give you a plain set list instead.
 - **Privacy:** MediaPipe Pose runs on the phone. No video is uploaded or saved.
 - **Camera counter pack (~22 MB):** served from this app, not a third-party CDN. The pose model is in `public/pose/`, and the WebAssembly runtime is copied from `node_modules` by `scripts/copy-pose.mjs` before every build. `src/lib/poseLoader.ts` downloads it once with a real progress bar, keeps it in Cache Storage so it works offline afterwards, and falls back from GPU to CPU on phones where the GPU path fails.
 - **Phone orientation:** the gravity sensor tells the form checks which way is up, so the phone can stand upright or lie on its side.
 - **Form checks:** `postureOf` in `src/lib/poseSignals.ts` checks the whole body, not just the counted joint. Examples: a straight horizontal body for push-ups, chest up for squats, hands on the bar for pull-ups, straight knees for calf raises. A rep with 3 or more bad-form frames is not counted, and the reason shows on screen as it happens.
 - **Skeleton:** `src/ui/skeleton.ts` draws the tracked body over the camera. The counted joints are orange, the lines turn red while form is wrong and gold while tracking is unsure.
 - **Engine:** `src/lib/repEngine.ts`. It handles arming, median-of-3 smoothing, adaptive anchoring, side locking, minimum duration, pause and travel, target lock, explained rejections, and pausing on low confidence.
-- **Tests:** `src/lib/__tests__/repEngine.test.ts` simulates landmark frames through the engine. It covers 50 noisy sets across all 8 movements, shallow reps, alternating lunges and holds.
+- **Tests:** `src/lib/__tests__/repEngine.test.ts` simulates landmark frames through the engine. It covers 50 noisy sets across all 8 movements, shallow reps, alternating lunges, wide-stance squats and side-on push-ups.
 
 ## Where things are
 

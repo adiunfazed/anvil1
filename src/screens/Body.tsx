@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Lock, Plus, Trash2 } from 'lucide-react';
+import { Camera, Lock, Plus, Trash2, Columns2 } from 'lucide-react';
 import { dayKey } from '../lib/history';
 import type { BodyEntry, Unit } from '../lib/types';
 import { cleanNum, fmtBody, fromDisplay, LB_PER_KG, other, toDisplay } from '../lib/units';
 import { addPhoto, deletePhoto, listPhotos, shrink, type Photo } from '../store/photos';
+import { POSE_LABEL, type Pose } from '../store/scans';
 import { alive, deleteDoc, getState, putDoc, saveProfile, useStore } from '../store/store';
 import { Button, Card, Confirm, Empty, H2, Label, Sheet, TextInput, toast } from '../ui/kit';
 import { LineChart } from '../ui/Chart';
@@ -194,6 +195,12 @@ function Photos() {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [view, setView] = useState<Photo | null>(null);
   const [del, setDel] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [cmp, setCmp] = useState<Photo | null>(null);
+  useEffect(() => {
+    setChoosing(false);
+    setCmp(null);
+  }, [view?.id]);
   const input = useRef<HTMLInputElement>(null);
   const refresh = async () => {
     try {
@@ -224,6 +231,7 @@ function Photos() {
           <button key={p.id} onClick={() => setView(p)} className="aspect-[3/4] rounded-[12px] overflow-hidden bg-sunk relative">
             {urls[p.id] && <img src={urls[p.id]} alt={`Progress photo ${p.date}`} className="w-full h-full object-cover" />}
             <span className="absolute bottom-1 left-1 text-[10px] px-1.5 py-0.5 rounded-[5px] bg-ground/80 text-ink">{new Date(p.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+            {p.pose && p.pose !== 'other' && <span className="absolute top-1 left-1 text-[10px] px-1.5 py-0.5 rounded-[5px] bg-ground/80 text-ink">{POSE_LABEL[p.pose as Pose] ?? p.pose}</span>}
           </button>
         ))}
       </div>
@@ -245,7 +253,44 @@ function Photos() {
         }}
       />
       <Sheet open={!!view} onOpenChange={(v) => !v && setView(null)} title={view ? new Date(view.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : ''} footer={<Button kind="danger" className="w-full" onClick={() => setDel(true)}><Trash2 size={18} /> Delete photo</Button>}>
-        {view && urls[view.id] && <img src={urls[view.id]} alt="" className="w-full rounded-ctl" />}
+        {view && urls[view.id] && !cmp && !choosing && <img src={urls[view.id]} alt="" className="w-full rounded-ctl" />}
+        {view && !cmp && !choosing && photos.length > 1 && (
+          <Button className="w-full mt-3" onClick={() => setChoosing(true)}>
+            <Columns2 size={17} /> Compare side by side
+          </Button>
+        )}
+        {view && choosing && (
+          <>
+            <p className="text-[14px] text-muted mb-3">Pick a photo to compare with{view.pose && view.pose !== 'other' ? ` (same pose first)` : ''}.</p>
+            <div className="grid grid-cols-3 gap-2">
+              {[...photos.filter((p) => p.id !== view.id)]
+                .sort((a, b) => Number(b.pose === view.pose) - Number(a.pose === view.pose))
+                .map((p) => (
+                  <button key={p.id} onClick={() => (setCmp(p), setChoosing(false))} className="aspect-[3/4] rounded-[12px] overflow-hidden bg-sunk relative">
+                    {urls[p.id] && <img src={urls[p.id]} alt={`Progress photo ${p.date}`} className="w-full h-full object-cover" />}
+                    <span className="absolute bottom-1 left-1 text-[10px] px-1.5 py-0.5 rounded-[5px] bg-ground/80 text-ink">{new Date(p.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })}</span>
+                  </button>
+                ))}
+            </div>
+          </>
+        )}
+        {view && cmp && (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {[cmp, view]
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map((p) => (
+                  <figure key={p.id}>
+                    {urls[p.id] && <img src={urls[p.id]} alt={`Progress photo ${p.date}`} className="w-full aspect-[3/4] object-cover rounded-[12px]" />}
+                    <figcaption className="text-[12px] text-muted mt-1.5 text-center">{new Date(p.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</figcaption>
+                  </figure>
+                ))}
+            </div>
+            <Button kind="ghost" className="w-full mt-2" onClick={() => setCmp(null)}>
+              Done comparing
+            </Button>
+          </>
+        )}
       </Sheet>
       <Confirm
         open={del}

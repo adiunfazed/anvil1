@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, Info, MessageCircle } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Camera, ChevronRight, Image as ImageIcon, Info, Lock, MessageCircle, ScanLine } from 'lucide-react';
+import { dayTotals, targetsFor } from '../lib/nutrition';
+import { dayKey } from '../lib/streak';
+import { getTargetOverride, processQueue, startScan, useFood, useScans, type ScanRecord } from '../store/scans';
+import { scanTitle, useBlobUrl } from './Scan';
 import { topInsight, type CoachAction } from '../lib/coach';
 import { coachContext } from '../lib/coachContext';
 import { idToken, onAuth, type AuthUser } from '../store/sync';
 import { buildRecords } from '../lib/records';
 import { alive, dismiss, lookupExercise, useStore } from '../store/store';
-import { Button, Card, cx, IconButton, Screen, Sheet } from '../ui/kit';
+import { Button, Card, cx, IconButton, Screen, Sheet, toast } from '../ui/kit';
 import { SpotrMark } from '../ui/marks';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
@@ -27,20 +31,86 @@ function useInsight() {
 
 export function Spotr() {
   const { insight, book } = useInsight();
-  return <SpotrPanel insight={insight} book={book} />;
+  const ui = useUI((u) => u);
+  const active = useStore((x) => !!x.active);
+  // on every tab; out of the way of full-screen flows (workout, camera, editors, summary)
+  const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay;
+  return (
+    <>
+      {!hidden && <Bubble dot={!!insight} onTap={() => setUI({ spotr: true })} />}
+      <SpotrPanel insight={insight} book={book} />
+    </>
+  );
 }
 
-/** Spotr lives in the Train header: no floating bubble covering the screen. */
+/** Spotr's button in the Train header (the floating button is there too). */
 export function SpotrButton() {
   const { insight } = useInsight();
   return (
     <button
-      aria-label={insight ? 'Spotr, you have a tip' : 'Spotr'}
-      onClick={() => setUI({ spotr: true })}
+      aria-label={insight ? 'Open Spotr, you have a tip' : 'Open Spotr'}
+      onClick={() => (play('select'), setUI({ spotr: true }))}
       className="btn relative w-10 h-10 rounded-[12px] bg-sunk border border-rule text-accent flex items-center justify-center"
     >
       <SpotrMark size={24} />
       {insight && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-accent ring-[3px] ring-ground" />}
+    </button>
+  );
+}
+
+const POS_KEY = 'anvil:spotr-pos';
+function loadPos(): { side: 'left' | 'right'; bottom: number } {
+  try {
+    const p = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null');
+    if (p && (p.side === 'left' || p.side === 'right') && typeof p.bottom === 'number') return p;
+  } catch {}
+  return { side: 'right', bottom: 96 };
+}
+
+/** Floating Spotr button. Drag it anywhere; it snaps to the nearest side and stays there. */
+function Bubble({ dot, onTap }: { dot: boolean; onTap: () => void }) {
+  const [pos, setPos] = useState(loadPos);
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const size = 48;
+  const maxBottom = () => window.innerHeight - 140;
+  const left = drag ? drag.x - size / 2 : pos.side === 'left' ? 16 : undefined;
+  const right = drag ? undefined : pos.side === 'right' ? 16 : undefined;
+  const bottom = drag ? window.innerHeight - drag.y - size / 2 : pos.bottom;
+  return (
+    <button
+      aria-label={dot ? 'Spotr, you have a tip' : 'Spotr'}
+      className="fixed z-[41] rounded-[16px] bg-surface text-accent shadow-[0_10px_30px_-8px_rgb(0_0_0/0.55)] ring-1 ring-rule-strong flex items-center justify-center touch-none select-none"
+      style={{ width: size, height: size, left, right, bottom: drag ? bottom : `calc(${bottom}px + env(safe-area-inset-bottom))`, transition: drag ? 'none' : 'left 200ms, right 200ms, bottom 200ms' }}
+      onPointerDown={(e) => {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, y: e.clientY, moved: false };
+      }}
+      onPointerMove={(e) => {
+        const st = start.current;
+        if (!st) return;
+        if (!st.moved && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8) st.moved = true;
+        if (st.moved) setDrag({ x: e.clientX, y: e.clientY });
+      }}
+      onPointerUp={(e) => {
+        const moved = start.current?.moved;
+        start.current = null;
+        if (moved) {
+          const next = { side: e.clientX < window.innerWidth / 2 ? 'left' : 'right', bottom: Math.round(Math.min(maxBottom(), Math.max(84, window.innerHeight - e.clientY - size / 2))) } as const;
+          setPos(next);
+          try {
+            localStorage.setItem(POS_KEY, JSON.stringify(next));
+          } catch {}
+        } else onTap();
+        setDrag(null);
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        setDrag(null);
+      }}
+    >
+      <SpotrMark size={28} />
+      {dot && <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-accent ring-[3px] ring-ground" />}
     </button>
   );
 }
@@ -55,7 +125,33 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
   const s = useStore((x) => x);
   const [why, setWhy] = useState(false);
   const [chat, setChat] = useState(false);
+  const [pick, setPick] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  useEffect(() => onAuth(setUser), []);
   useEffect(() => setWhy(false), [insight?.id]);
+  const scans = useScans();
+  const entries = useFood();
+  const food = dayTotals(entries, dayKey(Date.now()));
+  const est = targetsFor(s.profile);
+  const own = getTargetOverride();
+  const targets = { kcal: own.kcal ?? est.kcal, protein: own.protein ?? est.protein };
+  const cam = useRef<HTMLInputElement>(null);
+  const gal = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) void processQueue();
+  }, [open]);
+  const onPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const id = await startScan(f);
+      if (!navigator.onLine) toast('Saved. It’ll be analysed when you’re connected.');
+      setUI({ scanId: id });
+    } catch {
+      toast('That photo couldn’t be opened. Try another.');
+    }
+  };
 
   const act = (a: CoachAction) => {
     back();
@@ -85,49 +181,95 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
 
   return (
     <>
-    <Sheet open={open} onOpenChange={(v) => setUI({ spotr: v })} title={<span className="flex items-center gap-2"><SpotrMark size={22} className="text-accent" /> Spotr</span>}>
-      {insight ? (
-        <Card tone="sunk" className="p-4">
-          <p className="text-[15px] font-semibold text-ink leading-snug">{insight.text}</p>
-          {why && <p className="text-[13px] text-dim mt-2">Based on: {insight.basis}</p>}
-          <div className="mt-4 flex items-center gap-2">
-            {insight.action && (
-              <Button kind="primary" className="flex-1" onClick={() => act(insight.action!)}>
-                {insight.action.label}
-              </Button>
-            )}
-            <Button kind="ghost" className={cx(!insight.action && 'flex-1')} onClick={() => dismiss(insight.id, insight.cooldownDays)}>
-              Not now
-            </Button>
-            {!why && (
-              <button aria-label="Why am I seeing this?" onClick={() => setWhy(true)} className="w-10 h-10 rounded-full flex items-center justify-center text-muted">
-                <Info size={18} />
-              </button>
-            )}
-          </div>
-        </Card>
-      ) : (
-        <p className="text-[15px] text-muted">Nothing to flag right now. When your sessions show something worth acting on, it shows up here.</p>
-      )}
-
-      <div className="mt-5">
-        {ENDPOINT ? (
-          <button
-            onClick={() => (play('select'), setChat(true))}
-            className="btn w-full flex items-center gap-3 p-4 rounded-[14px] bg-sunk border border-rule text-left"
-          >
-            <span className="w-10 h-10 rounded-[12px] btn-primary flex items-center justify-center shrink-0">
-              <MessageCircle size={19} />
-            </span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-bold text-ink">Chat with Spotr</span>
-              <span className="block text-[13px] text-muted">Training, food, recovery, habits. Ask anything</span>
+    <Sheet open={open} onOpenChange={(v) => setUI({ spotr: v })} title={<span className="flex items-center gap-2"><SpotrMark size={22} className="text-accent" /> Spotr</span>} tall>
+      {ENDPOINT ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => (play('select'), user ? setPick(true) : toast('Sign in to scan photos'))} className="btn flex items-center gap-3 p-3.5 rounded-[14px] btn-primary text-left">
+            <ScanLine size={22} className="shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-[15px] font-bold">Scan</span>
+              <span className="block text-[12px] opacity-85 leading-tight">Food or physique</span>
             </span>
           </button>
+          <button onClick={() => (play('select'), setChat(true))} className="btn flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
+            <MessageCircle size={22} className="shrink-0 text-accent" />
+            <span className="min-w-0">
+              <span className="block text-[15px] font-bold text-ink">Chat</span>
+              <span className="block text-[12px] text-muted leading-tight">Ask anything</span>
+            </span>
+          </button>
+        </div>
+      ) : (
+        <p className="text-[14px] text-dim mb-1">Chat and scanning aren’t switched on for this app yet. The tips below work offline.</p>
+      )}
+
+      <button onClick={() => (play('select'), setUI({ foodDay: true }))} className="btn mt-3 w-full flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
+        <span className="flex-1 min-w-0">
+          <span className="block text-[13px] font-semibold text-muted">Food today</span>
+          <span className="block text-[15px] font-bold text-ink num mt-0.5">
+            {food.kcal.toLocaleString('en-IN')}
+            {targets.kcal ? ` / ${targets.kcal.toLocaleString('en-IN')}` : ''} kcal
+            <span className="text-muted font-semibold"> · </span>
+            {food.protein}
+            {targets.protein ? ` / ${targets.protein}` : ''} g protein
+          </span>
+        </span>
+        <ChevronRight size={18} className="text-dim shrink-0" />
+      </button>
+
+      <div className="mt-4">
+      {insight ? (
+          <Card tone="sunk" className="p-4">
+            <p className="text-[15px] font-semibold text-ink leading-snug">{insight.text}</p>
+            {why && <p className="text-[13px] text-dim mt-2">Based on: {insight.basis}</p>}
+            <div className="mt-4 flex items-center gap-2">
+              {insight.action && (
+                <Button kind="primary" className="flex-1" onClick={() => act(insight.action!)}>
+                  {insight.action.label}
+                </Button>
+              )}
+              <Button kind="ghost" className={cx(!insight.action && 'flex-1')} onClick={() => dismiss(insight.id, insight.cooldownDays)}>
+                Not now
+              </Button>
+              {!why && (
+                <button aria-label="Why am I seeing this?" onClick={() => setWhy(true)} className="w-10 h-10 rounded-full flex items-center justify-center text-muted">
+                  <Info size={18} />
+                </button>
+              )}
+            </div>
+          </Card>
         ) : (
-          <p className="text-[14px] text-dim">Chat isn’t switched on for this app yet. The tips above work offline.</p>
+          <p className="text-[15px] text-muted">Nothing to flag right now. When your sessions show something worth acting on, it shows up here.</p>
         )}
       </div>
+
+      {scans.length > 0 && (
+        <div className="mt-5">
+          <div className="text-[13px] font-semibold text-muted mb-1.5">Scans</div>
+          <div className="divide-y divide-rule">
+            {scans.slice(0, 20).map((r) => (
+              <ScanRow key={r.id} r={r} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPicked} />
+      <input ref={gal} type="file" accept="image/*" className="hidden" onChange={onPicked} />
+    </Sheet>
+    <Sheet open={pick} onOpenChange={setPick} title="Scan">
+      <p className="text-[14px] text-muted mb-4">A plate of food, or a progress photo. Spotr works out which.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button kind="primary" size="lg" onClick={() => (back(), setTimeout(() => cam.current?.click(), 50))}>
+          <Camera size={19} /> Camera
+        </Button>
+        <Button size="lg" onClick={() => (back(), setTimeout(() => gal.current?.click(), 50))}>
+          <ImageIcon size={19} /> Gallery
+        </Button>
+      </div>
+      <p className="text-[12px] text-dim mt-4 flex items-center gap-1.5">
+        <Lock size={11} className="shrink-0" /> Location data is removed before upload. Photos are kept only on this phone.
+      </p>
     </Sheet>
     <SpotrChat open={chat} onOpenChange={setChat} book={book} />
     </>
@@ -340,5 +482,34 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
         </div>
       )}
     </div>
+  );
+}
+
+function ScanRow({ r }: { r: ScanRecord }) {
+  const img = useBlobUrl(r.image);
+  const sub =
+    r.status === 'done' && r.result?.type === 'food'
+      ? `${r.result.food.kcal} kcal · ${r.result.food.protein} g protein${r.action === 'logged' ? ' · logged' : ''}`
+      : r.status === 'done' && r.result?.type === 'physique'
+        ? r.action === 'saved'
+          ? 'Saved to progress'
+          : 'Progress photo'
+        : r.status === 'failed'
+          ? 'Tap to try again'
+          : r.status === 'queued'
+            ? 'Will analyse when online'
+            : '';
+  return (
+    <button onClick={() => (play('select'), setUI({ scanId: r.id }))} className="w-full flex items-center gap-3 py-2.5 text-left active:bg-sunk">
+      <span className="w-12 h-12 rounded-[10px] overflow-hidden bg-sunk shrink-0">{img && <img src={img} alt="" className="w-full h-full object-cover" />}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[14px] font-semibold text-ink truncate">{scanTitle(r)}</span>
+        <span className="block text-[12px] text-dim truncate">
+          {new Date(r.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+          {sub ? ` · ${sub}` : ''}
+        </span>
+      </span>
+      <ChevronRight size={17} className="text-dim shrink-0" />
+    </button>
   );
 }

@@ -53,3 +53,56 @@ describe('coach worker', () => {
     expect(pre.headers.get('access-control-allow-origin')).toBe('https://anvil.onrender.com');
   });
 });
+
+// @ts-ignore plain JS worker
+import { cleanCompare, cleanScan, parseJson } from '../../../coach-worker/worker.js';
+
+describe('photo scanner replies', () => {
+  it('food: totals come from the items, and kcal is forced to agree with macros', () => {
+    const r = cleanScan({
+      type: 'food',
+      food: {
+        dish: 'Dal rice',
+        portion: '1 plate',
+        confidence: 'high',
+        note: 'Protein is light for a post-workout meal.',
+        items: [
+          { name: 'Cooked rice', portion: 'about 1 cup', kcal: 205, protein_g: 4, carbs_g: 45, fat_g: 0 },
+          { name: 'Dal', portion: '1 bowl', kcal: 900, protein_g: 9, carbs_g: 20, fat_g: 4 }, // kcal way off its macros
+        ],
+      },
+    });
+    expect(r.type).toBe('food');
+    expect(r.food.items[1].kcal).toBe(150); // 9*4 + 20*4 + 4*9 = 152 → nearest 5
+    expect(r.food.kcal).toBe(205 + 150);
+    expect(r.food.protein).toBe(13);
+    expect(r.food.carbs).toBe(65);
+    expect(r.food.fat).toBe(4);
+  });
+  it('food: junk numbers are clamped and empty plates become "unsure"', () => {
+    const r = cleanScan({ type: 'food', food: { items: [{ name: 'Mystery', kcal: -50, protein_g: 'lots', carbs_g: 99999, fat_g: null }] } });
+    expect(r.food.items[0].protein).toBe(0);
+    expect(r.food.items[0].carbs).toBe(600);
+    expect(cleanScan({ type: 'food', food: { items: [] } }).type).toBe('unsure');
+  });
+  it('physique: never passes body fat, weight or ratings, and only names low-volume muscles', () => {
+    const r = cleanScan(
+      { type: 'physique', physique: { pose: 'front', observations: ['Body fat around 15%', 'Upper chest less full than lower', 'Looks 8/10', 'You weigh about 70 kg'], underworked: ['Calves', 'Chest', 'Neck'] } },
+      ['Calves', 'Shoulders'],
+    );
+    expect(r.physique.observations).toEqual(['Upper chest less full than lower']);
+    expect(r.physique.underworked).toEqual(['Calves']);
+    expect(cleanScan({ type: 'physique', physique: { observations: ['BMI 22'] } }).physique.observations).toEqual(["Can't tell from this photo."]);
+  });
+  it('children and unknowns pass nothing through', () => {
+    expect(cleanScan({ type: 'child', physique: { observations: ['x'] } })).toEqual({ type: 'child' });
+    expect(cleanScan({ type: 'banana' })).toEqual({ type: 'unsure' });
+    expect(cleanScan(null)).toEqual({ type: 'unsure' });
+  });
+  it('compare and JSON extraction', () => {
+    expect(cleanCompare({ changes: ['Shoulders look broader', 'Lost 2 kg'] }).changes).toEqual(['Shoulders look broader']);
+    expect(cleanCompare({}).changes[0]).toMatch(/Can't tell/);
+    expect(parseJson('<think>hmm</think>```json\n{"type":"unsure"}\n```')).toEqual({ type: 'unsure' });
+    expect(parseJson('nope')).toBe(null);
+  });
+});

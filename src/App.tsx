@@ -22,6 +22,7 @@ import { ProgramSheet } from './screens/ProgramSheet';
 import { SplitWizard } from './screens/SplitWizard';
 import { Spotr } from './screens/Spotr';
 import { HandsFree } from './screens/HandsFree';
+import { FoodDay, ScanScreen } from './screens/Scan';
 
 export function App() {
   const theme = useStore((s) => s.settings.theme);
@@ -118,6 +119,8 @@ function Shell() {
       <ProgramSheet />
       <SplitWizard />
       <HandsFree />
+      <ScanScreen />
+      <FoodDay />
       <Celebration />
       <UpdateBanner />
       <Toaster />
