@@ -28,6 +28,8 @@ export function runFinisher(g: DetailGroup) {
     toast(items.length ? `Added ${items.length} exercise${items.length === 1 ? '' : 's'} to your workout` : 'Already in your workout');
   } else {
     const w = startWorkout(null, st.workouts, lookupExercise, `${g.name} finisher`);
+    // a finisher is a few accessory exercises, not a full workout: straight to the sets, no cool-down
+    setStage(w.id, 'sets', true);
     setActive({ ...w, items });
     play('swell');
   }

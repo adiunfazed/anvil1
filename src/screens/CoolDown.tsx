@@ -11,7 +11,7 @@ import { dayKey, qualifies } from '../lib/streak';
 import { buildCooldown, buildWarmup, cooldownSeconds, counts, DEFAULT_HOLD, HOLD_OPTIONS, pickStretches, STRETCH_XP, workedSections, type CooldownMode, type HoldOption, type StretchStep } from '../lib/stretches';
 import type { Section, Workout } from '../lib/types';
 import { addStretch, stretchedAfter, useStretches } from '../store/recovery';
-import { setStage } from '../store/sessionFlow';
+import { setStage, wasFinisher } from '../store/sessionFlow';
 import { dismiss, useStore } from '../store/store';
 import { useNow } from '../store/rest';
 import { Figure } from '../ui/Figure';
@@ -562,7 +562,7 @@ export function useCoolDownDue(): Workout | null {
   return useMemo(() => {
     const t = Date.now();
     const w = ws.filter((x) => qualifies(x) && x.endedAt! > t - 4 * 3600e3 && dayKey(x.endedAt!) === dayKey(t)).sort((a, b) => b.endedAt! - a.endedAt!)[0];
-    if (!w || stretchedAfter(stretches, w)) return null;
+    if (!w || stretchedAfter(stretches, w) || wasFinisher(w.id)) return null;
     if ((dismissed['cool-' + w.id] ?? 0) > t) return null;
     return w;
   }, [ws, dismissed, stretches, now]);
@@ -591,7 +591,7 @@ export function CoolDownNudge() {
 /** On the summary of a session finished today. */
 export function CoolDownCard({ w }: { w: Workout }) {
   const stretches = useStretches();
-  if (!qualifies(w) || dayKey(w.endedAt!) !== dayKey(Date.now())) return null;
+  if (!qualifies(w) || dayKey(w.endedAt!) !== dayKey(Date.now()) || wasFinisher(w.id)) return null;
   if (stretchedAfter(stretches, w))
     return (
       <div className="mt-3 flex items-center gap-2 px-1 text-[14px] font-semibold text-accent-ink">

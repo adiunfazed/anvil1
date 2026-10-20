@@ -15,7 +15,7 @@ import { setUI, useUI } from '../ui/uiState';
 import { NoteSheet, RestSheet } from './Builder';
 import { ExercisePicker } from './Picker';
 import { rankNow } from '../store/xp';
-import { clearFlow, setStage, useStage } from '../store/sessionFlow';
+import { clearFlow, isFinisher, rememberFinisher, setStage, useFinisher, useStage } from '../store/sessionFlow';
 import { CoolDownStage, WarmUpStage } from './CoolDown';
 import { MenuRow } from './Workouts';
 
@@ -1024,6 +1024,8 @@ function PlateSheet({ open, onOpenChange, kg, unit }: { open: boolean; onOpenCha
 // ---------- finishing ----------
 
 function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (v: boolean) => void; w: Workout }) {
+  // Detail work finishers save straight away; full workouts go on to their cool-down
+  const finisher = useFinisher(w);
   const done = w.items.reduce((a, i) => a + i.sets.filter((s) => s.done).length, 0);
   const left = w.items.reduce((a, i) => a + i.sets.filter((s) => !s.done).length, 0);
   return (
@@ -1034,7 +1036,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
           : left > 0
             ? `${left} set${left > 1 ? 's' : ''} not ticked won't be saved — only what you actually did goes into your log.`
             : 'Every set is logged.'}
-        {done > 0 && ' Last step: a short cool-down. Your workout is saved when it’s done.'}
+        {done > 0 && !finisher && ' Last step: a short cool-down. Your workout is saved when it’s done.'}
       </p>
       <div className="mt-6 flex gap-3">
         <Button size="lg" className="flex-1" onClick={() => back()}>
@@ -1059,10 +1061,17 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
             className="flex-1"
             onClick={() => {
               back();
-              setStage(w.id, 'cooldown');
+              if (finisher) finishWorkout();
+              else setStage(w.id, 'cooldown');
             }}
           >
-            Cool down
+            {finisher ? (
+              <>
+                <Check size={18} strokeWidth={3} /> Finish
+              </>
+            ) : (
+              'Cool down'
+            )}
           </Button>
         )}
       </div>
@@ -1083,6 +1092,7 @@ export function finishWorkout() {
   const st = getState();
   const before = sessionsInWeek(st.workouts, record.startedAt).length;
   const rankBefore = rankNow(st.workouts).rank;
+  if (isFinisher(w)) rememberFinisher(record.id);
   putDoc('workouts', record);
   clearRest();
   setActive(null);

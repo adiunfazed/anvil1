@@ -11,6 +11,8 @@ export type Stage = 'warmup' | 'sets' | 'cooldown';
 export interface Flow {
   workoutId: string;
   stage: Stage;
+  /** a Detail work finisher: a few accessory exercises, not a full workout, so no warm-up or cool-down */
+  finisher?: boolean;
 }
 
 const key = (space = getState().space) => `anvil:${space}:flow`;
@@ -40,8 +42,9 @@ export function flowFor(w: Workout | null): Stage {
   return w.items.some((i) => i.sets.some((s) => s.done)) ? 'sets' : 'warmup';
 }
 
-export function setStage(workoutId: string, stage: Stage) {
-  saved = { workoutId, stage };
+export function setStage(workoutId: string, stage: Stage, finisher?: boolean) {
+  const keep = saved && saved.workoutId === workoutId ? saved.finisher : undefined;
+  saved = { workoutId, stage, finisher: finisher ?? keep };
   try {
     localStorage.setItem(key(), JSON.stringify(saved));
   } catch {}
@@ -56,6 +59,29 @@ export function clearFlow() {
   emit();
 }
 
+/** Is this session a Detail work finisher (no warm-up or cool-down)? */
+export function isFinisher(w: Workout | null): boolean {
+  return !!w && !!saved && saved.workoutId === w.id && !!saved.finisher;
+}
+
+// saved sessions that were finishers: never nudged to cool down afterwards
+const fKey = (space = getState().space) => `anvil:${space}:finishers`;
+function finisherIds(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(fKey()) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+/** Remember that this saved session was a finisher (call when it's saved). */
+export function rememberFinisher(id: string) {
+  try {
+    localStorage.setItem(fKey(), JSON.stringify([...finisherIds().filter((x) => x !== id), id].slice(-300)));
+  } catch {}
+}
+export const wasFinisher = (id: string) => finisherIds().includes(id);
+
 let ver = 0;
 export function useStage(w: Workout | null): Stage {
   useSyncExternalStore(
@@ -63,6 +89,14 @@ export function useStage(w: Workout | null): Stage {
     () => ver,
   );
   return flowFor(w);
+}
+
+export function useFinisher(w: Workout | null): boolean {
+  useSyncExternalStore(
+    (l) => (ls.add(l), () => ls.delete(l)),
+    () => ver,
+  );
+  return isFinisher(w);
 }
 
 if (typeof window !== 'undefined') {
