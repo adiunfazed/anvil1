@@ -109,6 +109,7 @@ const ROWS: Row[] = [
   ['Handstand Push-Up', 'Shoulders', 'Front delts·Triceps', 'W', 120, 'hspu', 'Against a wall, head to the floor, press out.'],
   ['Z Press', 'Shoulders', 'Front delts·Triceps·Core', 'B', 120, 'zpress', 'Sit on the floor, legs straight, press strict.'],
   ['Bradford Press', 'Shoulders', 'Front delts·Side delts', 'B', 90, 'rotation press', 'Bar passes just over the head, front to back.'],
+  ['Push-Up Plus', 'Shoulders', 'Serratus anterior·Chest', 'W', 45, 'pushup plus,serratus push up,scapular push up', 'Arms straight; at the top push the floor away so the shoulder blades spread.'],
   ['Y-Raise', 'Shoulders', 'Lower traps·Side delts', 'D', 60, 'y raise,incline y raise', 'Chest on an incline bench, raise in a Y shape.'],
   ['External Rotation', 'Shoulders', 'Rotator cuff', 'C', 45, 'cable external rotation,rotator cuff', 'Elbow pinned to the side, rotate the hand out.'],
 
@@ -146,6 +147,12 @@ const ROWS: Row[] = [
   ['Triceps Kickback', 'Triceps', 'Triceps', 'D', 60, 'kickback,db kickback', 'Upper arm parallel to the floor, straighten fully.'],
   ['Cable Kickback', 'Triceps', 'Triceps', 'C', 60, 'cable tricep kickback', 'Hinge over, extend the arm straight back.'],
   ['Tate Press', 'Triceps', 'Triceps', 'D', 60, 'tate', 'Elbows flare out, dumbbells come to the chest.'],
+
+  // ---------- Neck ----------
+  ['Neck Isometric Hold', 'Neck', 'Neck flexors·Neck extensors', 'W', 45, 'neck isometrics,manual neck resistance,neck hold', 'Push your head into your hand, front, back and each side. Don’t let it move.', 'time'],
+  ['Neck Flexion', 'Neck', 'Neck flexors', 'W', 45, 'neck curl,lying neck flexion,plate neck curl', 'Face up, head off the bench end. Chin to chest, slowly.'],
+  ['Neck Extension', 'Neck', 'Neck extensors·Upper traps', 'W', 45, 'lying neck extension,neck harness extension,harness neck extension', 'Face down, head off the bench end. Lift back to level, no further.'],
+  ['Lateral Neck Flexion', 'Neck', 'Neck side flexors', 'W', 45, 'side neck raise,neck side bend,lateral neck raise', 'Lie on your side, head off the bench. Ear toward the shoulder, slowly.'],
 
   // ---------- Forearms ----------
   ['Wrist Curl', 'Forearms', 'Forearm flexors', 'D', 45, 'wrist curls', 'Forearms on the bench, curl with the wrist only.'],
@@ -317,6 +324,16 @@ const HOW: Record<string, string> = {
   plank: 'Forearms on the floor, elbows under the shoulders. Squeeze glutes and brace the stomach so the body is a straight line. Breathe; stop when the hips start to sag.',
   'bulgarian-split-squat':
     'Back foot laces-down on a bench, front foot far enough forward that the heel stays down. Lower straight down until the back knee nearly touches the floor, then drive up through the front foot.',
+  'neck-isometric-hold':
+    'Sit or stand tall. Put a hand on your forehead and press your head into it while the hand stops any movement; build to a firm push over 2 seconds and hold. Repeat with the hand on the back of the head and on each side. Never push hard enough to strain or shake.',
+  'neck-flexion':
+    'Lie face up on a bench with the head and neck off the end. Start with no weight; later rest a light plate on a folded towel on the forehead, held with both hands. Lower the head back gently, then bring the chin toward the chest. Slow both ways, no jerking. Stop if you feel pain, tingling or dizziness.',
+  'neck-extension':
+    'Lie face down on a bench with the head off the end (or use a neck harness, standing and leaning forward). Let the head lower slowly, then lift it back until the neck is level with the body, not past it. Start with no weight and add very small jumps. Stop if you feel pain, tingling or dizziness.',
+  'lateral-neck-flexion':
+    'Lie on your side on a bench with the head off the end. Lower the ear toward the bench side slowly, then lift it toward the top shoulder. Start with no weight; later hold a light plate on a towel against the side of the head. Do both sides.',
+  'push-up-plus':
+    'Start in the top of a push-up (or on the knees). Keep the arms straight, let the chest sink a little between the shoulder blades, then push the floor away so the upper back rounds slightly and the shoulder blades spread. That last push is the rep.',
   'face-pull':
     'Rope at upper-chest to face height. Pull the rope toward the eyes, separating the hands and turning the thumbs back. Elbows stay high. Hold a moment, return slowly.',
 };
@@ -347,7 +364,7 @@ function build(): Exercise[] {
 export const CATALOGUE: Exercise[] = build();
 export const CATALOGUE_BY_ID: Map<string, Exercise> = new Map(CATALOGUE.map((e) => [e.id, e]));
 
-export const SECTIONS = ['All', 'Chest', 'Back', 'Lats', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Legs', 'Glutes', 'Calves', 'Core', 'Cardio', 'Full body'] as const;
+export const SECTIONS = ['All', 'Chest', 'Back', 'Lats', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Neck', 'Legs', 'Glutes', 'Calves', 'Core', 'Cardio', 'Full body'] as const;
 
 export const LOWER_BODY: Section[] = ['Legs', 'Glutes', 'Calves'];
 

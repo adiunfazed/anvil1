@@ -111,7 +111,7 @@ export function normaliseBody(raw: any): BodyEntry | null {
 
 export function normaliseExercise(raw: any): Exercise | null {
   if (!raw || typeof raw.name !== 'string' || !raw.name.trim()) return null;
-  const sections = ['Chest', 'Back', 'Lats', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Legs', 'Glutes', 'Calves', 'Core', 'Cardio', 'Full body'];
+  const sections = ['Chest', 'Back', 'Lats', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Neck', 'Legs', 'Glutes', 'Calves', 'Core', 'Cardio', 'Full body'];
   const eqs = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell'];
   const ex = customExercise(raw.name, sections.includes(raw.section) ? raw.section : 'Full body', eqs.includes(raw.equipment) ? raw.equipment : 'barbell', raw.mode === 'time' ? 'time' : 'reps');
   if (!ex.custom) return null; // same name as a catalogue lift: it IS the catalogue lift
@@ -281,13 +281,15 @@ export function replaceAll(patch: Partial<Pick<State, CollectionName>>) {
 export function migrateGuestInto(uid: string) {
   const guest = loadSpace('guest');
   const acct = loadSpace(uid);
-  // food log + own targets (kept outside the synced collections, see store/food.ts)
-  const gFood = read(k('guest', 'food'));
-  if (Array.isArray(gFood) && gFood.length) {
-    const aFood = read(k(uid, 'food'));
-    const ids = new Set((Array.isArray(aFood) ? aFood : []).map((x: any) => x?.id));
-    write(k(uid, 'food'), [...(Array.isArray(aFood) ? aFood : []), ...gFood.filter((x: any) => !ids.has(x?.id))]);
-    write(k('guest', 'food'), null);
+  // food log, cool-down log + own targets (kept outside the synced collections, see store/food.ts
+  // and store/recovery.ts)
+  for (const name of ['food', 'stretch']) {
+    const g = read(k('guest', name));
+    if (!Array.isArray(g) || !g.length) continue;
+    const a = read(k(uid, name));
+    const ids = new Set((Array.isArray(a) ? a : []).map((x: any) => x?.id));
+    write(k(uid, name), [...(Array.isArray(a) ? a : []), ...g.filter((x: any) => !ids.has(x?.id))]);
+    write(k('guest', name), null);
   }
   const gT = read(k('guest', 'foodTargets'));
   if (gT && !read(k(uid, 'foodTargets'))) write(k(uid, 'foodTargets'), gT);

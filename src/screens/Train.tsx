@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CalendarDays, Check, ChevronRight, Moon, Play, Plus, Repeat2, ScanLine } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { CalendarDays, Check, ChevronRight, Moon, PersonStanding, Play, Plus, Repeat2, ScanLine, Target } from 'lucide-react';
 import { sessionsInWeek, workoutSets, workoutVolume, weekStreak } from '../lib/history';
 import { DAY_SHORT, mondayIndex, templateSummary, today } from '../lib/programs';
 import { startWorkout } from '../lib/session';
@@ -12,6 +12,8 @@ import { RankButton, RankSheet, StreakChip, StreakSheet } from './Standing';
 import { createWorkout } from './Builder';
 import { SpotrButton } from './Spotr';
 import { cancelWorkout } from './Runner';
+import { CoolDownNudge } from './CoolDown';
+import { useStage } from '../store/sessionFlow';
 import { SquareRing } from '../ui/marks';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
@@ -93,7 +95,8 @@ export function TrainTab() {
         </Card>
       )}
 
-      <HandsFreeCard />
+      <CoolDownNudge />
+      <ToolsCard />
       <ThisWeek />
       <MyWorkouts templates={templates} todayId={todayT?.id ?? null} />
       <StreakSheet />
@@ -153,13 +156,14 @@ function TodayHero({ t, doneToday, onSwap }: { t: Template; doneToday: boolean; 
 
 function ActiveHero() {
   const a = useStore((s) => s.active)!;
+  const stage = useStage(a);
   const now = useNow(true, 1000);
   const done = a.items.reduce((n, i) => n + i.sets.filter((x) => x.done).length, 0);
   const total = a.items.reduce((n, i) => n + i.sets.length, 0);
   const [cancel, setCancel] = useState(false);
   return (
     <Card className="p-4">
-      <span className="text-[14px] font-semibold text-accent-ink">In progress</span>
+      <span className="text-[14px] font-semibold text-accent-ink">{stage === 'warmup' ? 'In progress · warm-up first' : stage === 'cooldown' ? 'In progress · cool-down to finish' : 'In progress'}</span>
       <h1 className="display text-[26px] text-ink mt-1.5">{a.name}</h1>
       <div className="mt-3 flex gap-4">
         <Stat n={`${done}/${total}`} label="sets" />
@@ -241,18 +245,24 @@ function ThisWeek() {
   );
 }
 
-function HandsFreeCard() {
-  return (
-    <button onClick={() => (play('select'), setUI({ handsFree: true }))} className="btn mt-3 w-full flex items-center gap-3.5 p-4 rounded-[16px] bg-surface border border-rule text-left">
-      <span className="w-11 h-11 rounded-[12px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">
-        <ScanLine size={22} />
-      </span>
+/** Ways to train beyond the plan: camera counting, stretching, and the small muscles. */
+function ToolsCard() {
+  const row = (icon: ReactNode, title: string, sub: string, onClick: () => void) => (
+    <button onClick={() => (play('select'), onClick())} className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left active:bg-sunk">
+      <span className="w-11 h-11 rounded-[12px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">{icon}</span>
       <span className="flex-1 min-w-0">
-        <span className="block text-[16px] font-bold text-ink">Hands-free</span>
-        <span className="block text-[13px] text-muted mt-0.5 leading-snug">Push-ups, squats, pull-ups and more, counted by your camera</span>
+        <span className="block text-[16px] font-bold text-ink">{title}</span>
+        <span className="block text-[13px] text-muted mt-0.5 leading-snug">{sub}</span>
       </span>
       <ChevronRight size={19} className="text-dim shrink-0" />
     </button>
+  );
+  return (
+    <Card className="mt-3 divide-y divide-rule overflow-hidden">
+      {row(<ScanLine size={22} />, 'Hands-free', 'Push-ups, squats, pull-ups and more, counted by your camera', () => setUI({ handsFree: true }))}
+      {row(<PersonStanding size={22} />, 'Stretch', 'Guided cool-down, quick or full body', () => setUI({ cooldown: { workoutId: null } }))}
+      {row(<Target size={22} />, 'Detail work', 'Neck, forearms, calves and the muscles most programs skip', () => setUI({ detailWork: true }))}
+    </Card>
   );
 }
 

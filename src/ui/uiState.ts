@@ -30,6 +30,10 @@ export interface UI {
   spotrChat: boolean;
   /** a question to send as soon as the chat opens (e.g. from the food day) */
   chatAsk: string | null;
+  /** the cool-down stretch screen; workoutId = the session it follows (null = started by hand) */
+  cooldown: { workoutId: string | null } | null;
+  /** detail work (neck, forearms, calves…) */
+  detailWork: boolean;
 }
 
 let ui: UI = {
@@ -53,6 +57,8 @@ let ui: UI = {
   foodDay: false,
   spotrChat: false,
   chatAsk: null,
+  cooldown: null,
+  detailWork: false,
 };
 const ls = new Set<() => void>();
 

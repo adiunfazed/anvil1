@@ -5,6 +5,8 @@ import { FOOD_XP, foodXP, KCAL_BAND, PROTEIN_HIT } from '../lib/nutrition';
 import { RANKS, POINTS, pointsBySession, rankFor } from '../lib/rank';
 import { MIN_SETS, streakInfo } from '../lib/streak';
 import { useFood, useTargets } from '../store/food';
+import { stretchXP, useStretches } from '../store/recovery';
+import { STRETCH_XP } from '../lib/stretches';
 import { useStore } from '../store/store';
 import { useToday } from '../ui/useToday';
 import { cx, Sheet } from '../ui/kit';
@@ -17,6 +19,7 @@ export function useStanding() {
   const schedule = useStore((s) => s.settings.schedule);
   const profile = useStore((s) => s.profile);
   const food = useFood();
+  const stretches = useStretches();
   const t = useTargets(profile);
   const day = useToday(); // rolls over at midnight on its own
   const tk = t.kcal;
@@ -25,8 +28,9 @@ export function useStanding() {
     const pts = pointsBySession(ws);
     const workout = pts.reduce((a, p) => a + p.total, 0);
     const fx = foodXP(food, { kcal: tk, protein: tp });
-    return { streak: streakInfo(ws, schedule), rank: rankFor(workout + fx.total), sessions: pts, workoutXP: workout, food: fx };
-  }, [ws, schedule, day, food, tk, tp]);
+    const sx = stretchXP(stretches);
+    return { streak: streakInfo(ws, schedule), rank: rankFor(workout + fx.total + sx.total), sessions: pts, workoutXP: workout, food: fx, stretch: sx };
+  }, [ws, schedule, day, food, stretches, tk, tp]);
 }
 
 export function StreakChip() {
@@ -121,7 +125,7 @@ function DayCell({ state, date, label }: { state: string; date: number; label: b
 
 export function RankSheet() {
   const open = useUI((u) => u.rankSheet);
-  const { rank, sessions, workoutXP, food } = useStanding();
+  const { rank, sessions, workoutXP, food, stretch } = useStanding();
   const recent = sessions.slice(-5).reverse();
   return (
     <Sheet open={open} onOpenChange={(v) => setUI({ rankSheet: v })} title="Rank" tall>
@@ -171,7 +175,11 @@ export function RankSheet() {
         <div>
           2 or more meals logged: <b className="text-ink">{FOOD_XP.logged}</b> <span className="text-dim">a day</span>
         </div>
-        <div className="text-[12px] text-dim mt-2">Worked out from your logs every time, so deleting a session or a meal takes its XP away. Food XP is counted on this phone.</div>
+        <div className="text-[12px] font-bold text-dim uppercase tracking-wide mt-3 mb-0.5">Recovery · {stretch.total.toLocaleString('en-IN')} XP</div>
+        <div>
+          Finish a cool-down stretch: <b className="text-ink">{STRETCH_XP}</b> <span className="text-dim">a day</span>
+        </div>
+        <div className="text-[12px] text-dim mt-2">Worked out from your logs every time, so deleting a session or a meal takes its XP away. Food and recovery XP are counted on this phone.</div>
       </div>
 
       {recent.length > 0 && (

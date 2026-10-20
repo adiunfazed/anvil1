@@ -35,7 +35,7 @@ export function Spotr() {
   const ui = useUI((u) => u);
   const active = useStore((x) => !!x.active);
   // on every tab; out of the way of full-screen flows (workout, camera, editors, summary)
-  const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay || ui.spotrChat;
+  const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay || ui.spotrChat || !!ui.cooldown;
   return (
     <>
       {!hidden && <Bubble dot={!!insight} onTap={() => setUI({ spotr: true })} />}

@@ -6,6 +6,9 @@ import { uid } from '../lib/programs';
 import { pointsBySession, rankFor } from '../lib/rank';
 import { foodXP } from '../lib/nutrition';
 import { effectiveTargets, getFood } from '../store/food';
+import { getStretches, stretchXP } from '../store/recovery';
+import { STRETCH_XP } from '../lib/stretches';
+import { CoolDownCard } from './CoolDown';
 import { dayKey, MIN_SETS, streakInfo } from '../lib/streak';
 import { Flame, RankEmblem, rankText } from '../ui/ranks';
 import type { Template, Workout } from '../lib/types';
@@ -88,6 +91,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
         </div>
 
         <StandingCard w={w} all={all} />
+        <CoolDownCard w={w} />
 
         {beaten.length > 0 && (
           <div className="mt-4 p-4 rounded-[14px] bg-gold text-on-gold">
@@ -215,7 +219,9 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
     const mine = pts.find((p) => p.workoutId === w.id) ?? null;
     // food XP from the days before this session counts toward where you stood
     const day = dayKey(w.startedAt);
-    const foodBefore = foodXP(getFood(), effectiveTargets()).days.filter((d) => d.date < day).reduce((a, d) => a + d.total, 0);
+    const foodBefore =
+      foodXP(getFood(), effectiveTargets()).days.filter((d) => d.date < day).reduce((a, d) => a + d.total, 0) +
+      stretchXP(getStretches()).days.filter((d) => d < day).length * STRETCH_XP;
     const before = pts.filter((p) => p.at < w.startedAt).reduce((a, p) => a + p.total, 0) + foodBefore;
     return { mine, from: rankFor(before), to: rankFor(before + (mine?.total ?? 0)) };
   }, [all, w]);

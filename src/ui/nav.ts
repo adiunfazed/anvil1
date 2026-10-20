@@ -88,10 +88,18 @@ export function closeLayer(key: string) {
   else doClose();
 }
 
-/** Close the top layer (same as pressing the hardware back button). Safe to follow with openLayer. */
+/**
+ * Close the top layer (same as pressing the hardware back button). Safe to follow with openLayer.
+ * The top is looked up when the back actually runs, so `back(); back();` closes two layers.
+ */
 export function back() {
-  const top = stack[stack.length - 1];
-  if (top) closeLayer(top.key);
+  const doBack = () => {
+    if (!stack.length) return;
+    pendingBacks++;
+    history.back();
+  };
+  if (busy()) queue.push(doBack);
+  else doBack();
 }
 
 /** Drop every layer without running their close handlers (e.g. leaving onboarding). */

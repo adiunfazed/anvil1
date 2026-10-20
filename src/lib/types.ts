@@ -6,7 +6,7 @@ export type Goal = 'muscle' | 'strength' | 'leaner' | 'fitness';
 export type Experience = 'new' | 'some' | 'experienced';
 
 export type Section =
-  | 'Chest' | 'Back' | 'Lats' | 'Shoulders' | 'Biceps' | 'Triceps' | 'Forearms'
+  | 'Chest' | 'Back' | 'Lats' | 'Shoulders' | 'Biceps' | 'Triceps' | 'Forearms' | 'Neck'
   | 'Legs' | 'Glutes' | 'Calves' | 'Core' | 'Cardio' | 'Full body';
 
 export type Equipment = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight' | 'kettlebell';

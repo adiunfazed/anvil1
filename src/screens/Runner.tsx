@@ -15,6 +15,8 @@ import { setUI, useUI } from '../ui/uiState';
 import { NoteSheet, RestSheet } from './Builder';
 import { ExercisePicker } from './Picker';
 import { rankNow } from '../store/xp';
+import { clearFlow, setStage, useStage } from '../store/sessionFlow';
+import { CoolDownStage, WarmUpStage } from './CoolDown';
 import { MenuRow } from './Workouts';
 
 
@@ -237,13 +239,7 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
   const [discard, setDiscard] = useState(false);
   const [menu, setMenu] = useState(false);
   const [rename, setRename] = useState(false);
-  // a brand-new empty session goes straight to choosing exercises
-  useEffect(() => {
-    if (w.items.length === 0 && Date.now() - w.startedAt < 4000) {
-      const t = setTimeout(() => setPicker(true), 250);
-      return () => clearTimeout(t);
-    }
-  }, []);
+
   const total = w.items.reduce((a, i) => a + i.sets.length, 0);
   const done = w.items.reduce((a, i) => a + i.sets.filter((s) => s.done).length, 0);
   const counts = useMemo(() => {
@@ -251,9 +247,28 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
     for (const i of w.items) m.set(i.exerciseId, (m.get(i.exerciseId) ?? 0) + 1);
     return m;
   }, [w.items]);
+  // every session: warm-up → sets → cool-down (store/sessionFlow)
+  const stage = useStage(w);
+  // an empty session goes straight to choosing exercises once its sets open (after the warm-up)
+  const prevStage = useRef(stage);
+  useEffect(() => {
+    const was = prevStage.current;
+    prevStage.current = stage;
+    const fresh = stage === 'sets' && w.items.length === 0 && (was === 'warmup' || Date.now() - w.startedAt < 4000);
+    if (fresh) {
+      const t = setTimeout(() => setPicker(true), 250);
+      return () => clearTimeout(t);
+    }
+  }, [stage]);
 
   return (
     <>
+      {stage === 'warmup' ? (
+        <WarmUpStage w={w} title={w.name} minimise={minimise} onCancel={() => setDiscard(true)} onDone={() => setStage(w.id, 'sets')} />
+      ) : stage === 'cooldown' ? (
+        <CoolDownStage w={w} onBack={() => setStage(w.id, 'sets')} onFinished={finishWorkout} />
+      ) : (
+      <>
       <div className="pt-safe bg-ground">
         <div className="flex items-center gap-2 px-2 pt-2">
           <IconButton label="Minimise session" onClick={minimise} filled>
@@ -299,6 +314,8 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
           </Button>
         )}
       </div>
+      </>
+      )}
 
       <ExercisePicker
         open={picker}
@@ -336,6 +353,7 @@ export function cancelWorkout() {
   play('remove');
   clearRest();
   setActive(null);
+  clearFlow();
   setUI({ runner: false });
   toast('Workout cancelled');
 }
@@ -1016,6 +1034,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
           : left > 0
             ? `${left} set${left > 1 ? 's' : ''} not ticked won't be saved — only what you actually did goes into your log.`
             : 'Every set is logged.'}
+        {done > 0 && ' Last step: a short cool-down. Your workout is saved when it’s done.'}
       </p>
       <div className="mt-6 flex gap-3">
         <Button size="lg" className="flex-1" onClick={() => back()}>
@@ -1034,8 +1053,16 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
             Cancel workout
           </Button>
         ) : (
-          <Button kind="primary" size="lg" className="flex-1" onClick={() => finishWorkout()}>
-            <Check size={18} strokeWidth={3} /> Finish
+          <Button
+            kind="primary"
+            size="lg"
+            className="flex-1"
+            onClick={() => {
+              back();
+              setStage(w.id, 'cooldown');
+            }}
+          >
+            Cool down
           </Button>
         )}
       </div>
@@ -1043,6 +1070,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
   );
 }
 
+/** Save the session (called when its cool-down is done) and show the summary. */
 export function finishWorkout() {
   const w = getState().active;
   if (!w) return;
@@ -1066,7 +1094,7 @@ export function finishWorkout() {
     play(before < target && before + 1 >= target ? 'weekGoal' : 'triad');
     if (before < target && before + 1 >= target) setTimeout(() => toast('Weekly target hit'), 600);
   }
-  back(); // finish sheet
+  clearFlow();
   setUI({ runner: false, summaryId: record.id });
 }
 

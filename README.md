@@ -133,6 +133,21 @@ Spotr → **Scan** → Camera or Gallery. The same worker handles it, so there's
 Rank comes from XP, recomputed from your logs every time (`src/store/xp.ts`).
 - **Training:** 10 per finished workout with 3+ sets, 1 per set (up to 40), 5 per beaten record (up to 5).
 - **Food, per day:** 5 for hitting the protein target (90%+), 5 for calories within 10% of target, 2 for logging 2+ meals. Logging a meal says which goals it hit and the XP it earned (or cost, if it takes calories past the target). Food XP is counted on this phone.
+- **Recovery:** 3 a day for finishing a cool-down stretch, also counted on this phone.
+
+## Warm-up, cool-down and Detail work
+
+**Every session is warm-up → sets → cool-down** (`src/store/sessionFlow.ts`).
+- **Warm-up (mandatory):** starting any workout (a plan, an empty workout, a Detail work finisher or hands-free) opens a ~4-minute bodyweight warm-up first. The sets open only once it's done. Upper-body days: jumping jacks, arm circles, arm swings, easy push-ups, inchworms. Lower-body days: jumping jacks, squats, leg swings, glute bridges, hip hinges. Mixed or empty: some of both. You can minimise and come back; Train shows "warm-up first". Sessions that already have ticked sets (from before this update) skip it.
+- **Cool-down (mandatory):** Finish → Cool down. The workout is saved only when the cool-down is done; "Back to workout" returns to the sets. Hands-free sessions end the same way.
+- **What counts:** a warm-up or cool-down counts once at least 60% of its time was actually done (and at least a minute). Skip too much and it asks you to go again. Every finished cool-down also earns 3 recovery XP a day.
+- **Guided screen** (`src/screens/CoolDown.tsx`, clock in `src/lib/cooldownTimer.ts`): the move's name, a posture diagram, the timer under it, and 3 form cues. Warm-up diagrams animate between the two positions of the move. Pause, skip and back; the screen stays on; the end of each move plays the "timer over" chime. The clock runs on timestamps, so a phone that sleeps catches up correctly.
+- **Hold choice:** each stretch is held **30 s, 1 min or 3 min**, chosen before starting and changeable on any stretch (applies from that stretch on, remembered on the phone).
+- **Routines** (`src/lib/stretches.ts`): 13 standard static stretches ordered standing → floor, then **Kegels**: 10 guided reps of 5 s squeeze + 5 s relax ("Squeeze / Relax, rep 3 of 10", with a light buzz on each squeeze). Quick = the 5 stretches that matter most after that session + Kegels; Full body = all 14.
+- **Posture diagrams** (`src/lib/poses.ts`, drawn by `src/ui/Figure.tsx`): original stick-figure drawings on a 120×100 grid, with the stretched or working part in the accent colour. Every move has one (unit-tested).
+- **Also on its own:** Train → Stretch runs the cool-down any time.
+- **Detail work** (`src/lib/detailWork.ts`, `src/screens/DetailWork.tsx`): 5 groups most programs skip: Neck, Forearms & grip, Calves & shins, Rear delts & rotator cuff, Obliques & serratus. Each has why it matters, safety notes (neck: start with no weight, slow, stop with pain, tingling or dizziness), sets × reps and when you last trained it. **Start as a finisher** opens a short session (with its warm-up); during a workout it says **Add to current workout**.
+- **New exercises:** a **Neck** muscle group (Neck Isometric Hold, Neck Flexion, Neck Extension, Lateral Neck Flexion) and Push-Up Plus (serratus), also in the exercise picker.
 
 ## Hands-free (camera rep counter)
 

@@ -14,13 +14,16 @@ import { buildRecords } from '../lib/records';
 import type { Exercise } from '../lib/types';
 import { fmtSecs } from '../lib/units';
 import { clearRest, getRest, useNow, useRest } from '../store/rest';
-import { getState, lookupExercise, useStore } from '../store/store';
+import { getState, lookupExercise, setActive, useStore } from '../store/store';
+import { flowFor, setStage } from '../store/sessionFlow';
+import { startWorkout } from '../lib/session';
 import { Button, Card, cx, Screen, toast } from '../ui/kit';
 import { SquareRing } from '../ui/marks';
 import { drawSkeleton } from '../ui/skeleton';
 import { play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
-import { bankSet, finishWorkout } from './Runner';
+import { bankSet } from './Runner';
+import { WarmUpStage } from './CoolDown';
 
 const PRIVACY = 'Counted on this phone. The video never leaves it and isn’t saved.';
 
@@ -47,8 +50,11 @@ export function HandsFree() {
 
 function Flow({ close }: { close: () => void }) {
   const ws = useStore((s) => s.workouts);
-  const [step, setStep] = useState<'pick' | 'setup' | 'go'>('pick');
+  const [step, setStep] = useState<'pick' | 'setup' | 'warmup' | 'go'>('pick');
   const [plan, setPlan] = useState<Plan | null>(null);
+  // did this screen start the session (then finishing here leads to its cool-down)?
+  const owns = useRef(false);
+  const active = useStore((s) => s.active);
 
   const pick = (k: MovementKey) => {
     const m = MOVEMENTS[k];
@@ -116,7 +122,17 @@ function Flow({ close }: { close: () => void }) {
           <Privacy className="mt-4" />
         </div>
         <div className="shrink-0 border-t border-rule bg-ground px-4 pt-3 pb-safe">
-          <Button kind="primary" size="lg" className="w-full mb-3" onClick={() => (void requestMotion(), setStep('go'))}>
+          <Button
+            kind="primary"
+            size="lg"
+            className="w-full mb-3"
+            onClick={() => {
+              void requestMotion(); // needs this tap
+              const a = getState().active;
+              // every session starts with its warm-up
+              setStep(!a || flowFor(a) === 'warmup' ? 'warmup' : 'go');
+            }}
+          >
             <Camera size={18} /> Start {plan.sets} {plan.sets === 1 ? 'set' : 'sets'}
           </Button>
         </div>
@@ -124,7 +140,31 @@ function Flow({ close }: { close: () => void }) {
     );
   }
 
-  if (step === 'go' && plan) return <CameraSets plan={plan} onLeave={() => setStep('setup')} onClose={close} />;
+  if (step === 'warmup' && plan) {
+    const m = MOVEMENTS[plan.key];
+    const section = lookupExercise(m.exerciseId)?.section;
+    return (
+      <WarmUpStage
+        w={active}
+        sections={section ? [section] : []}
+        title={`${m.name} · hands-free`}
+        minimise={() => setStep('setup')}
+        onCancel={() => setStep('setup')}
+        onDone={() => {
+          let a = getState().active;
+          if (!a) {
+            a = startWorkout(null, getState().workouts, lookupExercise, 'Hands-free');
+            setActive(a);
+            owns.current = true;
+          }
+          setStage(a.id, 'sets');
+          setStep('go');
+        }}
+      />
+    );
+  }
+
+  if (step === 'go' && plan) return <CameraSets plan={plan} owns={owns.current} onLeave={() => setStep('setup')} onClose={close} />;
   return null;
 }
 
@@ -237,13 +277,19 @@ function Stepper({ label, value, min, max, step = 1, fmt = String, onChange }: {
   );
 }
 
-/** Finish: a session hands-free started is saved; otherwise go back to the workout it joined. */
-function useFinish(onClose: () => void) {
-  const created = useRef(!getState().active);
+/**
+ * Finish: a session hands-free started goes on to its cool-down (it's saved after that);
+ * otherwise go back to the workout it joined.
+ */
+function useFinish(onClose: () => void, owns: boolean) {
+  const created = useRef(owns || !getState().active);
   return () => {
     clearRest();
-    if (created.current && getState().active) {
-      finishWorkout(); // saves, closes this screen and opens the summary
+    const a = getState().active;
+    if (created.current && a) {
+      setStage(a.id, 'cooldown');
+      onClose();
+      setUI({ runner: true });
       return;
     }
     onClose();
@@ -258,7 +304,7 @@ function useFinish(onClose: () => void) {
 
 type Status = { kind: 'camera' } | { kind: 'pack'; p: PackProgress } | { kind: 'error'; text: string } | { kind: 'live' };
 
-function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => void; onClose: () => void }) {
+function CameraSets({ plan, owns, onLeave, onClose }: { plan: Plan; owns: boolean; onLeave: () => void; onClose: () => void }) {
   const m = MOVEMENTS[plan.key];
   const ex = useMemo(() => exerciseFor(m), [plan.key]);
   const ws = useStore((s) => s.workouts);
@@ -286,7 +332,7 @@ function CameraSets({ plan, onLeave, onClose }: { plan: Plan; onLeave: () => voi
   const bankedRef = useRef(0);
   const rest = useRest();
   const now = useNow(true, 200);
-  const finish = useFinish(onClose);
+  const finish = useFinish(onClose, owns);
   const upAxis = useUpAxis();
   const allDone = banked >= plan.sets;
 
