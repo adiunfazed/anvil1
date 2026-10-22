@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Delete, Flame, Link2, Minus, MoreVertical, Plus, StickyNote, Timer, Trash2, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowDownRight, Check, ChevronDown, ChevronUp, Delete, Flame, Link2, Minus, MoreVertical, Plus, StickyNote, Timer, Trash2, TrendingUp, Trophy } from 'lucide-react';
 import { lastItem, sessionsInWeek, suggestProgression } from '../lib/history';
 import { buildRecords, dimOf, headline, scoreOf, type PREvent } from '../lib/records';
-import { blankSet, itemFromExercise, plateMath, startWorkout, supersetNext, warmups } from '../lib/session';
+import { blankSet, dropNext, dropWeight, itemFromExercise, moveItem, plateMath, startWorkout, supersetNext, warmups } from '../lib/session';
 import type { Exercise, LoggedSet, SessionItem, Unit, Workout } from '../lib/types';
 import { cleanNum, fmtDuration, fmtSecs, fmtWeight, fromDisplay, increment, LIMITS, other, toDisplay, trim } from '../lib/units';
 import { clearRest, getRest, patchRest, startRest, setRestLength, addRest, useNow, useRest } from '../store/rest';
@@ -106,6 +106,15 @@ export function tickSet(itemUid: string, setUid: string, prior: ReturnType<typeo
     if (exerciseComplete) setTimeout(() => play('exerciseDone'), 160);
   }
 
+  // drop set next: straight into it, no rest
+  const drop = dropNext(after, itemUid, setUid);
+  if (drop) {
+    clearRest();
+    play('next');
+    const u = getState().settings.unit;
+    toast(drop.weight ? `Drop set: ${fmtWeight(drop.weight, u)} ${u}, go` : 'Drop set, go');
+    return;
+  }
   // superset: no rest until the last exercise of the group
   const nextInGroup = supersetNext(after, itemUid);
   if (nextInGroup) {
@@ -495,6 +504,7 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
         </button>
         <div className="flex items-center gap-2 pt-0.5">
           <MiniBar done={doneN} total={total} />
+          {w.items.length > 1 && <MoveButtons it={it} idx={idx} items={w.items} />}
           <IconButton label={`${it.name} options`} onClick={() => setMenu(true)} className="!w-8 !h-8 -mr-1">
             <MoreVertical size={18} />
           </IconButton>
@@ -540,14 +550,14 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
 
       <div className="mt-3 flex flex-col gap-1.5">
         {it.sets.map((s) => {
-          const n = s.warmup ? 'W' : String(++wi);
+          const n = s.warmup ? 'W' : s.drop ? 'D' : String(++wi);
           const live = s.done ? liveRecord(prior, w, it, s) : null;
           const bw = s.weight === 0 && ex?.equipment === 'bodyweight';
           return (
             <div key={s.uid}>
               <div className={cx('grid grid-cols-[26px_1fr_1fr_42px] gap-1.5 items-center rounded-[14px] p-1 -mx-1 transition-colors', s.done && (live ? 'bg-gold/10' : 'bg-accent/8'))}>
-                <button onClick={() => (play('select'), setSetMenuFor(s.uid))} aria-label={`Set ${n} options`} className={cx('h-11 rounded-[8px] text-[13px] font-bold num flex items-center justify-center', s.warmup ? 'text-info' : s.done ? 'text-accent-ink' : 'text-muted')}>
-                  {n}
+                <button onClick={() => (play('select'), setSetMenuFor(s.uid))} aria-label={s.drop ? 'Drop set options' : `Set ${n} options`} className={cx('h-11 rounded-[8px] text-[13px] font-bold num flex items-center justify-center', s.warmup ? 'text-info' : s.drop || s.done ? 'text-accent-ink' : 'text-muted')}>
+                  {s.drop ? <ArrowDownRight size={16} strokeWidth={2.6} aria-hidden /> : n}
                 </button>
                 <StepField
                   label={`Set ${n} weight`}
@@ -630,16 +640,32 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
           {ex?.equipment === 'barbell' && <MenuRow icon={<span className="w-[18px] text-center font-bold text-[14px]">⦶</span>} label="Plate calculator" onClick={() => (back(), setPlates(working.find((s) => s.weight)?.weight ?? getState().settings.barKg))} />}
           <MenuRow icon={<Timer size={18} />} label="Rest time" detail={fmtSecs(it.rest)} onClick={() => (back(), setRestSheet(true))} />
           <MenuRow icon={<StickyNote size={18} />} label={it.note ? 'Edit note' : 'Add note'} onClick={() => (back(), setNote(true))} />
-          {idx < w.items.length - 1 && !it.group && (
+          {idx < w.items.length - 1 && (!it.group || w.items[idx + 1].group !== it.group) && (
             <MenuRow
               icon={<Link2 size={18} />}
               label={`Superset with ${w.items[idx + 1].name}`}
+              detail="Do them back to back, rest after the last one."
               onClick={() => {
                 mutate((x) => {
-                  const g = x.items[idx + 1].group ?? 'g' + Date.now().toString(36);
+                  // join the exercise below (and its superset, if it has one) into one superset
+                  const g = x.items[idx].group ?? x.items[idx + 1].group ?? 'g' + Date.now().toString(36);
+                  const og = x.items[idx + 1].group;
+                  for (const y of x.items) if (og && y.group === og) y.group = g;
                   x.items[idx].group = g;
                   x.items[idx + 1].group = g;
                 });
+                play('add');
+                back();
+              }}
+            />
+          )}
+          {it.group && (
+            <MenuRow
+              icon={<Link2 size={18} className="opacity-50" />}
+              label="Take out of superset"
+              onClick={() => {
+                mutate((x) => ungroup(x, idx));
+                play('remove');
                 back();
               }}
             />
@@ -651,9 +677,8 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
             danger
             onClick={() => {
               mutate((x) => {
-                const g = x.items[idx].group;
+                ungroup(x, idx, false);
                 x.items.splice(idx, 1);
-                if (g && x.items.filter((y) => y.group === g).length < 2) for (const y of x.items) if (y.group === g) y.group = null;
               });
               play('remove');
               back();
@@ -662,7 +687,7 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
         </div>
       </Sheet>
 
-      <SetMenu open={!!setMenuFor} onOpenChange={(v) => !v && setSetMenuFor(null)} it={it} setUid={setMenuFor} />
+      <SetMenu open={!!setMenuFor} onOpenChange={(v) => !v && setSetMenuFor(null)} it={it} setUid={setMenuFor} unit={unit} canDrop={!isTime && ex?.equipment !== 'bodyweight'} />
       <RestSheet open={restSheet} onOpenChange={setRestSheet} value={it.rest} onPick={(r) => (mutate((x) => (x.items.find((y) => y.uid === it.uid)!.rest = r)), back())} />
       <NoteSheet open={note} onOpenChange={setNote} value={it.note} onSave={(n) => (mutate((x) => (x.items.find((y) => y.uid === it.uid)!.note = n)), back())} />
       <PlateSheet open={plates !== null} onOpenChange={(v) => !v && setPlates(null)} kg={plates ?? 0} unit={unit} />
@@ -725,6 +750,48 @@ function HoldButton({ children, label, onFire, disabled }: { children: React.Rea
   );
 }
 
+/** Leave a superset; a superset left with one exercise is no longer a superset. */
+function ungroup(x: Workout, idx: number, stepOut = true) {
+  const g = x.items[idx]?.group;
+  if (!g) return;
+  const it = x.items[idx];
+  it.group = null;
+  // leaving from the middle would split the superset in two: step out to just after it instead
+  if (stepOut && x.items[idx - 1]?.group === g && x.items[idx + 1]?.group === g) {
+    let end = idx + 1;
+    while (x.items[end + 1]?.group === g) end++;
+    x.items.splice(idx, 1);
+    x.items.splice(end, 0, it);
+  }
+  const left = x.items.filter((y) => y.group === g);
+  if (left.length < 2) for (const y of x.items) if (y.group === g) y.group = null;
+}
+
+/** ▲ ▼ to move an exercise. Supersets move together; inside a superset the two swap places. */
+function MoveButtons({ it, idx, items }: { it: SessionItem; idx: number; items: SessionItem[] }) {
+  const canUp = moveItem(items, idx, -1) !== items;
+  const canDown = moveItem(items, idx, 1) !== items;
+  const go = (dir: -1 | 1) => {
+    play('select');
+    mutate((x) => {
+      x.items = moveItem(x.items, idx, dir);
+    });
+    // keep the moved card in view
+    requestAnimationFrame(() => document.getElementById('item-' + it.uid)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  };
+  return (
+    <span className="flex items-center rounded-[10px] border border-rule overflow-hidden" role="group" aria-label={`Move ${it.name}`}>
+      <button aria-label={`Move ${it.name} up`} disabled={!canUp} onClick={() => go(-1)} className="w-8 h-8 flex items-center justify-center text-muted active:bg-sunk active:text-accent-ink disabled:opacity-25">
+        <ChevronUp size={17} strokeWidth={2.4} />
+      </button>
+      <span className="w-px h-4 bg-rule" />
+      <button aria-label={`Move ${it.name} down`} disabled={!canDown} onClick={() => go(1)} className="w-8 h-8 flex items-center justify-center text-muted active:bg-sunk active:text-accent-ink disabled:opacity-25">
+        <ChevronDown size={17} strokeWidth={2.4} />
+      </button>
+    </span>
+  );
+}
+
 function MiniBar({ done, total }: { done: number; total: number }) {
   return (
     <span className="flex items-center gap-1.5" aria-label={`${done} of ${total} sets done`}>
@@ -738,20 +805,45 @@ function MiniBar({ done, total }: { done: number; total: number }) {
   );
 }
 
-function SetMenu({ open, onOpenChange, it, setUid }: { open: boolean; onOpenChange: (v: boolean) => void; it: SessionItem; setUid: string | null }) {
+function SetMenu({ open, onOpenChange, it, setUid, unit, canDrop }: { open: boolean; onOpenChange: (v: boolean) => void; it: SessionItem; setUid: string | null; unit: Unit; canDrop: boolean }) {
   const s = it.sets.find((x) => x.uid === setUid);
   const [note, setNote] = useState(false);
   return (
     <>
-      <Sheet open={open && !!s} onOpenChange={onOpenChange} title="Set">
+      <Sheet open={open && !!s} onOpenChange={onOpenChange} title={s?.drop ? 'Drop set' : 'Set'}>
         {s && (
           <div className="flex flex-col">
-            <MenuRow
-              icon={<Flame size={18} />}
-              label={s.warmup ? 'Mark as working set' : 'Mark as warm-up'}
-              detail="Warm-ups don't count toward records or volume."
-              onClick={() => (mutate((x) => (findSet(x, it.uid, s.uid).s!.warmup = !s.warmup)), back())}
-            />
+            {canDrop && !s.warmup && !s.drop && (
+              <MenuRow
+                icon={<ArrowDownRight size={18} />}
+                label="Add a drop set"
+                detail="Strip about 20% off and go again, no rest."
+                onClick={() => {
+                  play('add');
+                  mutate((x) => {
+                    const i = x.items.find((y) => y.uid === it.uid)!;
+                    const at = i.sets.findIndex((y) => y.uid === s.uid);
+                    // after this set and any drops already hanging off it
+                    let k = at + 1;
+                    while (i.sets[k]?.drop) k++;
+                    const from = i.sets[k - 1];
+                    const kg = dropWeight(from.weight, unit);
+                    i.sets.splice(k, 0, { ...blankSet(null, from.reps ?? from.planReps, kg), drop: true });
+                  });
+                  back();
+                }}
+              />
+            )}
+            {s.drop ? (
+              <MenuRow icon={<ArrowDownRight size={18} />} label="Make it a normal set" detail="Rest before it like any other set." onClick={() => (mutate((x) => delete findSet(x, it.uid, s.uid).s!.drop), back())} />
+            ) : (
+              <MenuRow
+                icon={<Flame size={18} />}
+                label={s.warmup ? 'Mark as working set' : 'Mark as warm-up'}
+                detail="Warm-ups don't count toward records or volume."
+                onClick={() => (mutate((x) => (findSet(x, it.uid, s.uid).s!.warmup = !s.warmup)), back())}
+              />
+            )}
             <MenuRow icon={<StickyNote size={18} />} label={s.note ? `Note: ${s.note}` : 'Add a note to this set'} onClick={() => (back(), setNote(true))} />
             <MenuRow
               icon={<Trash2 size={18} />}

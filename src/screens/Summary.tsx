@@ -148,11 +148,11 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
                 {cmp && <div className={cx('text-[14px] font-semibold mt-1', cmp.up ? 'text-accent-ink' : 'text-dim')}>{cmp.text}</div>}
                 <div className="mt-3 flex flex-col gap-1.5">
                   {it.sets.map((s) => {
-                    const n = s.warmup ? 'W' : String(++wi);
+                    const n = s.warmup ? 'W' : s.drop ? '↘' : String(++wi);
                     const pr = prSets.has(s.uid);
                     return (
                       <div key={s.uid} className={cx('flex items-center gap-3 h-11 px-3 rounded-[12px]', pr ? 'bg-gold/15' : 'bg-sunk')}>
-                        <span className={cx('w-5 display text-[14px] num', s.warmup ? 'text-info' : 'text-dim')}>{n}</span>
+                        <span className={cx('w-5 display text-[14px] num', s.warmup ? 'text-info' : s.drop ? 'text-accent-ink' : 'text-dim')} aria-label={s.drop ? 'Drop set' : undefined}>{n}</span>
                         <span className={cx('flex-1 text-[15px] font-semibold num', pr ? 'text-gold font-bold' : 'text-ink')}>
                           {s.weight && s.weight > 0 ? (
                             <>

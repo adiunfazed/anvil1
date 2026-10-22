@@ -7,6 +7,8 @@ import { lookupExercise, useStore } from '../store/store';
 import { Card, H2, Label, Lift, Segmented, Sheet } from '../ui/kit';
 import { LineChart, type Pt } from '../ui/Chart';
 import { setUI, useUI } from '../ui/uiState';
+import { Figure } from '../ui/Figure';
+import { POSES } from '../lib/poses';
 
 const EQUIP: Record<string, string> = { barbell: 'Barbell', dumbbell: 'Dumbbell', machine: 'Machine', cable: 'Cable', bodyweight: 'Bodyweight', kettlebell: 'Kettlebell' };
 const DIM_LABEL: Record<Dim, string> = { loaded: 'Heaviest (est. 1RM)', bw: 'Most reps, bodyweight', hold: 'Longest hold', loadedHold: 'Heaviest hold' };
@@ -45,6 +47,11 @@ export function ExerciseSheet() {
         <div className="text-[15px] text-muted -mt-1">
           {ex.muscles.join(', ')}. {EQUIP[ex.equipment]}
           {isTime ? ', timed' : ''}
+        </div>
+      )}
+      {ex && POSES[ex.id] && (
+        <div className="mt-4 rounded-[16px] bg-sunk flex justify-center pt-2 px-2">
+          <Figure id={ex.id} size={220} animate />
         </div>
       )}
       {ex?.cue && (

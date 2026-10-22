@@ -334,6 +334,32 @@ const HOW: Record<string, string> = {
     'Lie on your side on a bench with the head off the end. Lower the ear toward the bench side slowly, then lift it toward the top shoulder. Start with no weight; later hold a light plate on a towel against the side of the head. Do both sides.',
   'push-up-plus':
     'Start in the top of a push-up (or on the knees). Keep the arms straight, let the chest sink a little between the shoulder blades, then push the floor away so the upper back rounds slightly and the shoulder blades spread. That last push is the rep.',
+  'wrist-curl':
+    'Sit with your forearms on your thighs or a bench, palms up, wrists just past the edge. Let the dumbbell roll down to the fingertips, then curl it back up using only the wrist. The forearms stay down the whole time.',
+  'reverse-wrist-curl':
+    'Same set-up as a wrist curl but palms down. Let the knuckles drop toward the floor, then lift them as high as you can using only the wrist. Go light: these muscles are small.',
+  'reverse-curl':
+    'Hold the bar with an overhand grip, hands shoulder-width. Elbows at your sides, curl the bar up without letting the wrists bend back. Lower slowly until the arms are straight.',
+  'dead-hang':
+    'Grip a pull-up bar with the hands shoulder-width, thumbs around the bar. Lift the feet and hang with straight arms, shoulders gently pulled down rather than shrugged up to the ears. Breathe and hold. Step down before the grip gives out.',
+  'standing-calf-raise':
+    'On a calf machine, or standing on a step holding a dumbbell and a rail. Balls of the feet on the edge, heels hanging off. Lower the heels until the calves are fully stretched and pause, then rise as high as you can and pause again. No bouncing.',
+  'seated-calf-raise':
+    'Sit with the pad (or a heavy dumbbell on a towel) on your lower thighs, balls of the feet on the platform or a plate. Let the heels sink all the way down, then push up onto the toes as high as you can. Slow, full range: this works the deep calf muscle.',
+  'single-leg-calf-raise':
+    'Stand on one foot on the edge of a step, a hand on a wall or rail, the other foot tucked behind. Lower the heel below the step for a full stretch, then rise as high as you can and pause. Finish one leg, then the other. Hold a dumbbell when it gets easy.',
+  'tibialis-raise':
+    'Stand with your back and hips against a wall, heels about a foot in front of you, legs straight. Keeping the heels down, lift the toes and the front of the feet as high as you can, then lower them slowly without slapping the floor.',
+  'reverse-fly':
+    'Hinge forward until the chest is nearly parallel to the floor, back flat, a light dumbbell in each hand hanging below the shoulders. With a slight bend in the elbows, raise the arms out to the sides until they line up with the body. Squeeze the back of the shoulders, then lower slowly.',
+  'external-rotation':
+    'Stand side-on to a cable at elbow height, holding the handle with the far hand. Elbow bent to 90° and pinned to your side (a rolled towel under it helps). Rotate the hand outward, away from your stomach, as far as it goes without the elbow leaving your side. Return slowly. Go very light.',
+  'y-raise':
+    'Lie chest-down on an incline bench, or stand bent slightly forward, a light dumbbell in each hand, thumbs up. Raise the arms up and out into a Y, in line with your ears, keeping the shoulders down away from the ears. Pause at the top, lower slowly.',
+  'side-plank':
+    'Lie on your side, elbow under the shoulder, forearm on the floor, legs stacked. Lift the hips until the body is a straight line from head to feet. Hold without letting the hips sag or roll forward, then switch sides. Bend the knees to make it easier.',
+  'pallof-press':
+    'Stand side-on to a cable or band at chest height, feet shoulder-width, holding the handle at the middle of your chest with both hands. Press it straight out in front, hold for a breath while the cable tries to twist you, then bring it back. The hips and shoulders stay square the whole time. Do both sides.',
   'face-pull':
     'Rope at upper-chest to face height. Pull the rope toward the eyes, separating the hands and turning the thumbs back. Elbows stay high. Hold a moment, return slowly.',
 };

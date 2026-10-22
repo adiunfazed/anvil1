@@ -23,6 +23,7 @@ import { drawSkeleton } from '../ui/skeleton';
 import { play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
 import { bankSet } from './Runner';
+import { focusFrom } from '../lib/stretches';
 import { WarmUpStage } from './CoolDown';
 
 const PRIVACY = 'Counted on this phone. The video never leaves it and isn’t saved.';
@@ -142,11 +143,11 @@ function Flow({ close }: { close: () => void }) {
 
   if (step === 'warmup' && plan) {
     const m = MOVEMENTS[plan.key];
-    const section = lookupExercise(m.exerciseId)?.section;
+    const ex = lookupExercise(m.exerciseId);
     return (
       <WarmUpStage
         w={active}
-        sections={section ? [section] : []}
+        focus={focusFrom(ex ? [{ name: ex.name, section: ex.section }] : [])}
         title={`${m.name} · hands-free`}
         minimise={() => setStep('setup')}
         onCancel={() => setStep('setup')}

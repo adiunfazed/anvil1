@@ -3,9 +3,12 @@
  * Every insight carries `basis`: the data it was computed from, so nothing is unexplained.
  * No data → no insight. Nothing here estimates, extrapolates, or invents.
  */
-import { exerciseSessions, bestSet, finishedWorkouts, suggestProgression, weekStart, workoutSets } from './history';
+import { exerciseSessions, bestSet, finishedWorkouts, setsBySection, suggestProgression, weekStart, workoutSets, workoutVolume } from './history';
 import { celebrated, type RecordBook } from './records';
-import { mondayIndex, today } from './programs';
+import { mondayIndex, templateSummary, today } from './programs';
+import { dayGoal, dayTotals, type DayGoal, type FoodEntry } from './nutrition';
+import { DETAIL_GROUPS, lastTrained } from './detailWork';
+import { dayKey } from './streak';
 import type { BodyEntry, Exercise, Profile, Section, Settings, Template, Workout } from './types';
 import { fmtBody, fmtWeight } from './units';
 
@@ -15,7 +18,12 @@ export type CoachAction =
   | { kind: 'open-workouts'; label: string }
   | { kind: 'open-progress'; label: string }
   | { kind: 'open-body'; label: string }
-  | { kind: 'open-exercise'; exerciseId: string; label: string };
+  | { kind: 'open-exercise'; exerciseId: string; label: string }
+  | { kind: 'open-food'; label: string }
+  | { kind: 'open-detail'; label: string };
+
+/** What an insight is about. The panel shows at most one of each, so it covers the whole picture. */
+export type InsightKind = 'train' | 'food' | 'body' | 'record';
 
 export interface Insight {
   id: string; // stable per message instance; used for dismissals
@@ -24,6 +32,7 @@ export interface Insight {
   basis: string;
   action: CoachAction | null;
   cooldownDays: number;
+  kind?: InsightKind;
 }
 
 export interface CoachInput {
@@ -34,6 +43,8 @@ export interface CoachInput {
   body: BodyEntry[];
   records: RecordBook;
   lookup: (id: string) => Exercise | undefined;
+  /** the food log and today's targets, when the app has them */
+  food?: { entries: FoodEntry[]; targets: DayGoal };
   now?: number;
 }
 
@@ -56,6 +67,10 @@ export function allInsights(inp: CoachInput): Insight[] {
   const out: Insight[] = [];
   const tmpl = (id: string) => inp.templates.find((t) => t.id === id && !t.deleted);
 
+  const first = (inp.profile.name ?? '').trim().split(/\s+/)[0] ?? '';
+  const hour = new Date(now).getHours();
+  out.push(...foodInsights(inp, now, first, hour, done));
+
   // ---- first session ----
   if (done.length === 0) {
     const t = today(s.schedule, inp.templates, inp.workouts, new Date(now));
@@ -67,7 +82,7 @@ export function allInsights(inp: CoachInput): Insight[] {
       action: t.kind === 'train' ? { kind: 'start-template', templateId: t.templateId, label: `Start ${tmpl(t.templateId)?.name ?? 'workout'}` } : { kind: 'open-workouts', label: 'Pick a workout' },
       cooldownDays: 1,
     });
-    return out;
+    return finish(out);
   }
 
   // ---- ready to progress (exercises in today's planned workout) ----
@@ -263,7 +278,247 @@ export function allInsights(inp: CoachInput): Insight[] {
     }
   }
 
+  // ---- today: the planned session, still to do in the afternoon ----
+  if (td.kind === 'train' && !td.doneToday && hour >= 15) {
+    const t = tmpl(td.templateId);
+    if (t && t.items.length) {
+      const sum = templateSummary(t, inp.lookup);
+      out.push({
+        id: `today:${t.id}:${dayKey(now)}`,
+        score: 72,
+        text: `${t.name} is still to do today: ${t.items.length} exercise${t.items.length === 1 ? '' : 's'}, about ${sum.minutes} min.${hour >= 20 ? ' Even a shorter version keeps the week on track.' : ''}`,
+        basis: `Your plan has ${t.name} today and no session is logged yet.`,
+        action: { kind: 'start-template', templateId: t.id, label: `Start ${t.name}` },
+        cooldownDays: 0.5,
+        kind: 'train',
+      });
+    }
+  }
+
+  // ---- a session finished today: how it compares, and what to eat after ----
+  if (lastW && lastW.endedAt && dayKey(lastW.endedAt) === dayKey(now)) {
+    const sets = workoutSets(lastW);
+    const vol = workoutVolume(lastW);
+    const prev = done.slice(1).find((x) => (lastW.templateId ? x.templateId === lastW.templateId : x.name === lastW.name));
+    const pv = prev ? workoutVolume(prev) : 0;
+    const pct = pv > 0 && vol > 0 ? Math.round(((vol - pv) / pv) * 100) : null;
+    const recs = celebrated(inp.records.history).filter((e) => e.entry.at >= lastW.startedAt && e.entry.at <= lastW.endedAt! + 60e3).length;
+    const vs = pct === null ? '' : pct >= 3 ? `, ${pct}% more volume than last time` : pct <= -3 ? `, ${-pct}% less volume than last time` : ', the same volume as last time';
+    const g = inp.food ? dayGoal(inp.food.entries, dayKey(now), inp.food.targets) : null;
+    const tot = inp.food ? dayTotals(inp.food.entries, dayKey(now)) : null;
+    const fresh = now - lastW.endedAt < 3 * 3600e3;
+    const eat = fresh && g?.protein && tot && tot.protein < g.protein ? ' Get 30–40 g protein in the next couple of hours.' : '';
+    out.push({
+      id: `session:${lastW.id}`,
+      score: fresh ? 76 : 50,
+      text: `${first ? `Good work, ${first}. ` : 'Good work. '}${lastW.name}: ${sets} set${sets === 1 ? '' : 's'}${recs ? `, ${recs} record${recs === 1 ? '' : 's'}` : ''}${vs}.${eat}`,
+      basis: prev ? `Today's ${lastW.name} compared with ${new Date(prev.startedAt).toDateString()}: ${Math.round(vol)} kg vs ${Math.round(pv)} kg moved.` : `Today's ${lastW.name}.`,
+      action: { kind: 'open-progress', label: 'See progress' },
+      cooldownDays: 1,
+      kind: 'train',
+    });
+  }
+
+  // ---- the week: on pace for the target? ----
+  {
+    const dow = mondayIndex(new Date(now)); // Mon = 0
+    const daysLeft = 7 - dow; // including today
+    const need = s.weeklyTarget - week.length;
+    const trainedToday = done.some((x) => dayKey(x.startedAt) === dayKey(now));
+    if (need > 0 && dow >= 3 && need >= daysLeft - 1 && !trainedToday) {
+      out.push({
+        id: `pace:${ws}:${week.length}`,
+        score: 62,
+        text: `${week.length} of ${s.weeklyTarget} sessions this week and ${daysLeft} day${daysLeft === 1 ? '' : 's'} left. ${need >= daysLeft ? 'Train today to stay on target.' : 'Train today or tomorrow to stay on target.'}`,
+        basis: `Sessions logged since Monday, against your weekly target of ${s.weeklyTarget}.`,
+        action: td.kind === 'train' && !td.doneToday ? { kind: 'start-template', templateId: td.templateId, label: `Start ${tmpl(td.templateId)?.name ?? 'workout'}` } : { kind: 'open-workouts', label: 'Pick a workout' },
+        cooldownDays: 1,
+        kind: 'train',
+      });
+    }
+  }
+
+  // ---- growth check: a major muscle getting too few sets this week ----
+  {
+    const last7 = done.filter((x) => now - x.startedAt < 7 * DAY);
+    const last28 = done.filter((x) => now - x.startedAt < 28 * DAY);
+    if (last7.length >= 2) {
+      const by7 = setsBySection(last7);
+      const by28 = setsBySection(last28);
+      const MAJOR: [string, Section[]][] = [['chest', ['Chest']], ['back', ['Back', 'Lats']], ['shoulders', ['Shoulders']], ['legs', ['Legs', 'Glutes']], ['arms', ['Biceps', 'Triceps']]];
+      const n = (m: Map<Section, number>, xs: Section[]) => xs.reduce((a, x) => a + (m.get(x) ?? 0), 0);
+      const rows = MAJOR.filter(([, xs]) => n(by28, xs) > 0).map(([name, xs]) => ({ name, sets: n(by7, xs) }));
+      const top = rows.reduce((a, r) => (r.sets > a.sets ? r : a), { name: '', sets: 0 });
+      const low = rows.filter((r) => r.sets < 6).sort((a, b) => a.sets - b.sets)[0];
+      if (low && top.sets >= 10) {
+        out.push({
+          id: `growth:${low.name}:${weekStart(now)}`,
+          score: 57,
+          text: `Last 7 days: ${top.sets} ${top.name} sets but only ${low.sets} for ${low.name}. About 10 hard sets a week is what makes a muscle grow.`,
+          basis: 'Working sets per muscle group in the last 7 days.',
+          action: { kind: 'open-progress', label: 'See sets per muscle' },
+          cooldownDays: 3,
+          kind: 'body',
+        });
+      }
+    }
+  }
+
+  // ---- detail work: the small muscles that never get trained ----
+  if (done.length >= 6 && recentAny) {
+    const skipped = DETAIL_GROUPS.filter((g) => {
+      const t = lastTrained(g, inp.workouts);
+      return t === null || now - t >= 21 * DAY;
+    }).filter((g) => ['neck', 'forearms', 'rear-delts'].includes(g.key));
+    if (skipped.length) {
+      const names = skipped.slice(0, 2).map((g) => (g.key === 'rear-delts' ? 'rear delts' : g.name.split(' ')[0].toLowerCase()));
+      out.push({
+        id: `detail:${skipped.map((g) => g.key).join(',')}:${weekStart(now)}`,
+        score: 42,
+        text: `Your ${names.join(' and ')} ${names.length > 1 ? 'get' : 'gets'} no direct work. A 10-minute Detail work finisher twice a week fills that gap.`,
+        basis: 'No sets for these muscles in the last 3 weeks.',
+        action: { kind: 'open-detail', label: 'Open Detail work' },
+        cooldownDays: 7,
+        kind: 'body',
+      });
+    }
+  }
+
+  // ---- rest day after training: recovery is when you grow ----
+  if (td.kind === 'rest') {
+    const y = new Date(now - DAY);
+    if (done.some((x) => dayKey(x.startedAt) === dayKey(y))) {
+      const g = inp.food ? dayGoal(inp.food.entries, dayKey(now), inp.food.targets) : null;
+      out.push({
+        id: `rest:${dayKey(now)}`,
+        score: 44,
+        text: `Rest day. This is when muscle actually gets built: ${g?.protein ? `hit your ${g.protein} g protein` : 'eat enough protein'} and get 7–9 hours of sleep tonight.`,
+        basis: 'Your plan has no session today and you trained yesterday.',
+        action: null,
+        cooldownDays: 1,
+        kind: 'body',
+      });
+    }
+  }
+
+  return finish(out);
+}
+
+const KIND: [RegExp, InsightKind][] = [
+  [/^(first-session|progress|missed|stall|rest:|deload|today|session|pace)/, 'train'],
+  [/^(food)/, 'food'],
+  [/^prs/, 'record'],
+];
+function finish(out: Insight[]): Insight[] {
+  for (const i of out) i.kind ??= KIND.find(([re]) => re.test(i.id))?.[1] ?? 'body';
   return out.sort((a, b) => b.score - a.score);
+}
+
+/** Food: logged today? enough protein and calories for the goal? Time-of-day aware. */
+function foodInsights(inp: CoachInput, now: number, first: string, hour: number, done: Workout[]): Insight[] {
+  const f = inp.food;
+  if (!f) return [];
+  const out: Insight[] = [];
+  const tk = dayKey(now);
+  const g = dayGoal(f.entries, tk, f.targets);
+  const t = dayTotals(f.entries, tk);
+  const goal = inp.profile.goal;
+  const you = first ? `, ${first}` : '';
+  const ever = f.entries.length > 0;
+  if (!t.count) {
+    if (!ever && (done.length > 0 || hour >= 12)) {
+      out.push({
+        id: `food:never:${tk}`,
+        score: 62,
+        text: `Training is only half of growing. Log what you eat today${g.protein ? ` and Spotr will track it against your ${g.protein} g protein target` : ''}.`,
+        basis: 'No food logged yet.',
+        action: { kind: 'open-food', label: 'Log food' },
+        cooldownDays: 1,
+        kind: 'food',
+      });
+    } else if (ever && hour >= 11) {
+      const lastDate = f.entries.reduce((a, e) => (e.date > a ? e.date : a), '');
+      const gap = Math.round((new Date(tk + 'T12:00').getTime() - new Date(lastDate + 'T12:00').getTime()) / DAY);
+      const since = gap >= 2 ? ` since ${new Date(lastDate + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' })}` : ' today';
+      const why = goal === 'leaner' ? 'there’s no way to know if you’re in a deficit' : g.protein ? `there’s no way to know if you’re near ${g.protein} g protein` : 'there’s no way to know if you’re eating enough to grow';
+      out.push({
+        id: `food:none:${tk}:${hour >= 16 ? 'pm' : 'am'}`,
+        score: hour >= 16 ? 78 : 66,
+        text: `Nothing logged${since}${you}. Without it ${why}. What have you eaten so far?`,
+        basis: `No food entries for ${tk}. Last entry: ${lastDate}.`,
+        action: { kind: 'open-food', label: 'Log food' },
+        cooldownDays: 0.25,
+        kind: 'food',
+      });
+    }
+    return out;
+  }
+  // protein: short with the evening left
+  if (g.protein && hour >= 16 && t.protein < g.protein * 0.75) {
+    const gap = g.protein - t.protein;
+    const fix =
+      gap <= 25
+        ? 'A scoop of whey (≈24 g) or 4 eggs (≈25 g) closes it.'
+        : gap <= 50
+          ? `Dinner needs about ${gap} g: 150 g chicken breast (≈46 g), or 200 g paneer (≈36 g) with a glass of milk (≈8 g).`
+          : 'That’s a big gap: make dinner 150 g chicken breast or 200 g paneer (≈36–46 g) and add a whey shake (≈24 g).';
+    out.push({
+      id: `food:protein:${tk}`,
+      score: 74,
+      text: `You’re at ${t.protein} of ${g.protein} g protein${hour >= 20 ? ' and the day is nearly over' : ' with the evening left'}. ${fix}`,
+      basis: `${t.count} meal${t.count === 1 ? '' : 's'} logged today: ${t.kcal} kcal, ${t.protein} g protein.`,
+      action: { kind: 'open-food', label: 'Open food' },
+      cooldownDays: 0.3,
+      kind: 'food',
+    });
+  } else if (g.kcal && hour >= 20 && goal === 'muscle' && t.kcal < g.kcal * 0.7) {
+    out.push({
+      id: `food:kcal-low:${tk}`,
+      score: 64,
+      text: `Only ${t.kcal} of ${g.kcal} kcal today. Muscle needs a small surplus: add about ${Math.round((g.kcal - t.kcal) / 50) * 50} kcal, like a banana and peanut butter shake with milk.`,
+      basis: `${t.count} meal${t.count === 1 ? '' : 's'} logged today.`,
+      action: { kind: 'open-food', label: 'Open food' },
+      cooldownDays: 0.3,
+      kind: 'food',
+    });
+  } else if (g.kcal && hour >= 18 && goal === 'leaner' && t.kcal > g.kcal * 1.1) {
+    out.push({
+      id: `food:kcal-high:${tk}`,
+      score: 60,
+      text: `You’re at ${t.kcal} kcal, over your ${g.kcal} target. Keep anything else today to lean protein and vegetables.`,
+      basis: `${t.count} meal${t.count === 1 ? '' : 's'} logged today.`,
+      action: { kind: 'open-food', label: 'Open food' },
+      cooldownDays: 0.3,
+      kind: 'food',
+    });
+  } else if (g.protein && t.protein >= g.protein) {
+    out.push({
+      id: `food:protein-hit:${tk}`,
+      score: 30,
+      text: `Protein target hit: ${t.protein} of ${g.protein} g. Do that most days and the training turns into muscle.`,
+      basis: `${t.count} meal${t.count === 1 ? '' : 's'} logged today.`,
+      action: null,
+      cooldownDays: 1,
+      kind: 'food',
+    });
+  }
+  return out;
+}
+
+/** Up to `n` messages, at most one of each kind (training, food, body, records), best first. */
+export function topInsights(inp: CoachInput, dismissed: Record<string, number>, n = 3): Insight[] {
+  const now = inp.now ?? Date.now();
+  const kinds = new Set<string>();
+  const out: Insight[] = [];
+  for (const i of allInsights(inp)) {
+    const until = dismissed[i.id];
+    if (until && until > now) continue;
+    if (kinds.has(i.kind!)) continue;
+    kinds.add(i.kind!);
+    out.push(i);
+    if (out.length >= n) break;
+  }
+  return out;
 }
 
 /** At most one message: the highest-scoring one not dismissed or cooling down. */

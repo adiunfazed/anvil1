@@ -10,7 +10,7 @@ import { today } from './programs';
 import { dayGoal, dayTotals, dayXP, type DayGoal, type FoodEntry } from './nutrition';
 import { dayKey } from './streak';
 
-export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: Template[], body: BodyEntry[], book: RecordBook, food?: { entries: FoodEntry[]; targets: DayGoal }, now = Date.now()): string {
+export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: Template[], body: BodyEntry[], book: RecordBook, food?: { entries: FoodEntry[]; targets: DayGoal }, now = Date.now(), notes: string[] = []): string {
   const u = s.unit;
   const w = (kg: number) => `${fmtWeight(kg, u)} ${u}`;
   const done = finishedWorkouts(ws);
@@ -26,6 +26,11 @@ export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: 
   lines.push(`This week: ${week.length} sessions (target ${s.weeklyTarget}), ${week.reduce((a, x) => a + workoutSets(x), 0)} working sets. Sets by muscle: ${[...setsBySection(week)].map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}. Target per muscle: ${s.setsPerMuscleTarget}.`);
   // food comes before the long lists so it's never cut off by the server's size limit
   if (food) lines.push(...nutritionLines(food.entries, food.targets, now));
+  const todays = done.filter((x) => dayKey(x.startedAt) === dayKey(now));
+  if (todays.length) lines.push(`Trained today: ${todays.map((x) => `"${x.name}" ${workoutSets(x)} working sets, ended ${new Date(x.endedAt ?? x.startedAt).toTimeString().slice(0, 5)}`).join('; ')}.`);
+  else if (done.length) lines.push(`Not trained today. Last session: ${new Date(done[0].startedAt).toDateString()}.`);
+  // what the app's own coach would flag right now (computed from the data above)
+  if (notes.length) lines.push(`Worth raising today (from the app's checks): ${notes.map((n) => n.replace(/\s+/g, ' ')).join(' | ')}`);
   for (const x of done.slice(0, 6)) {
     lines.push(
       `Session ${new Date(x.startedAt).toDateString()} "${x.name}" (${Math.round(((x.endedAt ?? x.startedAt) - x.startedAt) / 60000)} min, ${w(workoutVolume(x))} moved): ` +

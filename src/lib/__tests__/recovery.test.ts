@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CATALOGUE_BY_ID } from '../catalogue';
 import { buildPhases, CooldownTimer } from '../cooldownTimer';
 import { DETAIL_GROUPS, lastTrained, sinceLabel } from '../detailWork';
-import { buildCooldown, buildWarmup, cooldownSeconds, counts, HOLD_OPTIONS, holdSeconds, pickStretches, READY_S, STRETCHES, SWITCH_S, WARMUPS, warmupFor, workedSections } from '../stretches';
+import { buildCooldown, buildWarmup, cooldownSeconds, counts, focusFrom, HOLD_OPTIONS, holdSeconds, kegelSeconds, patternsOf, pickStretches, READY_S, sessionFocus, SQUEEZE_OPTIONS, STRETCHES, SWITCH_S, WARMUPS, warmupFor, workedSections } from '../stretches';
 import { POSES } from '../poses';
 import type { Section, Workout } from '../types';
 
@@ -27,10 +27,10 @@ const W = (sections: Section[], opts: { warmupOnly?: boolean; endedAt?: number; 
 });
 
 describe('cool-down routines', () => {
-  it('full body covers head to toe in a standing → floor flow, ending with Kegels', () => {
+  it('full body covers head to toe in a standing → floor flow, ending Kegels → cobra → child’s pose', () => {
     const steps = buildCooldown('full', []);
     expect(pickStretches('full', []).map((s) => s.id)).toEqual(STRETCHES.map((s) => s.id));
-    expect(steps[steps.length - 1].stretch.id).toBe('kegels');
+    expect(steps.slice(-3).map((s) => s.stretch.id)).toEqual(['kegels', 'cobra', 'childs-pose']);
     const sided = STRETCHES.filter((s) => s.sides).length;
     expect(steps.length).toBe(STRETCHES.length + sided);
     // the two sides of a stretch are back to back, left first
@@ -48,13 +48,17 @@ describe('cool-down routines', () => {
     for (const h of HOLD_OPTIONS) for (const s of buildCooldown('quick', ['Chest'], h)) expect(s.hold).toBe(s.stretch.pulse ? 100 : h);
   });
 
-  it('quick picks what you trained first, always hips and hamstrings, then Kegels', () => {
+  it('quick picks what you trained, then always Kegels, cobra and child’s pose', () => {
     const push = pickStretches('quick', ['Chest', 'Shoulders', 'Triceps']).map((s) => s.id);
-    expect(push).toEqual(['cross-body-shoulder', 'overhead-triceps', 'doorway-chest', 'hip-flexor', 'seated-hamstring', 'kegels']);
+    expect(push).toEqual(expect.arrayContaining(['cross-body-shoulder', 'overhead-triceps', 'doorway-chest']));
     const legs = pickStretches('quick', ['Legs', 'Glutes', 'Calves']).map((s) => s.id);
-    expect(legs).toEqual(expect.arrayContaining(['standing-quad', 'wall-calf', 'hip-flexor', 'seated-hamstring', 'figure-four', 'kegels']));
+    expect(legs).toEqual(expect.arrayContaining(['hip-flexor', 'wall-calf', 'seated-hamstring']));
     // nothing trained (started by hand): a balanced default
-    expect(pickStretches('quick', []).length).toBe(6);
+    expect(pickStretches('quick', []).length).toBe(7);
+    for (const sel of [push, legs, pickStretches('quick', []).map((s) => s.id)]) {
+      expect(sel.length).toBe(7);
+      expect(sel.slice(-3)).toEqual(['kegels', 'cobra', 'childs-pose']);
+    }
     for (const sel of [push, legs]) {
       const order = sel.map((id) => STRETCHES.findIndex((s) => s.id === id));
       expect(order).toEqual([...order].sort((a, b) => a - b)); // still standing → floor
@@ -69,6 +73,38 @@ describe('cool-down routines', () => {
     expect(counts(59, 60)).toBe(false); // under a minute
     expect(counts(300, 600)).toBe(false); // half isn't enough
     expect(counts(360, 600)).toBe(true);
+  });
+
+  it('reads the session’s exercises, not just muscle groups', () => {
+    const f = (names: string[]) => focusFrom(names.map((name) => ({ name, section: 'Chest' as Section })));
+    expect(patternsOf('Romanian Deadlift', 'Legs')).toEqual(['hinge']);
+    expect(patternsOf('Lying Leg Curl', 'Legs')).toEqual(['hinge']);
+    expect(patternsOf('Leg Extension', 'Legs')).toEqual(['squat']);
+    expect(patternsOf('Overhead Cable Extension', 'Triceps')).toEqual(['tris']);
+    expect(patternsOf('Overhead Press', 'Shoulders')).toEqual(['vpush']);
+    expect(patternsOf('Hammer Curl', 'Biceps')).toEqual(['bis']);
+    expect(patternsOf('Lat Pulldown', 'Lats')).toEqual(['vpull']);
+    expect(patternsOf('Mystery Move', 'Glutes')).toEqual(['hinge']); // unknown name: the muscle group decides
+    expect(f(['Bench Press', 'Incline Dumbbell Press', 'Overhead Press', 'Triceps Pushdown']).day).toBe('push day');
+    expect(f(['Pull-Up', 'Barbell Row', 'Face Pull', 'Barbell Curl']).day).toBe('pull day');
+    expect(f(['Squat', 'Leg Press', 'Romanian Deadlift', 'Standing Calf Raise']).day).toBe('leg day');
+    expect(f(['Squat', 'Bench Press', 'Barbell Row']).day).toBe('full-body day');
+    // a squat day and a deadlift day are both "legs" but warm up and stretch differently
+    const squat = f(['Squat', 'Leg Press', 'Leg Extension']);
+    const dead = f(['Deadlift', 'Romanian Deadlift', 'Hip Thrust']);
+    expect(warmupFor(squat).map((m) => m.id)).toEqual(expect.arrayContaining(['high-knees', 'bodyweight-squats']));
+    expect(warmupFor(dead).map((m) => m.id)).toEqual(expect.arrayContaining(['high-knees', 'hip-hinges', 'glute-bridges']));
+    expect(pickStretches('quick', squat).map((m) => m.id)).toContain('standing-quad');
+    expect(pickStretches('quick', dead).map((m) => m.id)).toContain('seated-hamstring');
+    // and each move says which lift it's for
+    const bench = buildWarmup(f(['Bench Press', 'Triceps Pushdown']));
+    expect(bench.find((x) => x.stretch.id === 'easy-push-ups')?.for).toBe('Bench Press');
+    expect(buildCooldown('quick', f(['Overhead Press'])).find((x) => x.stretch.id === 'cross-body-shoulder')?.for).toBe('Overhead Press');
+    // the cool-down reads ticked exercises; the warm-up the plan
+    const w = W(['Chest', 'Legs']);
+    w.items[1].sets[0].done = false;
+    expect(Object.keys(sessionFocus(w).score)).toEqual(['hpush']);
+    expect(Object.keys(sessionFocus(w, true).score).sort()).toEqual(['hinge', 'hpush', 'squat']);
   });
 
   it('worked muscles come from ticked working sets only', () => {
@@ -186,15 +222,24 @@ describe('detail work', () => {
 });
 
 describe('warm-up', () => {
-  it('always starts with jumping jacks and fits the session', () => {
+  it('starts by raising the heart rate, then fits the session', () => {
     const up = warmupFor(['Chest', 'Triceps']).map((m) => m.id);
-    expect(up).toEqual(['jumping-jacks', 'arm-circles', 'arm-swings', 'easy-push-ups', 'inchworms']);
+    expect(up[0]).toBe('jumping-jacks');
+    expect(up).toEqual(expect.arrayContaining(['arm-swings', 'easy-push-ups']));
     const low = warmupFor(['Legs', 'Glutes']).map((m) => m.id);
-    expect(low).toEqual(['jumping-jacks', 'bodyweight-squats', 'leg-swings', 'glute-bridges', 'hip-hinges']);
+    expect(low[0]).toBe('high-knees');
+    expect(low).toEqual(expect.arrayContaining(['bodyweight-squats', 'glute-bridges', 'leg-swings']));
     const mixed = warmupFor(['Chest', 'Legs']).map((m) => m.id);
-    expect(mixed[0]).toBe('jumping-jacks');
-    expect(mixed).toEqual(expect.arrayContaining(['arm-circles', 'bodyweight-squats']));
-    expect(warmupFor([])).toEqual(warmupFor(['Full body']));
+    expect(mixed).toEqual(expect.arrayContaining(['bodyweight-squats', 'easy-push-ups']));
+    for (const b of [['Chest'], ['Back'], ['Shoulders'], ['Biceps'], ['Legs'], ['Calves'], ['Core'], []] as Section[][]) {
+      const ids = warmupFor(b).map((m) => m.id);
+      expect(ids.length, b.join()).toBe(5);
+      expect(new Set(ids).size).toBe(5);
+      // still in flow order: standing first, floor last
+      const order = ids.map((id) => WARMUPS.findIndex((m) => m.id === id));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    }
+    expect(warmupFor([]).map((m) => m.id)).toEqual(['jumping-jacks', 'arm-circles', 'bodyweight-squats', 'leg-swings', 'inchworms']);
   });
   it('takes about 3–5 minutes', () => {
     for (const s of [['Chest'], ['Legs'], []] as any[]) {
@@ -205,9 +250,36 @@ describe('warm-up', () => {
   });
 });
 
+describe('Kegels', () => {
+  it('squeeze 3, 5 or 10 s, ten times, relaxing as long as each squeeze', () => {
+    expect([...SQUEEZE_OPTIONS]).toEqual([3, 5, 10]);
+    for (const q of SQUEEZE_OPTIONS) {
+      const k = buildCooldown('quick', [], 30, q).find((x) => x.stretch.id === 'kegels')!;
+      expect(k.hold).toBe(kegelSeconds(q));
+      expect(k.hold).toBe(10 * q * 2);
+    }
+  });
+  it('changing the squeeze length mid-set restarts the set at the new length, keeping what was held', () => {
+    const st = buildCooldown('quick', [], 30, 5);
+    const t = new CooldownTimer(st, 0);
+    const k = st.findIndex((x) => x.stretch.id === 'kegels');
+    while (t.phase!.step < k || t.phase!.kind !== 'hold') t.next(0);
+    t.tick(12_000); // 12 s into the Kegels
+    const before = t.heldMs;
+    t.setSqueeze(10, 12_000);
+    expect(t.heldMs - before).toBe(12_000);
+    expect(t.phase!.ms).toBe(200_000);
+    expect(t.left(12_000)).toBe(200_000);
+    expect(t.steps[k].pulse).toBe(10);
+    // stretches are untouched
+    expect(t.phases.filter((p) => p.kind === 'hold' && p.step !== k).every((p) => p.ms === 30_000)).toBe(true);
+  });
+});
+
 describe('posture diagrams', () => {
-  it('every stretch and warm-up move has one; moving exercises have two positions', () => {
+  it('every stretch, warm-up move and Detail work exercise has one; moving exercises have two positions', () => {
     for (const m of [...STRETCHES, ...WARMUPS]) expect(POSES[m.id], m.id).toBeTruthy();
+    for (const g of DETAIL_GROUPS) for (const e of g.exercises) expect(POSES[e.id], e.id).toBeTruthy();
     for (const m of WARMUPS) expect(POSES[m.id].alt, m.id).toBeTruthy();
     for (const [id, p] of Object.entries(POSES)) {
       expect(p.j.head && p.j.neck && p.j.hip, id).toBeTruthy();

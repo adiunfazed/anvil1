@@ -8,11 +8,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronDown, Pause, Play, RotateCcw, SkipBack, SkipForward, X } from 'lucide-react';
 import { CooldownTimer } from '../lib/cooldownTimer';
 import { dayKey, qualifies } from '../lib/streak';
-import { buildCooldown, buildWarmup, cooldownSeconds, counts, DEFAULT_HOLD, HOLD_OPTIONS, pickStretches, STRETCH_XP, workedSections, type CooldownMode, type HoldOption, type StretchStep } from '../lib/stretches';
-import type { Section, Workout } from '../lib/types';
+import { buildCooldown, buildWarmup, cooldownSeconds, counts, DEFAULT_HOLD, DEFAULT_SQUEEZE, focusFrom, HOLD_OPTIONS, KEGEL_REPS, sessionFocus, SQUEEZE_OPTIONS, STRETCH_XP, type CooldownMode, type Focus, type HoldOption, type SqueezeOption, type StretchStep } from '../lib/stretches';
+import { today as todayPlan } from '../lib/programs';
+import type { Workout } from '../lib/types';
 import { addStretch, stretchedAfter, useStretches } from '../store/recovery';
 import { setStage, wasFinisher } from '../store/sessionFlow';
-import { dismiss, useStore } from '../store/store';
+import { dismiss, getState, lookupExercise, useStore } from '../store/store';
 import { useNow } from '../store/rest';
 import { Figure } from '../ui/Figure';
 import { Button, Card, Confirm, cx, IconButton, Screen, toast } from '../ui/kit';
@@ -36,6 +37,40 @@ function saveHold(v: HoldOption) {
   try {
     localStorage.setItem(HOLD_KEY, String(v));
   } catch {}
+}
+
+const SQUEEZE_KEY = 'anvil:kegel-squeeze';
+function loadSqueeze(): SqueezeOption {
+  try {
+    const v = Number(localStorage.getItem(SQUEEZE_KEY));
+    return (SQUEEZE_OPTIONS as readonly number[]).includes(v) ? (v as SqueezeOption) : DEFAULT_SQUEEZE;
+  } catch {
+    return DEFAULT_SQUEEZE;
+  }
+}
+function saveSqueeze(v: SqueezeOption) {
+  try {
+    localStorage.setItem(SQUEEZE_KEY, String(v));
+  } catch {}
+}
+
+/** Kegels: how long each squeeze lasts (the relax after it is the same). */
+function SqueezeChips({ value, onChange, className }: { value: number; onChange: (v: SqueezeOption) => void; className?: string }) {
+  return (
+    <div className={cx('grid grid-cols-3 gap-1.5', className)} role="radiogroup" aria-label="Squeeze length">
+      {SQUEEZE_OPTIONS.map((o) => (
+        <button
+          key={o}
+          role="radio"
+          aria-checked={value === o}
+          onClick={() => (play('select'), onChange(o))}
+          className={cx('btn h-9 rounded-full text-[13px] font-bold num', value === o ? 'bg-accent text-on-accent' : 'bg-sunk text-muted border border-rule')}
+        >
+          {o} s squeeze
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function HoldChips({ value, onChange, className }: { value: number; onChange: (v: HoldOption) => void; className?: string }) {
@@ -69,7 +104,7 @@ export function CoolDown() {
 
 function StandaloneCoolDown({ workoutId, close }: { workoutId: string | null; close: () => void }) {
   const w = useStore((s) => (workoutId ? s.workouts.find((x) => x.id === workoutId && !x.deleted) ?? null : null));
-  const worked = useMemo(() => workedSections(w), [w]);
+  const worked = useMemo(() => doneFocus(w), [w]);
   const [run, setRun] = useState<{ mode: CooldownMode; hold: HoldOption; n: number } | null>(null);
   const [result, setResult] = useState<{ held: number; counted: boolean; xp: boolean } | null>(null);
   const stretches = useStretches();
@@ -87,7 +122,7 @@ function StandaloneCoolDown({ workoutId, close }: { workoutId: string | null; cl
   if (!run) return <CoolDownPick subtitle={w ? `After ${w.name}` : 'Full-body stretching'} worked={worked} onBack={close} onStart={(mode, hold) => setRun({ mode, hold, n: 1 })} />;
   return (
     <>
-      <GuidedRun key={run.n} kind="cooldown" steps={buildCooldown(run.mode, worked, run.hold)} initialHold={run.hold} exitLabel="Stop cool-down" onExit={(held, planned, resume) => setStop({ held, planned, resume })} onComplete={finish} />
+      <GuidedRun key={run.n} kind="cooldown" steps={buildCooldown(run.mode, worked, run.hold, loadSqueeze())} initialHold={run.hold} exitLabel="Stop cool-down" onExit={(held, planned, resume) => setStop({ held, planned, resume })} onComplete={finish} />
       <Confirm
         open={!!stop}
         onOpenChange={(v) => {
@@ -135,17 +170,19 @@ function CoolDownDone({ result, onDone, onAgain }: { result: { held: number; cou
 
 // ---------- choose quick or full, and the hold ----------
 
-function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel = 'Back' }: { subtitle: string; worked: Section[]; onBack: () => void; onStart: (mode: CooldownMode, hold: HoldOption) => void; footerNote?: string; backLabel?: string }) {
+function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel = 'Back' }: { subtitle: string; worked: Focus; onBack: () => void; onStart: (mode: CooldownMode, hold: HoldOption) => void; footerNote?: string; backLabel?: string }) {
   const stretches = useStretches();
   const today = dayKey(Date.now());
   const xpLeft = !stretches.some((e) => e.date === today);
   const [mode, setMode] = useState<CooldownMode>('quick');
   const [hold, setHoldRaw] = useState<HoldOption>(loadHold);
   const setHold = (v: HoldOption) => (setHoldRaw(v), saveHold(v));
-  const quick = buildCooldown('quick', worked, hold);
-  const full = buildCooldown('full', worked, hold);
+  const squeeze = loadSqueeze();
+  const quick = buildCooldown('quick', worked, hold, squeeze);
+  const full = buildCooldown('full', worked, hold, squeeze);
   const steps = mode === 'quick' ? quick : full;
-  const list = pickStretches(mode, worked);
+  const list = steps.filter((x, i) => i === 0 || steps[i - 1].stretch.id !== x.stretch.id);
+  const trained = Object.keys(worked.score).length > 0;
   const opt = (m: CooldownMode, title: string, sub: string, secs: number, n: number) => (
     <button
       onClick={() => (play('select'), setMode(m))}
@@ -177,32 +214,19 @@ function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel
       <div className="flex-1 overflow-y-auto px-4 pb-6">
         <h1 className="display text-[26px] text-ink leading-tight">Stretch it out</h1>
         <p className="text-[15px] text-muted mt-2 leading-snug">
-          {worked.length ? warmLine(worked) : 'A head-to-toe routine for after any session.'} Hold gently, never bounce, never into pain. Ends with Kegels.
+          {trained ? warmLine(worked) : 'A head-to-toe routine for after any session.'} Hold gently, never bounce, never into pain. Ends with Kegels, cobra and child’s pose.
         </p>
         <div className="mt-5 flex gap-2">
-          {opt('quick', 'Quick', worked.length ? 'what you trained' : 'the essentials', cooldownSeconds(quick), pickStretches('quick', worked).length)}
-          {opt('full', 'Full body', 'head to toe', cooldownSeconds(full), pickStretches('full', worked).length)}
+          {opt('quick', 'Quick', trained ? 'what you trained' : 'the essentials', cooldownSeconds(quick), moves(quick))}
+          {opt('full', 'Full body', 'head to toe', cooldownSeconds(full), moves(full))}
         </div>
         <div className="mt-4 text-[13px] font-semibold text-muted mb-2">Hold each stretch</div>
         <HoldChips value={hold} onChange={setHold} />
         <div className="mt-5 text-[13px] font-semibold text-muted mb-1">In this routine</div>
         <ol className="divide-y divide-rule">
-          {list.map((s, i) => {
-            const st = steps.find((x) => x.stretch.id === s.id)!;
-            return (
-              <li key={s.id} className="flex items-center gap-3 py-2">
-                <span className="w-5 text-[13px] font-bold text-dim num shrink-0">{i + 1}</span>
-                <span className="w-14 h-12 shrink-0 rounded-[10px] bg-sunk flex items-center justify-center overflow-hidden">
-                  <Figure id={s.id} size={56} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-semibold text-ink truncate">{s.name}</span>
-                  <span className="block text-[12px] text-dim truncate">{s.area}</span>
-                </span>
-                <span className="text-[12px] font-semibold num shrink-0 text-muted">{s.pulse ? `${s.hold / (s.pulse * 2)} reps` : `${holdLabel(st.hold)}${s.sides ? ' each side' : ''}`}</span>
-              </li>
-            );
-          })}
+          {list.map((st, i) => (
+            <MoveRow key={st.stretch.id} n={i + 1} st={st} after="After your" right={st.stretch.pulse ? `${KEGEL_REPS} × ${st.pulse ?? st.stretch.pulse} s` : `${holdLabel(st.hold)}${st.stretch.sides ? ' each side' : ''}`} />
+          ))}
         </ol>
       </div>
       <div className="shrink-0 border-t border-rule px-4 pt-3 pb-safe">
@@ -215,9 +239,37 @@ function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel
   );
 }
 
-/** "Your chest is warm…" / "Your legs and glutes are warm…" */
-function warmLine(worked: Section[]): string {
-  const xs = worked.filter((x) => x !== 'Cardio' && x !== 'Full body').slice(0, 4);
+/** One move in a routine list: diagram, name, and what it's for in this session. */
+function MoveRow({ n, st, after, right }: { n: number; st: StretchStep; after: string; right: string }) {
+  const m = st.stretch;
+  return (
+    <li className="flex items-center gap-3 py-2">
+      <span className="w-5 text-[13px] font-bold text-dim num shrink-0">{n}</span>
+      <span className="w-14 h-12 shrink-0 rounded-[10px] bg-sunk flex items-center justify-center overflow-hidden">
+        <Figure id={m.id} size={56} decorative />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[15px] font-semibold text-ink truncate">{m.name}</span>
+        <span className="block text-[12px] text-dim truncate">{st.for ? `${after} ${st.for}` : m.area}</span>
+      </span>
+      <span className="text-[12px] font-semibold num shrink-0 text-muted">{right}</span>
+    </li>
+  );
+}
+
+/** Moves in a routine (a stretch done on both sides is one move). */
+const moves = (st: StretchStep[]) => st.filter((x, i) => i === 0 || st[i - 1].stretch.id !== x.stretch.id).length;
+
+/** What a finished (or finishing) session trained: ticked sets, or the plan if nothing was ticked. */
+function doneFocus(w: Workout | null): Focus {
+  const f = sessionFocus(w);
+  return Object.keys(f.score).length ? f : sessionFocus(w, true);
+}
+
+/** "Built around your push day…" / "Your chest and triceps are warm…" */
+function warmLine(f: Focus): string {
+  if (f.day) return `Built around your ${f.day}, a good time to stretch while you’re warm.`;
+  const xs = f.sections.filter((x) => x !== 'Cardio' && x !== 'Full body').slice(0, 4);
   if (!xs.length) return 'Your muscles are warm, a good time to stretch them.';
   const plural = xs.length > 1 || /s$/i.test(xs[0]);
   return `Your ${listWords(xs)} ${plural ? 'are' : 'is'} warm, a good time to stretch ${plural ? 'them' : 'it'}.`;
@@ -271,16 +323,17 @@ function GuidedRun({
         if (e.type === 'holdDone' && !e.late) (play('chime'), haptic('exerciseDone'));
         if (e.type === 'finished') completeRef.current();
       }
-      // guided squeeze/relax: a light buzz as each squeeze starts
+      // guided squeeze/relax: a tick and a buzz as each squeeze starts, a buzz as each relax starts
       const p = t.phase;
       const s = p && t.steps[p.step];
       if (p && s && p.kind === 'hold' && s.stretch.pulse && !t.paused) {
-        const n = Math.floor((p.ms - t.left(now)) / (s.stretch.pulse * 1000));
+        const n = Math.floor((p.ms - t.left(now)) / ((s.pulse ?? s.stretch.pulse) * 1000));
         if (n !== lastPulse) {
           lastPulse = n;
-          if (n % 2 === 0) haptic('tick');
+          haptic('tick');
+          if (n % 2 === 0) play('tick');
         }
-      }
+      } else lastPulse = -1;
       force((n) => n + 1);
     }, 250);
     return () => clearInterval(id);
@@ -309,19 +362,22 @@ function GuidedRun({
   const now = Date.now();
   const p = t.phase;
   if (!p) return <div className="flex-1" />;
-  const s = steps[p.step];
+  const s = t.steps[p.step];
   const m = s.stretch;
   const left = t.left(now);
   const secs = Math.ceil(left / 1000);
   const holding = p.kind === 'hold';
   const frac = 1 - left / p.ms;
   const label = holding ? (s.side ? (s.side === 'left' ? 'Left side' : 'Right side') : kind === 'warmup' ? 'Go' : 'Hold') : p.kind === 'switch' ? 'Switch sides' : p.step === 0 ? 'Get ready' : 'Next up';
-  // Kegels: squeeze / relax rhythm during the hold
-  let pulse: { squeeze: boolean; rep: number; reps: number } | null = null;
-  if (m.pulse && holding) {
-    const reps = Math.round(p.ms / 1000 / (m.pulse * 2));
-    const n = Math.floor((p.ms - left) / (m.pulse * 1000));
-    pulse = { squeeze: n % 2 === 0, rep: Math.min(reps, Math.floor(n / 2) + 1), reps };
+  // Kegels: squeeze / relax rhythm during the hold, each with its own countdown
+  const pl = s.pulse ?? m.pulse ?? 0;
+  let pulse: { squeeze: boolean; rep: number; reps: number; secs: number; frac: number } | null = null;
+  if (pl && holding) {
+    const reps = Math.round(p.ms / 1000 / (pl * 2));
+    const el = Math.max(0, p.ms - left);
+    const n = Math.min(reps * 2 - 1, Math.floor(el / (pl * 1000)));
+    const into = el - n * pl * 1000;
+    pulse = { squeeze: n % 2 === 0, rep: Math.floor(n / 2) + 1, reps, secs: Math.max(1, Math.ceil((pl * 1000 - into) / 1000)), frac: Math.min(1, into / (pl * 1000)) };
   }
   const mm = Math.floor(secs / 60);
   const clock = mm ? `${mm}:${String(secs % 60).padStart(2, '0')}` : String(secs);
@@ -364,15 +420,35 @@ function GuidedRun({
           <div className="mt-3 max-w-[360px] mx-auto w-full">
             <div className="flex items-baseline justify-center gap-2" aria-live="polite">
               {pulse ? (
-                <span className={cx('display text-[44px] leading-none', pulse.squeeze ? 'text-accent-ink' : 'text-muted')}>{pulse.squeeze ? 'Squeeze' : 'Relax'}</span>
+                <>
+                  <span className={cx('display text-[52px] leading-none num w-[1.3em] text-right', pulse.squeeze ? 'text-accent-ink' : 'text-muted')}>{pulse.secs}</span>
+                  <span className="flex flex-col items-start leading-tight">
+                    <span className={cx('text-[20px] font-bold', pulse.squeeze ? 'text-accent-ink' : 'text-muted')}>{pulse.squeeze ? 'Squeeze' : 'Relax'}</span>
+                    <span className="text-[13px] font-semibold text-muted num">{t.paused ? 'paused' : `rep ${pulse.rep} of ${pulse.reps}`}</span>
+                  </span>
+                </>
               ) : (
-                <span className="display text-[52px] leading-none text-ink num">{clock}</span>
+                <>
+                  <span className="display text-[52px] leading-none text-ink num">{clock}</span>
+                  <span className="text-[13px] font-semibold text-muted">{t.paused ? 'paused' : holding ? (secs >= 60 ? 'min' : 'sec') : 'get set'}</span>
+                </>
               )}
-              <span className="text-[13px] font-semibold text-muted">{t.paused ? 'paused' : pulse ? `rep ${pulse.rep} of ${pulse.reps}` : holding ? (secs >= 60 ? 'min' : 'sec') : 'get set'}</span>
             </div>
             <div className="mt-3 h-2 rounded-full bg-sunk overflow-hidden">
-              <div className={cx('h-full rounded-full', holding ? 'bg-accent' : 'bg-rule-strong')} style={{ width: `${Math.max(0, Math.min(1, frac)) * 100}%` }} />
+              {/* Kegels: the bar fills with each squeeze and each relax */}
+              <div className={cx('h-full rounded-full', holding ? (pulse && !pulse.squeeze ? 'bg-rule-strong' : 'bg-accent') : 'bg-rule-strong')} style={{ width: `${Math.max(0, Math.min(1, pulse ? pulse.frac : frac)) * 100}%` }} />
             </div>
+            {kind === 'cooldown' && m.pulse && (
+              <SqueezeChips
+                className="mt-3"
+                value={pl}
+                onChange={(v) => {
+                  saveSqueeze(v);
+                  t.setSqueeze(v, Date.now());
+                  force((n) => n + 1);
+                }}
+              />
+            )}
             {kind === 'cooldown' && !m.pulse && (
               <HoldChips
                 className="mt-3"
@@ -435,11 +511,11 @@ function GuidedRun({
 // ---------- in a session: the warm-up that opens it, the cool-down that closes it ----------
 
 /** Session stage 1: the warm-up. Sets open once it's done. */
-export function WarmUpStage({ w, sections: only, title, minimise, onCancel, onDone }: { w: Workout | null; sections?: Section[]; title: string; minimise: () => void; onCancel: () => void; onDone: () => void }) {
-  const sections = useMemo(() => only ?? workedSections(w, true), [w?.items, only?.join(',')]);
+export function WarmUpStage({ w, focus: only, title, minimise, onCancel, onDone }: { w: Workout | null; focus?: Focus; title: string; minimise: () => void; onCancel: () => void; onDone: () => void }) {
+  const focus = useMemo(() => only ?? planFocus(w), [w?.items, only?.names.join(',')]);
   const [phase, setPhase] = useState<'intro' | 'run' | 'short'>('intro');
   const [n, setN] = useState(0);
-  const steps = useMemo(() => buildWarmup(sections), [sections.join(',')]);
+  const steps = useMemo(() => buildWarmup(focus), [focus]);
   if (phase === 'run')
     return (
       <GuidedRun
@@ -475,27 +551,14 @@ export function WarmUpStage({ w, sections: only, title, minimise, onCancel, onDo
         <h1 className="display text-[26px] text-ink leading-tight">{phase === 'short' ? 'Finish the warm-up' : 'Warm up first'}</h1>
         <p className="text-[15px] text-muted mt-2 leading-snug">
           {phase === 'short'
-            ? 'Most of it was skipped. Do the moves to unlock your sets; it takes about 4 minutes.'
-            : 'About 4 minutes of light bodyweight moves to raise your heart rate and loosen the joints you’re about to load. Your sets open once it’s done.'}
+            ? `Most of it was skipped. Do the moves to unlock your sets; it takes about ${mins(cooldownSeconds(steps))} minutes.`
+            : `About ${mins(cooldownSeconds(steps))} minutes of light bodyweight moves to raise your heart rate and loosen the joints ${focus.names.length ? `for ${forWhat(focus)}` : 'you’re about to load'}. Your sets open once it’s done.`}
         </p>
         <ol className="mt-4 divide-y divide-rule">
           {steps
             .filter((s, i) => i === 0 || steps[i - 1].stretch.id !== s.stretch.id)
             .map((s, i) => (
-              <li key={s.stretch.id} className="flex items-center gap-3 py-2">
-                <span className="w-5 text-[13px] font-bold text-dim num shrink-0">{i + 1}</span>
-                <span className="w-14 h-12 shrink-0 rounded-[10px] bg-sunk flex items-center justify-center overflow-hidden">
-                  <Figure id={s.stretch.id} size={56} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-semibold text-ink truncate">{s.stretch.name}</span>
-                  <span className="block text-[12px] text-dim truncate">{s.stretch.area}</span>
-                </span>
-                <span className="text-[12px] font-semibold text-muted num shrink-0">
-                  {holdLabel(s.hold)}
-                  {s.stretch.sides ? ' each side' : ''}
-                </span>
-              </li>
+              <MoveRow key={s.stretch.id} n={i + 1} st={s} after="Preps your" right={`${holdLabel(s.hold)}${s.stretch.sides ? ' each side' : ''}`} />
             ))}
         </ol>
       </div>
@@ -508,9 +571,27 @@ export function WarmUpStage({ w, sections: only, title, minimise, onCancel, onDo
   );
 }
 
+/** What a session is about to train: its exercises, or for an empty session, today's planned workout. */
+function planFocus(w: Workout | null): Focus {
+  if (w?.items.length) return sessionFocus(w, true);
+  const st = getState();
+  const templates = st.templates.filter((t) => !t.deleted);
+  const td = todayPlan(st.settings.schedule, templates, st.workouts);
+  const t = td.kind === 'train' ? templates.find((x) => x.id === td.templateId) : null;
+  const items = (t?.items ?? []).map((i) => lookupExercise(i.exerciseId)).filter((e): e is NonNullable<typeof e> => !!e);
+  return focusFrom(items.map((e) => ({ name: e.name, section: e.section })));
+}
+
+/** "your push day: Bench Press, Overhead Press and 3 more" */
+function forWhat(f: Focus): string {
+  const names = [...new Set(f.names)];
+  const list = names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return f.day ? `your ${f.day}: ${list}` : list;
+}
+
 /** Session stage 3: the cool-down. The session is saved when it's done. */
 export function CoolDownStage({ w, onBack, onFinished }: { w: Workout; onBack: () => void; onFinished: () => void }) {
-  const worked = useMemo(() => workedSections(w), [w.items]);
+  const worked = useMemo(() => doneFocus(w), [w.items]);
   const [run, setRun] = useState<{ mode: CooldownMode; hold: HoldOption; n: number } | null>(null);
   const [short, setShort] = useState(false);
   if (short)
@@ -534,7 +615,7 @@ export function CoolDownStage({ w, onBack, onFinished }: { w: Workout; onBack: (
     <GuidedRun
       key={run.n}
       kind="cooldown"
-      steps={buildCooldown(run.mode, worked, run.hold)}
+      steps={buildCooldown(run.mode, worked, run.hold, loadSqueeze())}
       initialHold={run.hold}
       exitLabel="Back to the cool-down list"
       onExit={() => setRun(null)}

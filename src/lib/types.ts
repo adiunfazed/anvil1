@@ -66,6 +66,8 @@ export interface LoggedSet {
   done: boolean;
   doneAt: number | null;
   warmup: boolean;
+  /** a drop set: done straight after the set before it, lighter, with no rest in between */
+  drop?: boolean;
   rpe: number | null;
   note: string;
 }

@@ -5,7 +5,7 @@ import { useFood, useTargets } from '../store/food';
 import { processQueue, retryScan, startScan, useScans, type ScanRecord } from '../store/scans';
 import { useToday } from '../ui/useToday';
 import { scanTitle, useBlobUrl } from './Scan';
-import { topInsight, type CoachAction } from '../lib/coach';
+import { allInsights, topInsights, type CoachAction, type Insight } from '../lib/coach';
 import { coachContext } from '../lib/coachContext';
 import { idToken, onAuth, type AuthUser } from '../store/sync';
 import { buildRecords } from '../lib/records';
@@ -16,22 +16,41 @@ import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { getUI, setUI, useUI } from '../ui/uiState';
 import { beginWorkout } from './Train';
+import { today } from '../lib/programs';
 
 const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
 
-/** The current coach tip, if any (shared by the header button and the panel). */
-function useInsight() {
+/** Re-render every few minutes: some tips depend on the time of day (food in the evening…). */
+function useClock(ms = 5 * 60e3): number {
+  const [t, setT] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setT(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return t;
+}
+
+/** The coach's current tips (shared by the header button and the panel). */
+function useInsights() {
   const s = useStore((x) => x);
   const book = useMemo(() => buildRecords(s.workouts), [s.workouts]);
-  const insight = useMemo(
-    () => topInsight({ workouts: s.workouts, templates: alive(s.templates), settings: s.settings, profile: s.profile, body: s.body, records: book, lookup: lookupExercise }, s.dismissed),
-    [s.workouts, s.templates, s.settings, s.profile, s.body, book, s.dismissed],
+  const entries = useFood();
+  const tg = useTargets(s.profile);
+  const clock = useClock();
+  const today = useToday();
+  const insights = useMemo(
+    () =>
+      topInsights(
+        { workouts: s.workouts, templates: alive(s.templates), settings: s.settings, profile: s.profile, body: s.body, records: book, lookup: lookupExercise, food: { entries, targets: { kcal: tg.kcal, protein: tg.protein } } },
+        s.dismissed,
+      ),
+    [s.workouts, s.templates, s.settings, s.profile, s.body, book, s.dismissed, entries, tg.kcal, tg.protein, Math.floor(clock / 9e5), today],
   );
-  return { insight, book };
+  return { insights, insight: insights[0] ?? null, book };
 }
 
 export function Spotr() {
-  const { insight, book } = useInsight();
+  const { insights, insight, book } = useInsights();
   const ui = useUI((u) => u);
   const active = useStore((x) => !!x.active);
   // on every tab; out of the way of full-screen flows (workout, camera, editors, summary)
@@ -39,14 +58,14 @@ export function Spotr() {
   return (
     <>
       {!hidden && <Bubble dot={!!insight} onTap={() => setUI({ spotr: true })} />}
-      <SpotrPanel insight={insight} book={book} />
+      <SpotrPanel insights={insights} book={book} />
     </>
   );
 }
 
 /** Spotr's button in the Train header (the floating button is there too). */
 export function SpotrButton() {
-  const { insight } = useInsight();
+  const { insight } = useInsights();
   return (
     <button
       aria-label={insight ? 'Open Spotr, you have a tip' : 'Open Spotr'}
@@ -121,7 +140,7 @@ interface Msg {
   text: string;
 }
 
-function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>; book: ReturnType<typeof buildRecords> }) {
+function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<typeof buildRecords> }) {
   const open = useUI((u) => u.spotr);
   const s = useStore((x) => x);
   const [why, setWhy] = useState(false);
@@ -130,7 +149,7 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
   const [pick, setPick] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   useEffect(() => onAuth(setUser), []);
-  useEffect(() => setWhy(false), [insight?.id]);
+  useEffect(() => setWhy(false), [insights[0]?.id]);
   // scans still in progress, or finished but not opened yet (there is no scan history)
   const pending = useScans().filter((r) => r.status !== 'done' || !r.seen);
   const entries = useFood();
@@ -181,6 +200,12 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
       case 'open-exercise':
         setUI({ exerciseId: a.exerciseId });
         break;
+      case 'open-food':
+        setUI({ foodDay: true });
+        break;
+      case 'open-detail':
+        setUI({ detailWork: true });
+        break;
     }
   };
 
@@ -219,28 +244,33 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
       </button>
 
       <div className="mt-4">
-      {insight ? (
-          <Card tone="sunk" className="p-4">
-            <p className="text-[15px] font-semibold text-ink leading-snug">{insight.text}</p>
-            {why && <p className="text-[13px] text-dim mt-2">Based on: {insight.basis}</p>}
-            <div className="mt-4 flex items-center gap-2">
-              {insight.action && (
-                <Button kind="primary" className="flex-1" onClick={() => act(insight.action!)}>
-                  {insight.action.label}
-                </Button>
-              )}
-              <Button kind="ghost" className={cx(!insight.action && 'flex-1')} onClick={() => dismiss(insight.id, insight.cooldownDays)}>
-                Not now
-              </Button>
-              {!why && (
-                <button aria-label="Why am I seeing this?" onClick={() => setWhy(true)} className="w-10 h-10 rounded-full flex items-center justify-center text-muted">
-                  <Info size={18} />
-                </button>
-              )}
+        {insights.length ? (
+          <Card tone="sunk" className="px-4 pt-3 pb-1">
+            <div className="flex items-center gap-2">
+              <span className="flex-1 text-[13px] font-semibold text-muted">{greeting(s.profile.name)}</span>
+              <button aria-label={why ? 'Hide why' : 'Why am I seeing these?'} aria-pressed={why} onClick={() => (play('select'), setWhy((v) => !v))} className={cx('w-8 h-8 -mr-1.5 rounded-full flex items-center justify-center', why ? 'text-accent-ink' : 'text-muted')}>
+                <Info size={17} />
+              </button>
             </div>
+            {insights.map((i, k) => (
+              <div key={i.id} className={cx('py-3', k > 0 && 'border-t border-rule')}>
+                <p className="text-[15px] font-semibold text-ink leading-snug">{i.text}</p>
+                {why && <p className="text-[12px] text-dim mt-1.5">Based on: {i.basis}</p>}
+                <div className="mt-2.5 flex items-center gap-2">
+                  {i.action && (
+                    <Button kind={k === 0 ? 'primary' : 'secondary'} size="sm" onClick={() => act(i.action!)}>
+                      {i.action.label}
+                    </Button>
+                  )}
+                  <Button kind="ghost" size="sm" className="!px-2.5 !text-muted" onClick={() => (play('remove'), dismiss(i.id, i.cooldownDays))}>
+                    Not now
+                  </Button>
+                </div>
+              </div>
+            ))}
           </Card>
         ) : (
-          <p className="text-[15px] text-muted">Nothing to flag right now. When your sessions show something worth acting on, it shows up here.</p>
+          <p className="text-[15px] text-muted">Nothing to flag right now. When your sessions or food show something worth acting on, it shows up here.</p>
         )}
       </div>
 
@@ -280,6 +310,29 @@ function SpotrPanel({ insight, book }: { insight: ReturnType<typeof topInsight>;
 // ---------- chat ----------
 
 const SUGGESTIONS = ['What should I eat to hit my protein today?', 'How do I break a plateau on bench?', 'What should I train today?', 'How do I stay consistent with the gym?'];
+
+/** "Good evening, Aditya" */
+function greeting(name: string | null | undefined, now = new Date()): string {
+  const h = now.getHours();
+  const part = h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  const first = (name ?? '').trim().split(/\s+/)[0];
+  return first ? `${part}, ${first}` : part;
+}
+
+/** Questions to start a chat with, from what's going on today. */
+function suggestionsFor(insights: Insight[], plannedToday: string | null): string[] {
+  const out: string[] = [];
+  for (const i of insights) {
+    if (i.id.startsWith('food:none') || i.id.startsWith('food:never')) out.push('Here’s what I’ve eaten today. Am I on track?');
+    else if (i.id.startsWith('food:protein:')) out.push('How do I close my protein gap tonight?');
+    else if (i.id.startsWith('session:')) out.push('How did today’s session go compared to last time?');
+    else if (i.id.startsWith('growth:') || i.id.startsWith('neglect:') || i.id.startsWith('balance:')) out.push('Which muscles am I under-training?');
+    else if (i.id.startsWith('stall:')) out.push('How do I break my plateau?');
+  }
+  if (plannedToday) out.push(`Coach me through today’s ${plannedToday}`);
+  out.push('How is my overall progress? What should I fix first?');
+  return [...new Set([...out, ...SUGGESTIONS])].slice(0, 4);
+}
 let saved: Msg[] = []; // the conversation survives closing and reopening the chat (not app restarts)
 
 /** Follow the on-screen keyboard: the visible height of the page. */
@@ -333,6 +386,14 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
   useEffect(() => onAuth(setUser), []);
   const food = useFood();
   const tg = useTargets(s.profile);
+  const coachIn = () => ({ workouts: s.workouts, templates: alive(s.templates), settings: s.settings, profile: s.profile, body: s.body, records: book, lookup: lookupExercise, food: { entries: food, targets: { kcal: tg.kcal, protein: tg.protein } } });
+  // what Spotr would flag right now: the chat raises the same things
+  const notes = () => allInsights(coachIn()).slice(0, 6).map((i) => i.text);
+  const starters = useMemo(() => {
+    const tdy = today(s.settings.schedule, alive(s.templates), s.workouts);
+    const planned = tdy.kind === 'train' && !tdy.doneToday ? alive(s.templates).find((t) => t.id === tdy.templateId)?.name ?? null : null;
+    return suggestionsFor(topInsights(coachIn(), {}), planned);
+  }, [s.workouts, s.templates, food, tg.kcal, tg.protein]);
   // a question handed over from elsewhere (e.g. the food day): send it once signed in
   useEffect(() => {
     const ask = getUI().chatAsk;
@@ -362,7 +423,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
       const res = await fetch(ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ context: coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book, { entries: food, targets: { kcal: tg.kcal, protein: tg.protein } }), messages: next.slice(-10) }),
+        body: JSON.stringify({ context: coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book, { entries: food, targets: { kcal: tg.kcal, protein: tg.protein } }, Date.now(), notes()), messages: next.slice(-10) }),
       });
       const data: any = await res.json().catch(() => ({}));
       if (res.ok) reply = typeof data.reply === 'string' && data.reply.trim() ? clean(data.reply) : 'I don’t have an answer for that.';
@@ -414,7 +475,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
           <div className="h-full flex flex-col justify-end">
             <p className="text-[14px] text-muted mb-3 px-1">Ask anything about training, food, recovery or habits. Try:</p>
             <div className="flex flex-col items-start gap-2">
-              {SUGGESTIONS.map((x) => (
+              {starters.map((x) => (
                 <button key={x} onClick={() => send(x)} className="btn max-w-full px-4 py-2.5 rounded-[14px] border border-rule bg-surface text-[14px] font-semibold text-ink text-left">
                   {x}
                 </button>

@@ -5,7 +5,8 @@ import { suggestProgression, weekStreak, workoutVolume } from '../history';
 import { normaliseSchedule, normaliseTemplate, PROGRAMS, programTemplates, recommendProgram, today } from '../programs';
 import { normaliseWorkout, plateMath, warmups } from '../session';
 import type { LoggedSet, SessionItem, Settings, Workout } from '../types';
-import { allInsights } from '../coach';
+import { allInsights, topInsights } from '../coach';
+import type { FoodEntry } from '../nutrition';
 import { fmtWeight, LB_PER_KG } from '../units';
 
 const DAY = 864e5;
@@ -221,6 +222,46 @@ describe('coach', () => {
     const stall = ins.find((i) => i.id.startsWith('stall:'))!;
     expect(stall.text).toBe('Bench Press has sat at 70 kg × 8 for three sessions. Try 72.5 kg for one top set.');
     expect(stall.basis).toContain('last 3');
+  });
+  const meal = (date: string, at: number, kcal: number, protein: number): FoodEntry => ({ id: 'f' + n++, date, at, dish: 'x', portion: '', factor: 1, kcal, protein, carbs: 0, fat: 0, scanId: null });
+  const withFood = (ws: Workout[], now: number, entries: FoodEntry[], over: Partial<typeof profile> = {}) => ({ ...base(ws, now), profile: { ...profile, name: 'Aditya Kumar', goal: 'muscle' as const, ...over }, food: { entries, targets: { kcal: 2800, protein: 150 } } });
+  it('asks about food when nothing is logged today, by name, and more firmly later in the day', () => {
+    const ws = [wk(new Date('2026-10-14T18:00:00').getTime(), [item('bench-press', [set(60, 8)])])];
+    const old = [meal('2026-10-13', new Date('2026-10-13T13:00:00').getTime(), 600, 30)];
+    const am = allInsights(withFood(ws, new Date('2026-10-16T12:00:00').getTime(), old)).find((i) => i.id.startsWith('food:none'))!;
+    expect(am.text).toBe('Nothing logged since Tuesday, Aditya. Without it there’s no way to know if you’re near 150 g protein. What have you eaten so far?');
+    const pm = allInsights(withFood(ws, new Date('2026-10-16T18:00:00').getTime(), old)).find((i) => i.id.startsWith('food:none'))!;
+    expect(pm.score).toBeGreaterThan(am.score);
+    expect(allInsights(withFood(ws, new Date('2026-10-16T09:00:00').getTime(), old)).some((i) => i.id.startsWith('food:none'))).toBe(false); // too early to nag
+    // never logged at all
+    expect(allInsights(withFood(ws, new Date('2026-10-16T12:00:00').getTime(), [])).find((i) => i.id.startsWith('food:never'))!.text).toContain('150 g protein target');
+  });
+  it('closes a protein gap in the evening with real foods and real numbers', () => {
+    const d = '2026-10-16';
+    const now = new Date(d + 'T19:00:00').getTime();
+    const ins = allInsights(withFood([wk(now - 2 * DAY, [item('bench-press', [set(60, 8)])])], now, [meal(d, now - 6 * 3600e3, 900, 40), meal(d, now - 2 * 3600e3, 700, 30)]));
+    const p = ins.find((i) => i.id.startsWith('food:protein:'))!;
+    expect(p.text).toBe('You’re at 70 of 150 g protein with the evening left. That’s a big gap: make dinner 150 g chicken breast or 200 g paneer (≈36–46 g) and add a whey shake (≈24 g).');
+    expect(p.action).toEqual({ kind: 'open-food', label: 'Open food' });
+  });
+  it('reviews a session finished today against the last one', () => {
+    const now = new Date('2026-10-16T19:00:00').getTime();
+    const prev = wk(now - 7 * DAY, [item('bench-press', [set(60, 8), set(60, 8)])], 't1');
+    const cur = wk(now - 2 * 3600e3, [item('bench-press', [set(65, 8), set(65, 8)])], 't1');
+    cur.name = 'Push Day';
+    const s = allInsights(withFood([cur, prev], now, [])).find((i) => i.id.startsWith('session:'))!;
+    expect(s.text).toBe('Good work, Aditya. Push Day: 2 sets, 1 record, 8% more volume than last time. Get 30–40 g protein in the next couple of hours.');
+  });
+  it('the panel shows one tip per kind: training, food, body…', () => {
+    const now = new Date('2026-10-16T19:00:00').getTime();
+    const ws = [3, 6, 9].map((d) => wk(now - d * DAY, [item('bench-press', [set(70, 8), set(70, 8)])]));
+    const top = topInsights(withFood(ws, now, []), {});
+    expect(new Set(top.map((i) => i.kind)).size).toBe(top.length);
+    expect(top.some((i) => i.kind === 'food')).toBe(true);
+    expect(top.some((i) => i.kind === 'train')).toBe(true);
+    // dismissing one brings up the next of a different kind, never two of the same
+    const again = topInsights(withFood(ws, now, []), { [top[0].id]: now + DAY });
+    expect(again.map((i) => i.id)).not.toContain(top[0].id);
   });
   it('push/pull imbalance uses real counts', () => {
     const now = new Date('2026-10-16T12:00:00').getTime();

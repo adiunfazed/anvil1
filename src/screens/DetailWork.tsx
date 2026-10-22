@@ -1,11 +1,12 @@
 /** Detail work: the small muscles most programs skip (neck, forearms, calves…), as quick finishers. */
-import { useState } from 'react';
-import { ChevronRight, Play, Plus, ShieldAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight, Play, Plus, ShieldAlert } from 'lucide-react';
 import { DETAIL_GROUPS, lastTrained, sinceLabel, type DetailGroup } from '../lib/detailWork';
 import { itemFromExercise, startWorkout } from '../lib/session';
 import { getState, lookupExercise, setActive, useStore } from '../store/store';
 import { flowFor, setStage } from '../store/sessionFlow';
-import { Button, Card, Sheet, toast } from '../ui/kit';
+import { Figure } from '../ui/Figure';
+import { Button, Card, cx, Sheet, toast } from '../ui/kit';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
@@ -67,9 +68,14 @@ export function DetailWork() {
   );
 }
 
+/** "Do this. Then that." → ["Do this.", "Then that."] */
+const steps = (how: string) => how.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
+
 function GroupSheet({ g, onClose }: { g: DetailGroup | null; onClose: () => void }) {
   const active = useStore((s) => !!s.active);
   const ws = useStore((s) => s.workouts);
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => setOpen(null), [g?.key]);
   return (
     <Sheet
       open={!!g}
@@ -110,21 +116,45 @@ function GroupSheet({ g, onClose }: { g: DetailGroup | null; onClose: () => void
             {g.exercises.map((e) => {
               const ex = lookupExercise(e.id);
               if (!ex) return null;
+              const isOpen = open === e.id;
               return (
-                <div key={e.id} className="py-3">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-[15px] font-bold text-ink min-w-0">{ex.name}</span>
-                    <span className="text-[14px] font-semibold text-ink num shrink-0">
-                      {e.sets} × {e.label}
+                <div key={e.id}>
+                  <button onClick={() => (play('select'), setOpen(isOpen ? null : e.id))} aria-expanded={isOpen} className="w-full flex items-center gap-3 py-3 text-left">
+                    <span className="w-14 h-12 shrink-0 rounded-[10px] bg-sunk flex items-center justify-center overflow-hidden">
+                      <Figure id={e.id} size={56} decorative />
                     </span>
-                  </div>
-                  {e.note && <div className="text-[12px] font-semibold text-accent-ink mt-0.5">{e.note}</div>}
-                  {ex.cue && <p className="text-[13px] text-muted mt-1 leading-snug">{ex.cue}</p>}
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="text-[15px] font-bold text-ink min-w-0">{ex.name}</span>
+                        <span className="text-[14px] font-semibold text-ink num shrink-0">
+                          {e.sets} × {e.label}
+                        </span>
+                      </span>
+                      {e.note && <span className="block text-[12px] font-semibold text-accent-ink mt-0.5">{e.note}</span>}
+                      {!isOpen && ex.cue && <span className="block text-[13px] text-muted mt-0.5 leading-snug">{ex.cue}</span>}
+                    </span>
+                    <ChevronDown size={18} className={cx('text-dim shrink-0 transition-transform', isOpen && 'rotate-180')} />
+                  </button>
+                  {isOpen && (
+                    <div className="pb-4 fade-in">
+                      <div className="rounded-[16px] bg-sunk flex justify-center pt-2 px-2">
+                        <Figure id={e.id} size={232} animate />
+                      </div>
+                      <ol className="mt-3 flex flex-col gap-1.5">
+                        {steps(ex.how ?? ex.cue ?? '').map((c, i) => (
+                          <li key={i} className="flex gap-2.5 text-[14px] text-ink leading-snug">
+                            <span className="w-5 h-5 rounded-full bg-sunk text-[11px] font-bold text-muted flex items-center justify-center shrink-0 num mt-px">{i + 1}</span>
+                            <span>{c}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
-          <p className="text-[12px] text-dim mt-2">Weights start from what you used last time. Every set logs like any other workout.</p>
+          <p className="text-[12px] text-dim mt-2">Tap an exercise for its diagram and how to do it. Weights start from what you used last time.</p>
         </>
       )}
     </Sheet>

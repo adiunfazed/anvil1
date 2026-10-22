@@ -72,7 +72,8 @@ export function stepKg(section: Section, unit: Unit): number {
 export function suggestProgression(ws: Workout[], exerciseId: string, section: Section, unit: Unit, excludeWorkoutId?: string): Suggestion | null {
   const last = lastItem(ws, exerciseId, excludeWorkoutId);
   if (!last || last.item.mode === 'time') return null;
-  const working = last.item.sets.filter((s) => !s.warmup);
+  // drop sets go to failure on purpose: judge progress on the straight sets
+  const working = last.item.sets.filter((s) => !s.warmup && !s.drop);
   if (working.length === 0) return null;
   for (const s of working) {
     if (!countable(s)) return null; // a set was skipped

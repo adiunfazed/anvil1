@@ -402,7 +402,7 @@ export function buildCsv(): string {
           d.toTimeString().slice(0, 5),
           w.name,
           it.name,
-          s.warmup ? 'W' : String(++n),
+          s.warmup ? 'W' : s.drop ? 'D' : String(++n),
           s.warmup ? 'yes' : 'no',
           s.weight === null ? '' : String(Math.round(s.weight * 100) / 100),
           s.weight === null ? '' : String(Math.round(s.weight * LB_PER_KG * 10) / 10),

@@ -8,14 +8,15 @@ export function blankSet(planWeight: number | null, planReps: number | null, wei
 }
 
 /** Build a session item. Weight defaults: plan → same set last time → 0 for bodyweight → empty. Never invented. */
-export function itemFromExercise(ex: Exercise, ws: Workout[], plan?: { weight: number | null; reps: number | null }[], rest?: number, group: string | null = null, note = ''): SessionItem {
+export function itemFromExercise(ex: Exercise, ws: Workout[], plan?: { weight: number | null; reps: number | null; drop?: boolean }[], rest?: number, group: string | null = null, note = ''): SessionItem {
   const last = lastItem(ws, ex.id);
   const lastWorking = last ? last.item.sets.filter((s) => s.done && !s.warmup) : [];
-  const planSets = plan && plan.length ? plan : lastWorking.length ? lastWorking.map((s) => ({ weight: s.weight, reps: s.reps })) : [{ weight: null, reps: null }, { weight: null, reps: null }, { weight: null, reps: null }];
+  const planSets = plan && plan.length ? plan : lastWorking.length ? lastWorking.map((s) => ({ weight: s.weight, reps: s.reps, drop: s.drop })) : [{ weight: null, reps: null }, { weight: null, reps: null }, { weight: null, reps: null }];
   const sets = planSets.map((p, i) => {
     const prevW = lastWorking[i]?.weight ?? lastWorking[lastWorking.length - 1]?.weight ?? null;
     const w = p.weight ?? prevW ?? (ex.equipment === 'bodyweight' ? 0 : null);
-    return blankSet(p.weight, p.reps, w);
+    const b = blankSet(p.weight, p.reps, w);
+    return p.drop && i > 0 ? { ...b, drop: true } : b;
   });
   return { uid: uid(), exerciseId: ex.id, name: ex.name, section: ex.section, mode: ex.mode, rest: rest ?? ex.rest ?? 90, group, note, sets };
 }
@@ -43,6 +44,7 @@ export function cleanSet(s: any): LoggedSet {
     done: s?.done === true,
     doneAt: cleanNum(s?.doneAt, 0, 1e13),
     warmup: s?.warmup === true,
+    ...(s?.drop === true && s?.warmup !== true ? { drop: true } : {}),
     rpe: cleanNum(s?.rpe, ...LIMITS.rpe, 0.5),
     note: typeof s?.note === 'string' ? s.note.slice(0, 200) : '',
   };
@@ -77,6 +79,61 @@ export function normaliseWorkout(raw: any): Workout | null {
 }
 
 /** Superset rule: rest only after the LAST exercise of a group. Returns the next item uid to do instead, if any. */
+/** The drop set straight after this set, if there is one still to do (no rest before it). */
+export function dropNext(w: Workout, itemUid: string, setUid: string): LoggedSet | null {
+  const it = w.items.find((i) => i.uid === itemUid);
+  if (!it) return null;
+  const i = it.sets.findIndex((s) => s.uid === setUid);
+  const nxt = it.sets[i + 1];
+  return i >= 0 && nxt && nxt.drop && !nxt.done ? nxt : null;
+}
+
+/** A drop set's starting weight: about 20% lighter than the set before, on the user's plate step. */
+export function dropWeight(fromKg: number | null, unit: Unit): number | null {
+  if (fromKg === null || fromKg <= 0) return fromKg;
+  const step = unit === 'kg' ? 2.5 : 5;
+  const d = Math.max(step, roundTo(toDisplay(fromKg, unit) * 0.8, step));
+  return d >= toDisplay(fromKg, unit) ? fromKg : fromDisplay(d, unit);
+}
+
+/**
+ * Move an exercise one place up or down. Supersets stay together: a superset moves as one block,
+ * an exercise inside a superset swaps places within it, and a single exercise steps over a whole
+ * superset rather than splitting it. Returns the new order (the same array if nothing can move).
+ */
+export function moveItem(items: SessionItem[], idx: number, dir: -1 | 1): SessionItem[] {
+  const it = items[idx];
+  if (!it) return items;
+  const block = (i: number): [number, number] => {
+    const g = items[i].group;
+    let a = i,
+      b = i;
+    if (g) {
+      while (a > 0 && items[a - 1].group === g) a--;
+      while (b < items.length - 1 && items[b + 1].group === g) b++;
+    }
+    return [a, b];
+  };
+  const nb = items[idx + dir];
+  // inside a superset: swap with the partner next to it
+  if (it.group && nb && nb.group === it.group) {
+    const out = items.slice();
+    [out[idx], out[idx + dir]] = [out[idx + dir], out[idx]];
+    return out;
+  }
+  // the block that moves (this exercise, or its whole superset) and the block it steps over
+  const [a, b] = block(idx);
+  const edge = dir < 0 ? a - 1 : b + 1;
+  if (edge < 0 || edge >= items.length) return items;
+  const [c, d] = block(edge);
+  const moving = items.slice(a, b + 1);
+  const over = items.slice(c, d + 1);
+  const out = items.slice();
+  if (dir < 0) out.splice(c, b - c + 1, ...moving, ...over);
+  else out.splice(a, d - a + 1, ...over, ...moving);
+  return out;
+}
+
 export function supersetNext(w: Workout, itemUid: string): string | null {
   const idx = w.items.findIndex((i) => i.uid === itemUid);
   const it = w.items[idx];

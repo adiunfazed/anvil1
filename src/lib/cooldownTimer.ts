@@ -3,7 +3,7 @@
  * phone that sleeps mid-stretch catches up correctly when it wakes, and only time actually spent
  * in a hold is counted as stretched.
  */
-import { READY_S, SWITCH_S, type StretchStep } from './stretches';
+import { kegelSeconds, READY_S, SWITCH_S, type StretchStep } from './stretches';
 
 export type PhaseKind = 'ready' | 'switch' | 'hold';
 export interface Phase {
@@ -117,6 +117,27 @@ export class CooldownTimer {
     if (this.finished) return;
     const from = this.phases[this.idx].step;
     for (const p of this.phases) if (p.kind === 'hold' && p.step >= from && !this.steps[p.step].stretch.pulse) p.ms = seconds * 1000;
+  }
+
+  /**
+   * Change the squeeze length of guided moves (Kegels) from the current step on. In the middle of
+   * one, what was held so far counts and the set starts again from the first squeeze.
+   */
+  setSqueeze(seconds: number, now: number) {
+    if (this.finished) return;
+    const cur = this.phases[this.idx];
+    for (const p of this.phases) {
+      const st = this.steps[p.step];
+      if (p.kind !== 'hold' || p.step < cur.step || !st.stretch.pulse) continue;
+      st.pulse = seconds;
+      st.hold = kegelSeconds(seconds);
+      p.ms = st.hold * 1000;
+    }
+    if (cur.kind === 'hold' && this.steps[cur.step].stretch.pulse) {
+      this.heldMs += Math.max(0, (this.pausedAt ?? now) - this.start);
+      this.start = now;
+      if (this.pausedAt !== null) this.pausedAt = now;
+    }
   }
 
   /** Skip: from a get-ready, start the hold now; from a hold, go to the next stretch. */
