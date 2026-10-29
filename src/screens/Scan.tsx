@@ -1,9 +1,9 @@
 /** Spotr scanner screens: one scan's result, and the food day view. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, MessageCircle, Plus, RotateCcw, Trash2, WifiOff } from 'lucide-react';
-import { dayGoal, dayTotals, dayXP, FOOD_XP, KCAL_BAND, PORTIONS, proteinStreak, scaled, type FoodEntry } from '../lib/nutrition';
+import { dayGoal, dayTotals, dayXP, FOOD_XP, KCAL_BAND, PORTIONS, proteinStreak, scaled } from '../lib/nutrition';
 import { dayKey } from '../lib/streak';
-import { recentDishes, removeFood, setTargetOverride, useFood, useTargets } from '../store/food';
+import { removeFood, setTargetOverride, useFood, useTargets } from '../store/food';
 import { closeScan, deleteScan, markSeen, POSE_LABEL, retryScan, saveToProgress, useScans, type ScanRecord } from '../store/scans';
 import { useStore } from '../store/store';
 import { Button, Card, Confirm, cx, IconButton, Screen, Sheet, TextInput, toast } from '../ui/kit';
@@ -179,7 +179,7 @@ function FoodResult({ r, close }: { r: ScanRecord; close: () => void }) {
           onClick={() => {
             logFood({ date: dayKey(r.at), at: r.at, dish: f.dish, portion: f.portion, factor, ...t, scanId: null });
             close();
-            setTimeout(() => setUI({ foodDay: true }), 0);
+            setTimeout(() => setUI({ tab: 'body', bodySeg: 'today' }), 0);
           }}
         >
           Log it
@@ -247,7 +247,7 @@ function PhysiqueResult({ r, close }: { r: ScanRecord; close: () => void }) {
             setSaving(true);
             try {
               await saveToProgress(r.id);
-              toast('Saved to progress');
+              toast('Saved to your photos');
               close();
             } catch {
               setSaving(false);
@@ -255,7 +255,7 @@ function PhysiqueResult({ r, close }: { r: ScanRecord; close: () => void }) {
             }
           }}
         >
-          Save to progress
+          Save to my photos
         </Button>
         <Button kind="ghost" onClick={close}>
           Discard
@@ -277,7 +277,6 @@ export function FoodDay() {
   const todayK = useToday();
   const [date, setDate] = useState(todayK);
   const [edit, setEdit] = useState(false);
-  const [add, setAdd] = useState(false);
   // opening shows today; while open, a midnight rollover moves "today" along with it
   const wasToday = useRef(true);
   useEffect(() => {
@@ -294,15 +293,12 @@ export function FoodDay() {
   const xp = dayXP(entries, date, current);
   const streak = proteinStreak(entries, current, todayK);
   const list = entries.filter((e) => e.date === date).sort((a, b) => a.at - b.at);
-  const recent = recentDishes(entries, 5);
   const shift = (n: number) => {
     const d = new Date(date + 'T12:00');
     d.setDate(d.getDate() + n);
     const k = dayKey(d);
     if (k <= todayK) setDate(k);
   };
-  const at = () => (today ? Date.now() : new Date(date + 'T12:00').getTime());
-  const relog = (e: FoodEntry) => logFood({ date, at: at(), dish: e.dish, portion: e.portion, factor: e.factor, kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat, scanId: null });
 
   // what's left today, in plain words
   const left: string[] = [];
@@ -364,8 +360,8 @@ export function FoodDay() {
       )}
 
       <div className={cx('mt-4 grid gap-2', ENDPOINT && today ? 'grid-cols-2' : 'grid-cols-1')}>
-        <Button onClick={() => setAdd(true)}>
-          <Plus size={17} /> Add food
+        <Button kind="primary" onClick={() => setUI({ logFood: date })}>
+          <Plus size={17} strokeWidth={2.6} /> Log food
         </Button>
         {ENDPOINT && today && (
           <Button onClick={() => setUI({ spotrChat: true, chatAsk: ASK })}>
@@ -376,7 +372,7 @@ export function FoodDay() {
 
       <div className="mt-4">
         {list.length === 0 ? (
-          <p className="text-[14px] text-dim text-center py-6">Nothing logged{today ? ' yet today' : ''}. Scan a meal from Spotr, or add it yourself.</p>
+          <p className="text-[14px] text-dim text-center py-6">Nothing logged{today ? ' yet today' : ''}.</p>
         ) : (
           <div className="divide-y divide-rule">
             {list.map((e) => (
@@ -398,27 +394,6 @@ export function FoodDay() {
         )}
       </div>
 
-      {recent.length > 0 && (
-        <div className="mt-5">
-          <div className="text-[13px] font-semibold text-muted mb-1">Log again</div>
-          <div className="divide-y divide-rule">
-            {recent.map((e) => (
-              <button key={e.id} onClick={() => relog(e)} className="btn w-full flex items-center gap-3 py-2.5 text-left">
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[14px] font-semibold text-ink truncate">{e.dish}</span>
-                  <span className="block text-[12px] text-dim num">
-                    {e.kcal} kcal · {e.protein} g protein
-                  </span>
-                </span>
-                <span className="w-8 h-8 rounded-full bg-sunk border border-rule flex items-center justify-center text-accent shrink-0" aria-hidden>
-                  <Plus size={16} />
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="mt-5 flex items-start justify-between gap-3 px-1">
         <p className="text-[12px] text-dim leading-snug">
           {tg.own ? 'Your own targets.' : tg.basis || 'Add weight, height and birth year in your profile for targets.'} Photo values are estimates. Food XP: protein at 90%+ of target, calories within 10%, 2+ meals logged.
@@ -428,7 +403,6 @@ export function FoodDay() {
         </button>
       </div>
       <TargetsSheet open={edit} onOpenChange={setEdit} kcal={tg.kcal} protein={tg.protein} />
-      <AddFoodSheet open={add} onOpenChange={setAdd} onSave={(e) => logFood({ ...e, date, at: at(), portion: '', factor: 1, scanId: null })} />
     </Sheet>
   );
 }
@@ -465,14 +439,14 @@ function Bar({ label, v, target, unit, band }: { label: string; v: number; targe
   );
 }
 
-function AddFoodSheet({ open, onOpenChange, onSave }: { open: boolean; onOpenChange: (v: boolean) => void; onSave: (e: { dish: string; kcal: number; protein: number; carbs: number; fat: number }) => void }) {
+export function AddFoodSheet({ open, onOpenChange, onSave, initialName = '' }: { open: boolean; onOpenChange: (v: boolean) => void; onSave: (e: { dish: string; kcal: number; protein: number; carbs: number; fat: number }) => void; initialName?: string }) {
   const [name, setName] = useState('');
   const [k, setK] = useState('');
   const [p, setP] = useState('');
   const [c, setC] = useState('');
   const [f, setF] = useState('');
   useEffect(() => {
-    if (open) (setName(''), setK(''), setP(''), setC(''), setF(''));
+    if (open) (setName(initialName.slice(0, 60)), setK(''), setP(''), setC(''), setF(''));
   }, [open]);
   const n = (s: string, hi: number) => {
     const v = Number(s);
@@ -494,7 +468,7 @@ function AddFoodSheet({ open, onOpenChange, onSave }: { open: boolean; onOpenCha
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Add food"
+      title="Enter it yourself"
       footer={
         <Button kind="primary" size="lg" className="w-full" disabled={!ok} onClick={() => (onSave({ dish: name.trim().slice(0, 60), kcal, protein, carbs, fat }), back())}>
           Log it

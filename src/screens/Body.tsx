@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Lock, Plus, Trash2, Columns2 } from 'lucide-react';
+import { Camera, Lock, Plus, ScanLine, Trash2, Columns2 } from 'lucide-react';
 import { dayKey } from '../lib/history';
 import type { BodyEntry, Unit } from '../lib/types';
 import { cleanNum, fmtBody, fromDisplay, LB_PER_KG, other, toDisplay } from '../lib/units';
 import { addPhoto, deletePhoto, listPhotos, shrink, type Photo } from '../store/photos';
-import { POSE_LABEL, type Pose } from '../store/scans';
+import { POSE_LABEL, startScan, type Pose } from '../store/scans';
+import { onAuth, type AuthUser } from '../store/sync';
 import { alive, deleteDoc, getState, putDoc, saveProfile, useStore } from '../store/store';
 import { Button, Card, Confirm, Empty, H2, Label, Sheet, TextInput, toast } from '../ui/kit';
 import { LineChart } from '../ui/Chart';
@@ -17,6 +18,7 @@ const MEAS: { key: 'chestCm' | 'armsCm' | 'waistCm' | 'thighsCm'; label: string 
   { key: 'waistCm', label: 'Waist' },
   { key: 'thighsCm', label: 'Thighs' },
 ];
+const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
 const lenUnit = (u: Unit) => (u === 'kg' ? 'cm' : 'in');
 const toLen = (cm: number, u: Unit) => (u === 'kg' ? cm : cm / 2.54);
 const fromLen = (v: number, u: Unit) => (u === 'kg' ? v : v * 2.54);
@@ -202,6 +204,9 @@ function Photos() {
     setCmp(null);
   }, [view?.id]);
   const input = useRef<HTMLInputElement>(null);
+  const scanIn = useRef<HTMLInputElement>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  useEffect(() => onAuth(setUser), []);
   const refresh = async () => {
     try {
       const p = await listPhotos();
@@ -214,15 +219,44 @@ function Photos() {
   };
   useEffect(() => {
     void refresh();
+    const on = () => void refresh();
+    window.addEventListener('anvil:photos', on);
+    return () => window.removeEventListener('anvil:photos', on);
   }, []);
   return (
     <section>
       <div className="flex items-end justify-between mb-3">
-        <h2 className="display text-[17px] text-ink">Photos</h2>
-        <span className="text-[12px] text-dim flex items-center gap-1">
-          <Lock size={11} /> this phone only
-        </span>
+        <div>
+          <h2 className="display text-[17px] text-ink">Photos</h2>
+          <span className="text-[12px] text-dim flex items-center gap-1 mt-0.5">
+            <Lock size={11} /> this phone only
+          </span>
+        </div>
+        {ENDPOINT && (
+          <button onClick={() => (user ? scanIn.current?.click() : toast('Sign in to have Spotr check a photo'))} className="btn h-9 px-3 rounded-full bg-sunk border border-rule text-[13px] font-semibold text-ink inline-flex items-center gap-1.5">
+            <ScanLine size={15} className="text-accent" /> Spotr check
+          </button>
+        )}
       </div>
+      <input
+        ref={scanIn}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        aria-label="Progress photo for Spotr"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            const id = await startScan(f);
+            if (!navigator.onLine) toast('Saved. It’ll be analysed when you’re connected.');
+            setUI({ scanId: id });
+          } catch {
+            toast('That photo couldn’t be opened. Try another.');
+          }
+        }}
+      />
       <div className="grid grid-cols-3 gap-2">
         <button onClick={() => input.current?.click()} className="btn aspect-[3/4] rounded-[12px] bg-surface text-ink font-semibold flex flex-col items-center justify-center gap-1.5 text-muted text-[13px]">
           <Camera size={20} /> Add

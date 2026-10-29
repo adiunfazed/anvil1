@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type Tab = 'train' | 'workouts' | 'progress' | 'you';
+export type Tab = 'train' | 'workouts' | 'body' | 'you';
 
 export interface UI {
   tab: Tab;
@@ -12,7 +12,8 @@ export interface UI {
   splitWizard: boolean;
   streakSheet: boolean;
   rankSheet: boolean;
-  progressSeg: 'overview' | 'lifts' | 'body';
+  /** Body tab: today's food, water and sleep, or bodyweight, measurements and photos */
+  bodySeg: 'today' | 'body';
   runner: boolean;
   summaryId: string | null;
   builderId: string | null; // template id being edited
@@ -34,12 +35,14 @@ export interface UI {
   cooldown: { workoutId: string | null } | null;
   /** detail work (neck, forearms, calves…) */
   detailWork: boolean;
+  /** the Log food sheet, open for this day (YYYY-MM-DD) */
+  logFood: string | null;
 }
 
 let ui: UI = {
   tab: 'train',
   workoutsSeg: 'workouts',
-  progressSeg: 'overview',
+  bodySeg: 'today',
   runner: false,
   summaryId: null,
   builderId: null,
@@ -59,6 +62,7 @@ let ui: UI = {
   chatAsk: null,
   cooldown: null,
   detailWork: false,
+  logFood: null,
 };
 const ls = new Set<() => void>();
 

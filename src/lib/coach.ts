@@ -9,6 +9,7 @@ import { mondayIndex, templateSummary, today } from './programs';
 import { dayGoal, dayTotals, type DayGoal, type FoodEntry } from './nutrition';
 import { DETAIL_GROUPS, lastTrained } from './detailWork';
 import { dayKey } from './streak';
+import { fmtSleep, fmtWater, sleepSummary, type SleepNight } from './daily';
 import type { BodyEntry, Exercise, Profile, Section, Settings, Template, Workout } from './types';
 import { fmtBody, fmtWeight } from './units';
 
@@ -16,14 +17,14 @@ export type CoachAction =
   | { kind: 'start-template'; templateId: string; label: string }
   | { kind: 'open-template'; templateId: string; label: string }
   | { kind: 'open-workouts'; label: string }
-  | { kind: 'open-progress'; label: string }
+  | { kind: 'open-session'; workoutId: string; label: string }
   | { kind: 'open-body'; label: string }
   | { kind: 'open-exercise'; exerciseId: string; label: string }
-  | { kind: 'open-food'; label: string }
+  | { kind: 'open-food'; label: string; /** open the Log food sheet, not just the Body tab */ log?: boolean }
   | { kind: 'open-detail'; label: string };
 
 /** What an insight is about. The panel shows at most one of each, so it covers the whole picture. */
-export type InsightKind = 'train' | 'food' | 'body' | 'record';
+export type InsightKind = 'train' | 'food' | 'body' | 'recovery' | 'record';
 
 export interface Insight {
   id: string; // stable per message instance; used for dismissals
@@ -45,6 +46,9 @@ export interface CoachInput {
   lookup: (id: string) => Exercise | undefined;
   /** the food log and today's targets, when the app has them */
   food?: { entries: FoodEntry[]; targets: DayGoal };
+  /** water drunk today and today's target, in ml */
+  water?: { ml: number; target: number };
+  sleep?: SleepNight[];
   now?: number;
 }
 
@@ -70,6 +74,7 @@ export function allInsights(inp: CoachInput): Insight[] {
   const first = (inp.profile.name ?? '').trim().split(/\s+/)[0] ?? '';
   const hour = new Date(now).getHours();
   out.push(...foodInsights(inp, now, first, hour, done));
+  out.push(...recoveryInsights(inp, now, hour));
 
   // ---- first session ----
   if (done.length === 0) {
@@ -174,7 +179,7 @@ export function allInsights(inp: CoachInput): Insight[] {
       score: 55,
       text: `You've done ${push} push sets and ${pull} pull sets this week.`,
       basis: 'Push = chest, shoulder and triceps sets. Pull = back, lat and biceps sets. Monday to today.',
-      action: { kind: 'open-progress', label: 'See sets per muscle' },
+      action: null,
       cooldownDays: 3,
     });
   }
@@ -238,7 +243,7 @@ export function allInsights(inp: CoachInput): Insight[] {
       score: 40,
       text: `${recent.length} record${recent.length > 1 ? 's' : ''} this week: ${list}.`,
       basis: 'Sets that beat your previous best in the last 7 days.',
-      action: { kind: 'open-progress', label: 'See records' },
+      action: null,
       cooldownDays: 7,
     });
   }
@@ -313,7 +318,7 @@ export function allInsights(inp: CoachInput): Insight[] {
       score: fresh ? 76 : 50,
       text: `${first ? `Good work, ${first}. ` : 'Good work. '}${lastW.name}: ${sets} set${sets === 1 ? '' : 's'}${recs ? `, ${recs} record${recs === 1 ? '' : 's'}` : ''}${vs}.${eat}`,
       basis: prev ? `Today's ${lastW.name} compared with ${new Date(prev.startedAt).toDateString()}: ${Math.round(vol)} kg vs ${Math.round(pv)} kg moved.` : `Today's ${lastW.name}.`,
-      action: { kind: 'open-progress', label: 'See progress' },
+      action: { kind: 'open-session', workoutId: lastW.id, label: 'See session' },
       cooldownDays: 1,
       kind: 'train',
     });
@@ -356,7 +361,7 @@ export function allInsights(inp: CoachInput): Insight[] {
           score: 57,
           text: `Last 7 days: ${top.sets} ${top.name} sets but only ${low.sets} for ${low.name}. About 10 hard sets a week is what makes a muscle grow.`,
           basis: 'Working sets per muscle group in the last 7 days.',
-          action: { kind: 'open-progress', label: 'See sets per muscle' },
+          action: null,
           cooldownDays: 3,
           kind: 'body',
         });
@@ -414,6 +419,49 @@ function finish(out: Insight[]): Insight[] {
   return out.sort((a, b) => b.score - a.score);
 }
 
+/** Sleep and water: the recovery side of growing. */
+function recoveryInsights(inp: CoachInput, now: number, hour: number): Insight[] {
+  const out: Insight[] = [];
+  const tk = dayKey(now);
+  if (inp.sleep) {
+    const s = sleepSummary(inp.sleep, tk);
+    if (s.lastNight !== null && s.lastNight < 6) {
+      out.push({
+        id: `sleep:short:${tk}`,
+        score: 68,
+        text: `${fmtSleep(s.lastNight)} of sleep last night. Train if you planned to, but leave the heavy singles for another day, and aim for 8 hours tonight: that's when muscle gets repaired.`,
+        basis: `Sleep logged for last night: ${fmtSleep(s.lastNight)}.`,
+        action: { kind: 'open-food', label: 'Open Body' },
+        cooldownDays: 1,
+        kind: 'recovery',
+      });
+    } else if (s.avg !== null && s.avg < 7) {
+      out.push({
+        id: `sleep:avg:${tk}`,
+        score: 54,
+        text: `Your sleep averaged ${fmtSleep(s.avg)} over the last week. 7–9 hours is where recovery and muscle growth happen; an earlier, fixed bedtime is the easiest fix.`,
+        basis: `${s.logged} nights logged in the last 7.`,
+        action: { kind: 'open-food', label: 'Open Body' },
+        cooldownDays: 3,
+        kind: 'recovery',
+      });
+    }
+  }
+  if (inp.water && hour >= 16 && inp.water.ml < inp.water.target * 0.5) {
+    const left = inp.water.target - inp.water.ml;
+    out.push({
+      id: `water:${tk}:${hour >= 19 ? 'late' : 'pm'}`,
+      score: 52,
+      text: `${inp.water.ml ? `${fmtWater(inp.water.ml)} of water so far` : 'No water logged yet'} today, out of ${fmtWater(inp.water.target)}. Even mild dehydration costs strength: drink about ${fmtWater(Math.round(left / 250) * 250)} more, spread out.`,
+      basis: `Water logged today against your target (about 35 ml per kg of bodyweight, more on training days).`,
+      action: { kind: 'open-food', label: 'Open Body' },
+      cooldownDays: 0.25,
+      kind: 'recovery',
+    });
+  }
+  return out;
+}
+
 /** Food: logged today? enough protein and calories for the goal? Time-of-day aware. */
 function foodInsights(inp: CoachInput, now: number, first: string, hour: number, done: Workout[]): Insight[] {
   const f = inp.food;
@@ -432,7 +480,7 @@ function foodInsights(inp: CoachInput, now: number, first: string, hour: number,
         score: 62,
         text: `Training is only half of growing. Log what you eat today${g.protein ? ` and Spotr will track it against your ${g.protein} g protein target` : ''}.`,
         basis: 'No food logged yet.',
-        action: { kind: 'open-food', label: 'Log food' },
+        action: { kind: 'open-food', label: 'Log food', log: true },
         cooldownDays: 1,
         kind: 'food',
       });
@@ -446,7 +494,7 @@ function foodInsights(inp: CoachInput, now: number, first: string, hour: number,
         score: hour >= 16 ? 78 : 66,
         text: `Nothing logged${since}${you}. Without it ${why}. What have you eaten so far?`,
         basis: `No food entries for ${tk}. Last entry: ${lastDate}.`,
-        action: { kind: 'open-food', label: 'Log food' },
+        action: { kind: 'open-food', label: 'Log food', log: true },
         cooldownDays: 0.25,
         kind: 'food',
       });

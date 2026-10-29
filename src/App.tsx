@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChartNoAxesColumnIncreasing, CircleUserRound, ClipboardList, RefreshCw, X } from 'lucide-react';
+import { CircleUserRound, ClipboardList, PersonStanding, RefreshCw, X } from 'lucide-react';
 import { useNow } from './store/rest';
 import { fmtDuration } from './lib/units';
 import { useRegisterSW } from 'virtual:pwa-register/react';
@@ -11,7 +11,6 @@ import { getUI, setUI, useUI, type Tab } from './ui/uiState';
 import { Onboarding } from './screens/Onboarding';
 import { TrainTab } from './screens/Train';
 import { WorkoutsTab } from './screens/Workouts';
-import { ProgressTab } from './screens/Progress';
 import { YouTab } from './screens/You';
 import { Celebration, Runner } from './screens/Runner';
 import { Summary } from './screens/Summary';
@@ -25,6 +24,7 @@ import { HandsFree } from './screens/HandsFree';
 import { FoodDay, ScanScreen } from './screens/Scan';
 import { CoolDown } from './screens/CoolDown';
 import { DetailWork } from './screens/DetailWork';
+import { BodyTab, LogFood } from './screens/BodyTab';
 
 export function App() {
   const theme = useStore((s) => s.settings.theme);
@@ -107,7 +107,7 @@ function Shell() {
         <div key={tab} className="fade-in pb-24">
           {tab === 'train' && <TrainTab />}
           {tab === 'workouts' && <WorkoutsTab />}
-          {tab === 'progress' && <ProgressTab />}
+          {tab === 'body' && <BodyTab />}
           {tab === 'you' && <YouTab />}
         </div>
       </main>
@@ -123,6 +123,7 @@ function Shell() {
       <HandsFree />
       <ScanScreen />
       <FoodDay />
+      <LogFood />
       <CoolDown />
       <DetailWork />
       <Celebration />
@@ -146,7 +147,7 @@ function BarbellIcon({ size = 24, strokeWidth = 2 }: { size?: number | string; s
 const TABS: { key: Tab; label: string; icon: React.ComponentType<{ size?: number | string; strokeWidth?: number | string }> }[] = [
   { key: 'train', label: 'Train', icon: BarbellIcon },
   { key: 'workouts', label: 'Workouts', icon: ClipboardList },
-  { key: 'progress', label: 'Progress', icon: ChartNoAxesColumnIncreasing },
+  { key: 'body', label: 'Body', icon: PersonStanding },
   { key: 'you', label: 'You', icon: CircleUserRound },
 ];
 

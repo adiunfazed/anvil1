@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { CalendarDays, Check, ChevronRight, Moon, PersonStanding, Play, Plus, Repeat2, ScanLine, Target } from 'lucide-react';
+import { Accessibility, CalendarDays, Check, ChevronRight, Moon, Play, Plus, Repeat2, ScanLine, Target } from 'lucide-react';
 import { sessionsInWeek, workoutSets, workoutVolume, weekStreak } from '../lib/history';
 import { DAY_SHORT, mondayIndex, templateSummary, today } from '../lib/programs';
 import { startWorkout } from '../lib/session';
@@ -260,7 +260,7 @@ function ToolsCard() {
   return (
     <Card className="mt-3 divide-y divide-rule overflow-hidden">
       {row(<ScanLine size={22} />, 'Hands-free', 'Push-ups, squats, pull-ups and more, counted by your camera', () => setUI({ handsFree: true }))}
-      {row(<PersonStanding size={22} />, 'Stretch', 'Guided cool-down, quick or full body', () => setUI({ cooldown: { workoutId: null } }))}
+      {row(<Accessibility size={22} />, 'Stretch', 'Guided cool-down, quick or full body', () => setUI({ cooldown: { workoutId: null } }))}
       {row(<Target size={22} />, 'Detail work', 'Neck, forearms, calves and the muscles most programs skip', () => setUI({ detailWork: true }))}
     </Card>
   );

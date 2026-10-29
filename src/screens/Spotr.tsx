@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, Camera, ChevronRight, Image as ImageIcon, Info, Lock, MessageCircle, ScanLine } from 'lucide-react';
-import { dayGoal, dayTotals, dayXP } from '../lib/nutrition';
+import { ArrowLeft, ArrowUp, ChevronRight, Info, MessageCircle } from 'lucide-react';
 import { useFood, useTargets } from '../store/food';
-import { processQueue, retryScan, startScan, useScans, type ScanRecord } from '../store/scans';
 import { useToday } from '../ui/useToday';
-import { scanTitle, useBlobUrl } from './Scan';
-import { allInsights, topInsights, type CoachAction, type Insight } from '../lib/coach';
+import { allInsights, topInsights, type CoachAction, type CoachInput, type Insight } from '../lib/coach';
+import { greeting, opener, splitReply, typingMs } from '../lib/chat';
+import { isTrainingDay, waterTarget } from '../lib/daily';
+import { useSleep, useWater, useWaterGoal, waterOn } from '../store/daily';
 import { coachContext } from '../lib/coachContext';
 import { idToken, onAuth, type AuthUser } from '../store/sync';
 import { buildRecords } from '../lib/records';
 import { alive, dismiss, lookupExercise, useStore } from '../store/store';
-import { Button, Card, cx, IconButton, Screen, Sheet, toast } from '../ui/kit';
+import { Button, Card, cx, IconButton, Screen, Sheet } from '../ui/kit';
 import { SpotrMark } from '../ui/marks';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { getUI, setUI, useUI } from '../ui/uiState';
 import { beginWorkout } from './Train';
 import { today } from '../lib/programs';
+import { dayKey } from '../lib/streak';
 
 const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
 
@@ -30,22 +31,27 @@ function useClock(ms = 5 * 60e3): number {
   return t;
 }
 
+/** Everything the coach reads: training, food, water and sleep. */
+function useCoachInput(book: ReturnType<typeof buildRecords>): CoachInput {
+  const s = useStore((x) => x);
+  const entries = useFood();
+  const tg = useTargets(s.profile);
+  const water = useWater();
+  const sleep = useSleep();
+  const today = useToday();
+  const ml = waterOn(water, today);
+  const own = useWaterGoal();
+  const target = own ?? waterTarget(s.profile, isTrainingDay(s.settings.schedule, alive(s.templates), s.workouts, s.active, today));
+  return { workouts: s.workouts, templates: alive(s.templates), settings: s.settings, profile: s.profile, body: s.body, records: book, lookup: lookupExercise, food: { entries, targets: { kcal: tg.kcal, protein: tg.protein } }, water: { ml, target }, sleep };
+}
+
 /** The coach's current tips (shared by the header button and the panel). */
 function useInsights() {
   const s = useStore((x) => x);
   const book = useMemo(() => buildRecords(s.workouts), [s.workouts]);
-  const entries = useFood();
-  const tg = useTargets(s.profile);
+  const inp = useCoachInput(book);
   const clock = useClock();
-  const today = useToday();
-  const insights = useMemo(
-    () =>
-      topInsights(
-        { workouts: s.workouts, templates: alive(s.templates), settings: s.settings, profile: s.profile, body: s.body, records: book, lookup: lookupExercise, food: { entries, targets: { kcal: tg.kcal, protein: tg.protein } } },
-        s.dismissed,
-      ),
-    [s.workouts, s.templates, s.settings, s.profile, s.body, book, s.dismissed, entries, tg.kcal, tg.protein, Math.floor(clock / 9e5), today],
-  );
+  const insights = useMemo(() => topInsights(inp, s.dismissed), [inp.workouts, inp.templates, inp.settings, inp.profile, inp.body, book, s.dismissed, inp.food, inp.water?.ml, inp.water?.target, inp.sleep, Math.floor(clock / 9e5)]);
   return { insights, insight: insights[0] ?? null, book };
 }
 
@@ -138,6 +144,8 @@ function Bubble({ dot, onTap }: { dot: boolean; onTap: () => void }) {
 interface Msg {
   role: 'user' | 'assistant';
   text: string;
+  /** short replies to tap (Spotr's opening message only) */
+  replies?: string[];
 }
 
 function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<typeof buildRecords> }) {
@@ -146,37 +154,6 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
   const [why, setWhy] = useState(false);
   const chat = useUI((u) => u.spotrChat);
   const setChat = (v: boolean) => setUI(v ? { spotrChat: true } : { spotrChat: false, chatAsk: null });
-  const [pick, setPick] = useState(false);
-  const [user, setUser] = useState<AuthUser | null>(null);
-  useEffect(() => onAuth(setUser), []);
-  useEffect(() => setWhy(false), [insights[0]?.id]);
-  // scans still in progress, or finished but not opened yet (there is no scan history)
-  const pending = useScans().filter((r) => r.status !== 'done' || !r.seen);
-  const entries = useFood();
-  const today = useToday();
-  const tg = useTargets(s.profile);
-  const current = { kcal: tg.kcal, protein: tg.protein };
-  const food = dayTotals(entries, today);
-  const goal = dayGoal(entries, today, current);
-  const xpToday = dayXP(entries, today, current).total;
-  const cam = useRef<HTMLInputElement>(null);
-  const gal = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (open) void processQueue();
-  }, [open]);
-  const onPicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (!f) return;
-    try {
-      const id = await startScan(f);
-      if (!navigator.onLine) toast('Saved. It’ll be analysed when you’re connected.');
-      setUI({ scanId: id });
-    } catch {
-      toast('That photo couldn’t be opened. Try another.');
-    }
-  };
-
   const act = (a: CoachAction) => {
     back();
     switch (a.kind) {
@@ -191,8 +168,8 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
       case 'open-workouts':
         setUI({ tab: 'workouts', workoutsSeg: 'workouts' });
         break;
-      case 'open-progress':
-        setUI({ tab: 'progress', progressSeg: 'overview' });
+      case 'open-session':
+        setUI({ summaryId: a.workoutId });
         break;
       case 'open-body':
         setUI({ bodySheet: true });
@@ -201,7 +178,7 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
         setUI({ exerciseId: a.exerciseId });
         break;
       case 'open-food':
-        setUI({ foodDay: true });
+        setUI(a.log ? { tab: 'body', bodySeg: 'today', logFood: dayKey(Date.now()) } : { tab: 'body', bodySeg: 'today' });
         break;
       case 'open-detail':
         setUI({ detailWork: true });
@@ -213,35 +190,19 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
     <>
     <Sheet open={open} onOpenChange={(v) => setUI({ spotr: v })} title={<span className="flex items-center gap-2"><SpotrMark size={22} className="text-accent" /> Spotr</span>} tall>
       {ENDPOINT ? (
-        <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => (play('select'), user ? setPick(true) : toast('Sign in to scan photos'))} className="btn flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
-            <ScanLine size={22} className="shrink-0 text-accent" />
-            <span className="min-w-0">
-              <span className="block text-[15px] font-bold text-ink">Scan</span>
-              <span className="block text-[12px] text-muted leading-tight">Food or physique</span>
-            </span>
-          </button>
-          <button onClick={() => (play('select'), setChat(true))} className="btn flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
-            <MessageCircle size={22} className="shrink-0 text-accent" />
-            <span className="min-w-0">
-              <span className="block text-[15px] font-bold text-ink">Chat</span>
-              <span className="block text-[12px] text-muted leading-tight">Ask anything</span>
-            </span>
-          </button>
-        </div>
-      ) : (
-        <p className="text-[14px] text-dim mb-1">Chat and scanning aren’t switched on for this app yet. The tips below work offline.</p>
-      )}
-
-      <button onClick={() => (play('select'), setUI({ foodDay: true }))} className="btn mt-3 w-full flex flex-col gap-2.5 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
-        <span className="w-full flex items-center gap-2">
-          <span className="flex-1 text-[13px] font-semibold text-muted">Food today</span>
-          {xpToday > 0 && <span className="text-[12px] font-bold text-accent-ink num">+{xpToday} XP</span>}
+        <button onClick={() => (play('select'), setChat(true))} className="btn w-full flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
+          <span className="w-10 h-10 rounded-[12px] bg-accent/12 text-accent flex items-center justify-center shrink-0">
+            <MessageCircle size={20} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-bold text-ink">Talk to Spotr</span>
+            <span className="block text-[12.5px] text-muted leading-tight">Training, food, recovery and habits</span>
+          </span>
           <ChevronRight size={18} className="text-dim shrink-0" />
-        </span>
-        <MiniBar label="kcal" v={food.kcal} target={goal.kcal} />
-        <MiniBar label="g protein" v={food.protein} target={goal.protein} />
-      </button>
+        </button>
+      ) : (
+        <p className="text-[14px] text-dim mb-1">Chat isn’t switched on for this app yet. The tips below work offline.</p>
+      )}
 
       <div className="mt-4">
         {insights.length ? (
@@ -274,33 +235,6 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
         )}
       </div>
 
-      {pending.length > 0 && (
-        <div className="mt-5">
-          <div className="text-[13px] font-semibold text-muted mb-1.5">Scans</div>
-          <div className="divide-y divide-rule">
-            {pending.map((r) => (
-              <ScanRow key={r.id} r={r} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPicked} />
-      <input ref={gal} type="file" accept="image/*" className="hidden" onChange={onPicked} />
-    </Sheet>
-    <Sheet open={pick} onOpenChange={setPick} title="Scan">
-      <p className="text-[14px] text-muted mb-4">A plate of food, or a progress photo. Spotr works out which.</p>
-      <div className="grid grid-cols-2 gap-2">
-        <Button kind="primary" size="lg" onClick={() => (back(), setTimeout(() => cam.current?.click(), 50))}>
-          <Camera size={19} /> Camera
-        </Button>
-        <Button size="lg" onClick={() => (back(), setTimeout(() => gal.current?.click(), 50))}>
-          <ImageIcon size={19} /> Gallery
-        </Button>
-      </div>
-      <p className="text-[12px] text-dim mt-4 flex items-center gap-1.5">
-        <Lock size={11} className="shrink-0" /> Location data is removed before upload. Photos are kept only on this phone.
-      </p>
     </Sheet>
     <SpotrChat open={chat} onOpenChange={setChat} book={book} />
     </>
@@ -309,30 +243,6 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
 
 // ---------- chat ----------
 
-const SUGGESTIONS = ['What should I eat to hit my protein today?', 'How do I break a plateau on bench?', 'What should I train today?', 'How do I stay consistent with the gym?'];
-
-/** "Good evening, Aditya" */
-function greeting(name: string | null | undefined, now = new Date()): string {
-  const h = now.getHours();
-  const part = h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  const first = (name ?? '').trim().split(/\s+/)[0];
-  return first ? `${part}, ${first}` : part;
-}
-
-/** Questions to start a chat with, from what's going on today. */
-function suggestionsFor(insights: Insight[], plannedToday: string | null): string[] {
-  const out: string[] = [];
-  for (const i of insights) {
-    if (i.id.startsWith('food:none') || i.id.startsWith('food:never')) out.push('Here’s what I’ve eaten today. Am I on track?');
-    else if (i.id.startsWith('food:protein:')) out.push('How do I close my protein gap tonight?');
-    else if (i.id.startsWith('session:')) out.push('How did today’s session go compared to last time?');
-    else if (i.id.startsWith('growth:') || i.id.startsWith('neglect:') || i.id.startsWith('balance:')) out.push('Which muscles am I under-training?');
-    else if (i.id.startsWith('stall:')) out.push('How do I break my plateau?');
-  }
-  if (plannedToday) out.push(`Coach me through today’s ${plannedToday}`);
-  out.push('How is my overall progress? What should I fix first?');
-  return [...new Set([...out, ...SUGGESTIONS])].slice(0, 4);
-}
 let saved: Msg[] = []; // the conversation survives closing and reopening the chat (not app restarts)
 
 /** Follow the on-screen keyboard: the visible height of the page. */
@@ -384,16 +294,28 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
   const input = useRef<HTMLTextAreaElement>(null);
   const h = useVisibleHeight();
   useEffect(() => onAuth(setUser), []);
-  const food = useFood();
-  const tg = useTargets(s.profile);
-  const coachIn = () => ({ workouts: s.workouts, templates: alive(s.templates), settings: s.settings, profile: s.profile, body: s.body, records: book, lookup: lookupExercise, food: { entries: food, targets: { kcal: tg.kcal, protein: tg.protein } } });
+  const coachInput = useCoachInput(book);
   // what Spotr would flag right now: the chat raises the same things
-  const notes = () => allInsights(coachIn()).slice(0, 6).map((i) => i.text);
-  const starters = useMemo(() => {
+  const notes = () => allInsights(coachInput).slice(0, 6).map((i) => i.text);
+  const [typing, setTyping] = useState(false);
+  const alive$ = useRef(true);
+  useEffect(() => () => void (alive$.current = false), []);
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** Spotr's opening message: one thing that matters today and one question. */
+  const open = async () => {
     const tdy = today(s.settings.schedule, alive(s.templates), s.workouts);
     const planned = tdy.kind === 'train' && !tdy.doneToday ? alive(s.templates).find((t) => t.id === tdy.templateId)?.name ?? null : null;
-    return suggestionsFor(topInsights(coachIn(), {}), planned);
-  }, [s.workouts, s.templates, food, tg.kcal, tg.protein]);
+    const o = opener(topInsights(coachInput, s.dismissed, 1)[0] ?? null, s.profile.name, new Date(), planned);
+    setTyping(true);
+    await wait(typingMs(o.text));
+    if (!alive$.current) return;
+    setTyping(false);
+    setMsgs(() => [{ role: 'assistant', text: o.text, replies: o.replies }]);
+    play('tick');
+  };
+  useEffect(() => {
+    if (user && !msgs.length && !getUI().chatAsk) void open();
+  }, [user]);
   // a question handed over from elsewhere (e.g. the food day): send it once signed in
   useEffect(() => {
     const ask = getUI().chatAsk;
@@ -411,10 +333,11 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
   const send = async (raw?: string) => {
     const text = (raw ?? q).trim().slice(0, 1000);
     if (!text || busy || !ENDPOINT) return;
-    const next = [...msgs, { role: 'user' as const, text }];
+    const next: Msg[] = [...msgs.map((m) => ({ role: m.role, text: m.text })), { role: 'user', text }];
     setMsgs(() => next);
     setQ('');
     setBusy(true);
+    setTyping(true);
     play('select');
     let reply: string;
     try {
@@ -423,7 +346,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
       const res = await fetch(ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ context: coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book, { entries: food, targets: { kcal: tg.kcal, protein: tg.protein } }, Date.now(), notes()), messages: next.slice(-10) }),
+        body: JSON.stringify({ context: coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book, coachInput.food, Date.now(), notes(), { water: coachInput.water, sleep: coachInput.sleep }), messages: next.slice(-10) }),
       });
       const data: any = await res.json().catch(() => ({}));
       if (res.ok) reply = typeof data.reply === 'string' && data.reply.trim() ? clean(data.reply) : 'I don’t have an answer for that.';
@@ -435,9 +358,19 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
     } catch (e: any) {
       reply = e?.auth ? 'Sign in to chat with Spotr.' : navigator.onLine ? 'I couldn’t reach the coach. Try again in a moment.' : 'You’re offline. Chat needs a connection.';
     }
-    setMsgs((m) => [...m, { role: 'assistant', text: String(reply).slice(0, 4000) }]);
+    // like a person texting: a long answer arrives as a few short messages
+    const parts = splitReply(String(reply).slice(0, 4000));
+    for (let i = 0; i < parts.length; i++) {
+      if (i > 0) {
+        setTyping(true);
+        await wait(typingMs(parts[i]));
+      }
+      if (!alive$.current) return;
+      setTyping(false);
+      setMsgs((m) => [...m, { role: 'assistant', text: parts[i] }]);
+      play('tick');
+    }
     setBusy(false);
-    play('tick');
   };
 
   return (
@@ -452,11 +385,11 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
           </span>
           <div className="flex-1 min-w-0">
             <div className="text-[16px] font-bold text-ink leading-tight">Spotr</div>
-            <div className="text-[12px] text-dim leading-tight">{busy ? 'Thinking…' : 'Training, food and habits'}</div>
+            <div className="text-[12px] text-dim leading-tight">{typing ? 'typing…' : 'Your coach'}</div>
           </div>
           {msgs.length > 0 && (
-            <button onClick={() => (play('remove'), setMsgs(() => []))} className="btn h-9 px-3 rounded-full text-[13px] font-semibold text-muted">
-              Clear
+            <button disabled={busy || typing} onClick={() => (play('remove'), setMsgs(() => []), void open())} className="btn h-9 px-3 rounded-full text-[13px] font-semibold text-muted disabled:opacity-40">
+              New chat
             </button>
           )}
         </div>
@@ -471,39 +404,41 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
               Go to sign in
             </Button>
           </div>
-        ) : msgs.length === 0 ? (
-          <div className="h-full flex flex-col justify-end">
-            <p className="text-[14px] text-muted mb-3 px-1">Ask anything about training, food, recovery or habits. Try:</p>
-            <div className="flex flex-col items-start gap-2">
-              {starters.map((x) => (
-                <button key={x} onClick={() => send(x)} className="btn max-w-full px-4 py-2.5 rounded-[14px] border border-rule bg-surface text-[14px] font-semibold text-ink text-left">
-                  {x}
-                </button>
-              ))}
-            </div>
-          </div>
         ) : (
-          <div className="flex flex-col gap-2.5">
-            {msgs.map((m, i) =>
-              m.role === 'user' ? (
-                <div key={i} className="self-end max-w-[82%] px-4 py-2.5 rounded-[18px] rounded-br-[6px] bg-accent text-on-accent text-[15px] leading-snug whitespace-pre-wrap break-words">
+          <div className="min-h-full flex flex-col justify-end gap-1.5">
+            {msgs.map((m, i) => {
+              const nextSame = msgs[i + 1]?.role === m.role || (m.role === 'assistant' && i === msgs.length - 1 && typing);
+              const last = i === msgs.length - 1;
+              return m.role === 'user' ? (
+                <div key={i} className={cx('self-end max-w-[80%] px-4 py-2.5 rounded-[20px] bg-accent text-on-accent text-[15px] leading-snug whitespace-pre-wrap break-words msg-in', !nextSame && 'rounded-br-[6px] mb-2')}>
                   {m.text}
                 </div>
               ) : (
-                <div key={i} className="self-start flex items-end gap-2 max-w-[88%]">
-                  <span className="w-7 h-7 rounded-full bg-accent/12 text-accent flex items-center justify-center shrink-0 mb-0.5">
-                    <SpotrMark size={15} />
-                  </span>
-                  <div className="px-4 py-2.5 rounded-[18px] rounded-bl-[6px] bg-surface border border-rule text-ink text-[15px] leading-relaxed whitespace-pre-wrap break-words">{m.text}</div>
+                <div key={i} className={cx('self-start w-full flex flex-col items-start', !nextSame && 'mb-2')}>
+                  <div className="flex items-end gap-2 max-w-[86%]">
+                    <span className={cx('w-7 h-7 rounded-full bg-accent/12 text-accent flex items-center justify-center shrink-0', nextSame && 'invisible')} aria-hidden>
+                      <SpotrMark size={15} />
+                    </span>
+                    <div className={cx('px-4 py-2.5 rounded-[20px] bg-surface border border-rule text-ink text-[15px] leading-relaxed whitespace-pre-wrap break-words msg-in', !nextSame && 'rounded-bl-[6px]')}>{m.text}</div>
+                  </div>
+                  {last && !busy && !typing && m.replies && m.replies.length > 0 && (
+                    <div className="mt-2.5 ml-9 flex flex-wrap gap-2 msg-in">
+                      {m.replies.map((r) => (
+                        <button key={r} onClick={() => send(r)} className="btn h-9 px-3.5 rounded-full border border-accent/50 text-accent-ink text-[14px] font-semibold">
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ),
-            )}
-            {busy && (
-              <div className="self-start flex items-end gap-2">
-                <span className="w-7 h-7 rounded-full bg-accent/12 text-accent flex items-center justify-center shrink-0">
+              );
+            })}
+            {typing && (
+              <div className="self-start flex items-end gap-2 mb-2">
+                <span className="w-7 h-7 rounded-full bg-accent/12 text-accent flex items-center justify-center shrink-0" aria-hidden>
                   <SpotrMark size={15} />
                 </span>
-                <div className="px-4 py-3.5 rounded-[18px] rounded-bl-[6px] bg-surface border border-rule flex gap-1.5" aria-label="Spotr is typing">
+                <div className="px-4 py-3.5 rounded-[20px] rounded-bl-[6px] bg-surface border border-rule flex gap-1.5" aria-label="Spotr is typing">
                   {[0, 1, 2].map((d) => (
                     <span key={d} className="w-2 h-2 rounded-full bg-dim animate-bounce" style={{ animationDelay: `${d * 150}ms` }} />
                   ))}
@@ -554,46 +489,5 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
         </div>
       )}
     </div>
-  );
-}
-
-function ScanRow({ r }: { r: ScanRecord }) {
-  const img = useBlobUrl(r.image);
-  const sub = r.status === 'failed' ? 'Tap to try again' : r.status === 'queued' ? 'Will analyse when you’re online' : r.status === 'working' ? 'Takes a few seconds' : 'Tap to see it';
-  return (
-    <button
-      onClick={() => {
-        play('select');
-        if (r.status === 'failed') void retryScan(r.id);
-        setUI({ scanId: r.id });
-      }}
-      className="w-full flex items-center gap-3 py-2.5 text-left active:bg-sunk"
-    >
-      <span className="w-12 h-12 rounded-[10px] overflow-hidden bg-sunk shrink-0">{img && <img src={img} alt="" className="w-full h-full object-cover" />}</span>
-      <span className="flex-1 min-w-0">
-        <span className={cx('block text-[14px] font-semibold truncate', r.status === 'done' ? 'text-accent-ink' : 'text-ink')}>{scanTitle(r)}</span>
-        <span className="block text-[12px] text-dim truncate">{sub}</span>
-      </span>
-      <ChevronRight size={17} className="text-dim shrink-0" />
-    </button>
-  );
-}
-
-function MiniBar({ label, v, target }: { label: string; v: number; target: number | null }) {
-  return (
-    <span className="w-full block">
-      <span className="flex items-baseline justify-between text-[14px]">
-        <b className="text-ink num">
-          {v.toLocaleString('en-IN')}
-          <span className="text-muted font-semibold">{target ? ` / ${target.toLocaleString('en-IN')}` : ''}</span>
-        </b>
-        <span className="text-[12px] text-muted">{label}</span>
-      </span>
-      {target ? (
-        <span className="mt-1.5 block h-1.5 rounded-full bg-surface overflow-hidden">
-          <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(2, Math.min(1, v / target) * 100)}%` }} />
-        </span>
-      ) : null}
-    </span>
   );
 }

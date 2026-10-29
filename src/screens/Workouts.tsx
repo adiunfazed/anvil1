@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { CalendarDays, ChevronRight, Copy, Layers, MoreVertical, Moon, Pencil, Play, Plus, Trash2 } from 'lucide-react';
-import { finishedWorkouts, workoutSets, workoutVolume } from '../lib/history';
+import { CalendarDays, ChevronLeft, ChevronRight, Copy, Layers, MoreVertical, Moon, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { dayKey, finishedWorkouts, workoutSets, workoutVolume } from '../lib/history';
 import { DAY_SHORT, templateSummary, uid } from '../lib/programs';
-import type { Template } from '../lib/types';
+import type { Template, Workout } from '../lib/types';
 import { fmtDuration, fmtVolume } from '../lib/units';
 import { alive, deleteDoc, getState, lookupExercise, putDoc, saveSettings, useStore } from '../store/store';
 import { Button, Card, Confirm, cx, Empty, IconButton, Segmented, Sheet, TextInput, toast } from '../ui/kit';
@@ -319,6 +319,105 @@ function DayOption({ on, label, detail, icon, onClick }: { on: boolean; label: s
   );
 }
 
+/** A month at a glance: days with a finished session are filled. Tap one to open it. */
+function HistoryCalendar({ ws }: { ws: Workout[] }) {
+  const [m, setM] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  });
+  const [day, setDay] = useState<string | null>(null);
+  const first = new Date(m);
+  const year = first.getFullYear();
+  const month = first.getMonth();
+  const days = new Date(year, month + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7; // Monday first
+  const byDay = new Map<string, Workout[]>();
+  for (const w of ws) {
+    const k = dayKey(w.startedAt);
+    byDay.set(k, [...(byDay.get(k) ?? []), w]);
+  }
+  const now = new Date();
+  const thisMonth = year === now.getFullYear() && month === now.getMonth();
+  const todayK = dayKey(Date.now());
+  const inMonth = ws.filter((w) => {
+    const d = new Date(w.startedAt);
+    return d.getFullYear() === year && d.getMonth() === month;
+  });
+  const trainedDays = new Set(inMonth.map((w) => dayKey(w.startedAt))).size;
+  const shift = (n: number) => (play('select'), setM(new Date(year, month + n, 1).getTime()));
+  const earliest = ws.length ? Math.min(...ws.map((w) => w.startedAt)) : Date.now();
+  const canBack = new Date(year, month, 1).getTime() > new Date(new Date(earliest).getFullYear(), new Date(earliest).getMonth(), 1).getTime();
+  const open = day ? byDay.get(day) ?? [] : [];
+  return (
+    <Card className="p-4">
+      <div className="flex items-center gap-1">
+        <div className="flex-1 min-w-0">
+          <div className="display text-[17px] text-ink">{first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div>
+          <div className="text-[13px] text-muted mt-0.5 num">
+            {inMonth.length ? `${inMonth.length} session${inMonth.length === 1 ? '' : 's'} on ${trainedDays} day${trainedDays === 1 ? '' : 's'}` : 'No sessions'}
+          </div>
+        </div>
+        <IconButton label="Previous month" onClick={() => canBack && shift(-1)} className={canBack ? '' : 'opacity-30'}>
+          <ChevronLeft size={20} />
+        </IconButton>
+        <IconButton label="Next month" onClick={() => !thisMonth && shift(1)} className={thisMonth ? 'opacity-30' : ''}>
+          <ChevronRight size={20} />
+        </IconButton>
+      </div>
+      <div className="mt-3 grid grid-cols-7 gap-y-1 text-center" role="grid" aria-label="Training calendar">
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+          <span key={i} className="text-[11px] font-semibold text-dim pb-1">
+            {d}
+          </span>
+        ))}
+        {Array.from({ length: lead }, (_, i) => (
+          <span key={'x' + i} />
+        ))}
+        {Array.from({ length: days }, (_, i) => {
+          const k = dayKey(new Date(year, month, i + 1, 12).getTime());
+          const got = byDay.get(k);
+          const isToday = k === todayK;
+          return (
+            <span key={k} className="flex justify-center">
+              <button
+                disabled={!got}
+                aria-label={`${new Date(k + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}${got ? `, ${got.length} session${got.length === 1 ? '' : 's'}` : ''}`}
+                onClick={() => {
+                  play('select');
+                  if (got!.length === 1) setUI({ summaryId: got![0].id });
+                  else setDay(k);
+                }}
+                className={cx(
+                  'w-9 h-9 rounded-full text-[14px] num flex items-center justify-center transition-colors',
+                  got ? 'bg-accent text-on-accent font-bold' : 'text-muted font-medium',
+                  isToday && !got && 'ring-2 ring-inset ring-accent/60 text-ink font-bold',
+                )}
+              >
+                {i + 1}
+              </button>
+            </span>
+          );
+        })}
+      </div>
+      <Sheet open={!!day} onOpenChange={(v) => !v && setDay(null)} title={day ? new Date(day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : ''}>
+        <div className="divide-y divide-rule">
+          {open.map((w) => (
+            <button key={w.id} onClick={() => (back(), setUI({ summaryId: w.id }))} className="btn w-full flex items-center gap-3 py-3 text-left">
+              <span className="flex-1 min-w-0">
+                <span className="block text-[15px] font-bold text-ink truncate">{w.name}</span>
+                <span className="block text-[13px] text-muted num">
+                  {new Date(w.startedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · {workoutSets(w)} sets
+                </span>
+              </span>
+              <ChevronRight size={17} className="text-dim shrink-0" />
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    </Card>
+  );
+}
+
 function HistoryList() {
   const ws = finishedWorkouts(useStore((s) => s.workouts));
   const unit = useStore((s) => s.settings.unit);
@@ -331,6 +430,7 @@ function HistoryList() {
   }
   return (
     <div className="flex flex-col gap-6">
+      <HistoryCalendar ws={ws} />
       {groups.map((g) => (
         <section key={g.month}>
           <div className="text-[14px] font-semibold text-muted mb-2.5 px-1">{g.month}</div>

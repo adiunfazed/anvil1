@@ -68,10 +68,44 @@ This runs 42 checks against the real Firestore emulator. It confirms that every 
 - **Workout:** a named list of exercises. Workouts → New. The name comes first, then the exercises. **Save, make another** lets you make several in a row.
 - **Split:** your week, with a workout or rest on each day. **Plan my week** builds it in one go: pick your days, name them (the same name on two days means the same workout), add exercises to each, then save. Tap any day in Workouts → My split to change it. The old "rotate in order" plans are converted into a week automatically.
 - **During a workout:** the ▲ ▼ buttons on each exercise card move it up or down. A superset moves as one block, ▲ ▼ inside a superset swaps its two exercises, and a single exercise steps over a whole superset rather than splitting it. "Superset with …" in the ⋮ menu always names the exercise now below it; **Take out of superset** undoes it.
+- **History:** Workouts → History opens with a month calendar: days you trained are filled, today is ringed, ‹ › change month. Tap a day to open that session (or pick one if you trained twice).
+- **Share a session:** the share button on any session's summary makes a 1080 × 1350 image (name, date, time, sets, volume, records, each exercise's best set) and opens the phone's share sheet for Instagram, WhatsApp and so on; where sharing files isn't supported it downloads the image.
+- **Workout editor:** editing a workout has **Save** in the top corner (it checks the name and that there's at least one exercise, then closes). Going back with unsaved changes asks **Save** or **Discard**; Discard puts the workout back exactly as it was. Start a workout from Train or the Start button on its card.
+- **Last time, per set:** under each set still to do: "Last time 60 kg × 8"; tap **Use** to fill it in. Matched by position among the working sets.
+- **Timed exercises** (plank, dead hang, side plank, neck holds…): the set's button is ▶. It counts 3 s to get set (with ticks), then the set's seconds, with Pause, and logs the set itself with the chime at the end. **Done** logs the seconds actually held if you stop early.
+- **Replace exercise** (⋮ menu, before the first set is logged): for when the machine is taken. Suggests 8 that work the same muscles, the same movement first (Bench Press → Dumbbell Bench Press, Smith Machine Bench Press…), never bodyweight for a loaded lift, never one already in the session; or search all. Sets and reps carry over, weights come from the last time you did the new exercise, and its superset place stays.
 - **Drop sets:** tap a set's number → **Add a drop set**. It goes straight after that set, about 20% lighter on your plate step, marked ↘. Ticking the set before it goes straight into it with no rest; the rest starts after the drop. Drop sets count as working sets, but a short drop set never blocks the "add weight" suggestion. Tap ↘ → **Make it a normal set** to undo.
 - **Empty workout:** opens the exercise picker straight away and shows your recent lifts as one-tap chips. **Cancel** sits next to Finish, and on the Train card while a session is running.
 - **Streak** (`src/lib/streak.ts`) is strict. A day counts when you finish a workout with at least 3 ticked sets. A skipped training day resets it to 0. Rest days in your split don't count and don't break it. Today is never a miss until it's over.
 - **Rank** (`src/lib/rank.ts`): XP is recomputed from your logs every time and never stored: training XP from workouts plus food XP (see XP and rank below). The ranks are Ore 0, Ingot 150, Wrought 500, Forged 1,200, Tempered 2,500, Damascus 5,000 and Meteoric 9,000. The emblems are drawn in `src/ui/ranks.tsx`.
+
+## Body tab: food, water, sleep, weight and photos
+
+Four tabs: Train, Workouts, Body, You. The old Progress tab is gone; its body log lives here and its charts were removed to keep the app simple (each exercise's records and chart are still on its page: tap an exercise's name).
+
+Body (`src/screens/BodyTab.tsx`) has two parts: **Today** (food, water, sleep) and **Weight & photos** (log bodyweight and measurements, the trend chart, progress photos with side-by-side compare, Spotr physique check, all entries).
+- **Food:** today's calories and protein against your targets, carbs and fat, and today's meals. **Details** opens the day view (any day, XP, protein streak, targets, remove a meal, ask Spotr what to eat). **Log food** opens one sheet with:
+  - **Search** about 75 common foods by name or everyday word (roti, dahi, chawal, paneer, whey…), using exactly the same reference table as the photo scanner (a unit test keeps them identical). Pick an amount in household servings (rotis, katoris, glasses, scoops…) or grams; calories and macros update as you change it.
+  - **Scan a photo** (signed in): the same food scanner as before.
+  - **Enter it yourself** from a label.
+  - **Saved**: tap ☆ on any meal (or in the amount sheet) to keep it for one-tap logging. **Recent**: your last meals, one tap to log again.
+- **Water:** one tap adds a glass (250 ml), a bottle (500 ml) or a litre; − takes back the last amount you added. The bar fills toward the target. Target: automatic (35 ml per kg of bodyweight, +500 ml on a training day, 2–5 L, `src/lib/daily.ts`) or your own: tap **Target** to set 1–6 L in 250 ml steps, or go back to automatic.
+- **Sleep:** log last night in 15-minute steps; the last 7 nights as bars and a 7-night average. Under 7 h shows lighter.
+- **Spotr** reads both: short sleep last night, a low 7-night average, or little water by the evening become tips, and the chat sees them.
+- **Physique checks:** Body → Weight & photos → Photos → **Spotr check**.
+- Water, sleep and saved meals stay on the phone like the food log, are in the JSON backup, and move into your account on first sign-in.
+
+## Training reminder
+
+You → Settings → **Training reminder**: a notification at the time you pick (15-minute steps) on your split's training days (every day if you have no split). It names the day's workout ("Push Day today") and skips any day you've already trained.
+
+A web app can't wake itself up, so the reminder is a web push sent by the Spotr worker. One-time setup in Cloudflare:
+1. **KV namespace:** Workers & Pages → KV → Create → name it `anvil-reminders`. Then your worker → Settings → Bindings → Add → KV namespace, variable name **`REMINDERS`**, pick `anvil-reminders`.
+2. **Keys:** your worker → Settings → Variables and Secrets → add **`VAPID_PUBLIC_KEY`** and **`VAPID_PRIVATE_KEY`** (both type Secret) with a key pair. Make one with `npx web-push generate-vapid-keys` on any computer, or use the pair given with this release. Never put the private key in the app.
+3. **Cron:** your worker → Settings → Triggers → Cron Triggers → Add → `*/15 * * * *`.
+4. Redeploy `coach-worker/worker.js`.
+
+The app gets the public key from the worker (`GET /vapid`), so nothing changes on Render. Phones: Chrome on Android; on iPhone, iOS 16.4+ with ANVIL added to the Home Screen. Without the setup above the sheet says reminders aren't switched on. Code: `src/store/reminder.ts`, `public/push-sw.js`, and the reminder part of `coach-worker/worker.js` (unit-tested: timing per time zone, VAPID signing, dead subscriptions removed).
 
 ## Admin panel
 
@@ -102,7 +136,7 @@ It never touches training data, photos, the sign-in session or unsent sync. A se
 
 ## Spotr chat (free: Groq + Cloudflare Worker)
 
-The tips in Spotr work offline and need no setup. They read your training, food log, plan and the time of day (`src/lib/coach.ts`), and Spotr shows up to three at once, one each about training, food and your body, under a greeting by name: e.g. nothing logged since Tuesday ("What have you eaten so far?"), 36 of 135 g protein at 7 pm with real foods to close the gap, today's planned session still to do, a review of a session you finished today against the last one, behind on the weekly target, a muscle group with too few sets this week, small muscles that never get Detail work, and rest-day recovery. ⓘ shows what each is based on. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users can chat (each request carries a Firebase sign-in token the worker checks). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 60 chats and scans a day combined.
+The tips in Spotr work offline and need no setup. They read your training, food log, water, sleep, plan and the time of day (`src/lib/coach.ts`), and Spotr shows up to three at once, one each about training, food, recovery and your body, under a greeting by name: e.g. nothing logged since Tuesday ("What have you eaten so far?"), 36 of 135 g protein at 7 pm with real foods to close the gap, today's planned session still to do, a review of a session you finished today against the last one, behind on the weekly target, a muscle group with too few sets this week, small muscles that never get Detail work, and rest-day recovery. ⓘ shows what each is based on. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users can chat (each request carries a Firebase sign-in token the worker checks). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 60 chats and scans a day combined.
 
 1. **Groq key:** console.groq.com → sign up (free, no card) → API Keys → Create. Copy the key.
 2. **Cloudflare Worker:** dash.cloudflare.com → sign up (free) → Workers & Pages → Create → Create Worker → name it `anvil-coach` → Deploy → **Edit code**. Delete everything, paste all of `coach-worker/worker.js`, then **Deploy**.
@@ -113,19 +147,19 @@ The tips in Spotr work offline and need no setup. They read your training, food 
 4. Copy the worker address (`https://anvil-coach.<you>.workers.dev`).
 5. **Render → Environment:** add `VITE_COACH_ENDPOINT` = that address, then **Clear build cache & deploy**.
 
-Chat starters are built from the same tips (e.g. "How do I close my protein gap tonight?", "Coach me through today's Push Day"), and the chat is told what the tips found, so it raises missed food logs, protein gaps and today's session on its own. **v4.5 changed the coach's rules: redeploy `coach-worker/worker.js` (paste it again → Deploy).** The app works with the old worker too; the new rules make the chat ask about your food and session and coach your overall growth.
+**The chat is a conversation, one message at a time** (`src/lib/chat.ts`): Spotr opens with a greeting, the one thing that matters most today and a single question ("Good evening, Aditya. There's no food logged for today yet. What have you eaten so far?"), with at most two short replies to tap, which disappear once you answer. Long answers arrive as a few short messages with a typing indicator, lists kept whole. The worker's rules ask for short replies and at most one question each time. **New chat** starts over. The chat is told what the tips found, plus water and sleep. **v4.6 changed the worker (chat rules and reminders): redeploy `coach-worker/worker.js`.**
 
 The model is `openai/gpt-oss-120b` with `reasoning_effort: medium` on Groq's free plan, which allows about 1,000 requests a day for the whole app. Spotr sees the user's training log and food log (today's meals, targets and the last 7 days), so it can say exactly what to eat to close the gap. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
 
 ## Spotr scanner (food and physique)
 
-Spotr → **Scan** → Camera or Gallery. The same worker handles it, so there's nothing new to set up: just redeploy `coach-worker/worker.js`. The vision model is `qwen/qwen3.8-27b` on Groq. To change it, add a `GROQ_VISION_MODEL` variable.
+Body → **Log food** → **Scan a photo** for food; Body → Weight & photos → **Spotr check** for a physique photo. The same worker handles it, so there's nothing new to set up: just redeploy `coach-worker/worker.js`. The vision model is `qwen/qwen3.8-27b` on Groq. To change it, add a `GROQ_VISION_MODEL` variable.
 
 - **What it does:** the model decides whether the photo is food or a physique photo. If it can't tell, it says so. Photos of children are skipped entirely.
 - **Food accuracy:** the model only identifies each item and estimates its weight from cues in the photo (plate size, katori, roti count…). For about 75 common foods the nutrition numbers come from a reference table in the worker (USDA FoodData Central; IFCT-style values for Indian staples). Other dishes use the model's per-100 g values, which the worker checks: macros can't add up to more than the food's weight, and calories must agree with the macros. Weights are never shown, only household portions. Every result is labelled as an estimate.
 - **Thinking mode:** scans run with reasoning switched on (`reasoning_effort: medium`, reasoning hidden). If Groq rejects that or returns unusable JSON, the worker retries once in plain mode.
 - **Food:** you can edit the portion (×0.5 to ×2) and log the meal to the day view. The day shows totals against targets, what's left, XP and a protein streak. **Add food** logs a meal by hand, **Log again** re-logs one with a tap, and **What to eat** asks Spotr chat what to eat for the rest of the day. Targets are estimated from the profile (Mifflin-St Jeor plus training days) or set by hand. Each day keeps the targets it was logged with.
-- **Physique:** shows up to 3 observations and changes since the latest earlier photo in the same pose, plus muscles that look under-worked compared with the training log (this part needs at least 4 sessions in 4 weeks). It never gives body fat, weight, ratings or appearance comments; the worker filters those out as a second line of defence. Save to progress adds the photo to Progress → Body with its date and pose, where any two photos can be compared side by side.
+- **Physique:** shows up to 3 observations and changes since the latest earlier photo in the same pose, plus muscles that look under-worked compared with the training log (this part needs at least 4 sessions in 4 weeks). It never gives body fat, weight, ratings or appearance comments; the worker filters those out as a second line of defence. Save to my photos adds it to Body → Weight & photos with its date and pose, where any two photos can be compared side by side.
 - **No scan history:** a scan is deleted, photo included, as soon as its result is closed. Spotr only lists scans still waiting, failed, or finished but not opened yet. Version 4.2's saved scans are removed on first launch.
 - **Privacy:** the photo is redrawn on a canvas, which strips EXIF and location, and resized to 1024 px. Only the worker sees it, and it isn't stored there. The food log and progress photos stay on the phone; the JSON backup (You → Backup) includes the food log.
 - **Offline:** a scan taken offline is analysed automatically when the phone is back online.

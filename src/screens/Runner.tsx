@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, Check, ChevronDown, ChevronUp, Delete, Flame, Link2, Minus, MoreVertical, Plus, StickyNote, Timer, Trash2, TrendingUp, Trophy } from 'lucide-react';
+import { ArrowDownRight, ArrowLeftRight, Check, ChevronDown, ChevronUp, Delete, Flame, Link2, Minus, MoreVertical, Play, Plus, Search, StickyNote, Timer, Trash2, TrendingUp, Trophy, X } from 'lucide-react';
 import { lastItem, sessionsInWeek, suggestProgression } from '../lib/history';
 import { buildRecords, dimOf, headline, scoreOf, type PREvent } from '../lib/records';
 import { blankSet, dropNext, dropWeight, itemFromExercise, moveItem, plateMath, startWorkout, supersetNext, warmups } from '../lib/session';
@@ -7,10 +7,11 @@ import type { Exercise, LoggedSet, SessionItem, Unit, Workout } from '../lib/typ
 import { cleanNum, fmtDuration, fmtSecs, fmtWeight, fromDisplay, increment, LIMITS, other, toDisplay, trim } from '../lib/units';
 import { clearRest, getRest, patchRest, startRest, setRestLength, addRest, useNow, useRest } from '../store/rest';
 import { getState, lookupExercise, putDoc, putExercise, setActive, useStore } from '../store/store';
+import { CATALOGUE, searchExercises, similarExercises } from '../lib/catalogue';
 import { Button, Card, Confirm, cx, IconButton, Lift, Screen, Sheet, TextInput, toast, W } from '../ui/kit';
 import { SpotrMark, SquareRing } from '../ui/marks';
 import { back } from '../ui/nav';
-import { play } from '../ui/sound';
+import { haptic, play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
 import { NoteSheet, RestSheet } from './Builder';
 import { ExercisePicker } from './Picker';
@@ -446,6 +447,8 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
   const [restSheet, setRestSheet] = useState(false);
   const [note, setNote] = useState(false);
   const [plates, setPlates] = useState<number | null>(null);
+  const [swap, setSwap] = useState(false);
+  const [timing, setTiming] = useState<string | null>(null); // a timed set being counted down
   const rest = useRest();
   const done = it.sets.filter((s) => s.done).length;
   const working = it.sets.filter((s) => !s.warmup);
@@ -463,9 +466,9 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
     tickSet(it.uid, s.uid, prior);
   };
 
-  const lastLine = lastWorking.length
-    ? lastWorking.map((x) => (x.weight && x.weight > 0 ? `${fmtWeight(x.weight, unit)} × ${x.reps}` : `${x.reps}${isTime ? ' s' : ''}`)).join(',  ')
-    : null;
+  /** what the same set was last time ("60 kg × 8", "45 s") */
+  const prevOf = (x: LoggedSet) => (x.weight && x.weight > 0 ? `${fmtWeight(x.weight, unit)} ${unit} × ${x.reps}${isTime ? ' s' : ''}` : `${x.reps}${isTime ? ' s' : ' reps'}`);
+  let pi = 0;
 
   const total = it.sets.length;
   const doneN = it.sets.filter((x) => x.done).length;
@@ -510,7 +513,6 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
           </IconButton>
         </div>
       </div>
-      {lastLine && <div className="text-[12px] text-dim mt-1 pl-0.5 truncate num">Last time: {lastLine}</div>}
 
       {it.note && (
         <button onClick={() => setNote(true)} className="mt-1.5 pl-0.5 text-[13px] text-muted inline-flex items-center gap-1.5 text-left">
@@ -553,6 +555,10 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
           const n = s.warmup ? 'W' : s.drop ? 'D' : String(++wi);
           const live = s.done ? liveRecord(prior, w, it, s) : null;
           const bw = s.weight === 0 && ex?.equipment === 'bodyweight';
+          // the same set last time: matched by position among the working sets
+          const prev = s.warmup ? undefined : lastWorking[pi++];
+          const same = prev && prev.weight === s.weight && prev.reps === s.reps;
+          const timed = isTime && !s.done && (s.reps ?? 0) > 0;
           return (
             <div key={s.uid}>
               <div className={cx('grid grid-cols-[26px_1fr_1fr_42px] gap-1.5 items-center rounded-[14px] p-1 -mx-1 transition-colors', s.done && (live ? 'bg-gold/10' : 'bg-accent/8'))}>
@@ -583,16 +589,45 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
                   </span>
                 </StepField>
                 <button
-                  onClick={() => onTick(s)}
-                  aria-label={s.done ? `Undo set ${n}` : `Log set ${n}`}
+                  onClick={() => (timed ? (play('select'), setTiming(timing === s.uid ? null : s.uid)) : onTick(s))}
+                  aria-label={s.done ? `Undo set ${n}` : timed ? `Start ${s.reps} second timer for set ${n}` : `Log set ${n}`}
                   aria-pressed={s.done}
-                  className={cx('btn h-11 rounded-[12px] flex items-center justify-center', live ? 'bg-gold text-on-gold' : s.done ? 'btn-primary' : 'border border-rule-strong text-dim')}
+                  className={cx('btn h-11 rounded-[12px] flex items-center justify-center', live ? 'bg-gold text-on-gold' : s.done ? 'btn-primary' : timed && timing === s.uid ? 'bg-accent/15 text-accent-ink' : 'border border-rule-strong text-dim')}
                 >
                   <span key={String(s.done) + String(!!live)} className={s.done ? 'pop' : ''}>
-                    {live ? <Trophy size={18} strokeWidth={2.4} /> : <Check size={19} strokeWidth={3} />}
+                    {live ? <Trophy size={18} strokeWidth={2.4} /> : timed ? <Play size={17} fill="currentColor" className="translate-x-px" /> : <Check size={19} strokeWidth={3} />}
                   </span>
                 </button>
               </div>
+              {!s.done && prev && timing !== s.uid && (
+                <button
+                  disabled={!!same}
+                  onClick={() => {
+                    play('select');
+                    mutate((x) => {
+                      const r = findSet(x, it.uid, s.uid).s!;
+                      r.weight = prev.weight;
+                      r.reps = prev.reps;
+                    });
+                  }}
+                  aria-label={same ? `Same as last time: ${prevOf(prev)}` : `Use last time's ${prevOf(prev)} for set ${n}`}
+                  className="ml-[31px] mt-0.5 mb-0.5 text-[11.5px] text-dim num flex items-center gap-1.5 disabled:cursor-default"
+                >
+                  Last time {prevOf(prev)}
+                  {!same && <span className="font-semibold text-accent-ink">· Use</span>}
+                </button>
+              )}
+              {timing === s.uid && (
+                <SetTimer
+                  seconds={s.reps ?? 0}
+                  onCancel={() => setTiming(null)}
+                  onDone={(secs) => {
+                    setTiming(null);
+                    mutate((x) => (findSet(x, it.uid, s.uid).s!.reps = secs));
+                    onTick({ ...s, reps: secs });
+                  }}
+                />
+              )}
               {rest && rest.setUid === s.uid && <RestPanel />}
             </div>
           );
@@ -638,6 +673,12 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
             />
           )}
           {ex?.equipment === 'barbell' && <MenuRow icon={<span className="w-[18px] text-center font-bold text-[14px]">⦶</span>} label="Plate calculator" onClick={() => (back(), setPlates(working.find((s) => s.weight)?.weight ?? getState().settings.barKg))} />}
+          <MenuRow
+            icon={<ArrowLeftRight size={18} />}
+            label="Replace exercise"
+            detail={done ? 'Only before the first set is logged' : 'Machine taken? Swap for one that works the same muscles.'}
+            onClick={() => (back(), done ? toast('Sets are already logged for this exercise. Add the new one instead.') : setSwap(true))}
+          />
           <MenuRow icon={<Timer size={18} />} label="Rest time" detail={fmtSecs(it.rest)} onClick={() => (back(), setRestSheet(true))} />
           <MenuRow icon={<StickyNote size={18} />} label={it.note ? 'Edit note' : 'Add note'} onClick={() => (back(), setNote(true))} />
           {idx < w.items.length - 1 && (!it.group || w.items[idx + 1].group !== it.group) && (
@@ -691,7 +732,138 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
       <RestSheet open={restSheet} onOpenChange={setRestSheet} value={it.rest} onPick={(r) => (mutate((x) => (x.items.find((y) => y.uid === it.uid)!.rest = r)), back())} />
       <NoteSheet open={note} onOpenChange={setNote} value={it.note} onSave={(n) => (mutate((x) => (x.items.find((y) => y.uid === it.uid)!.note = n)), back())} />
       <PlateSheet open={plates !== null} onOpenChange={(v) => !v && setPlates(null)} kg={plates ?? 0} unit={unit} />
+      <ReplaceSheet open={swap} onOpenChange={setSwap} it={it} w={w} />
     </Card>
+  );
+}
+
+function ReplaceSheet({ open, onOpenChange, it, w }: { open: boolean; onOpenChange: (v: boolean) => void; it: SessionItem; w: Workout }) {
+  const custom = useStore((s) => s.exercises);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    if (open) setQ('');
+  }, [open]);
+  const ex = lookupExercise(it.exerciseId);
+  const all = useMemo(() => [...CATALOGUE, ...custom.filter((e) => !(e as any).deleted)], [custom]);
+  const have = new Set(w.items.map((i) => i.exerciseId));
+  const list = q.trim() ? searchExercises(all, q, 'All').filter((e) => e.id !== it.exerciseId).slice(0, 30) : ex ? similarExercises(ex, all, have) : [];
+  const pick = (e: Exercise) => {
+    play('add');
+    putExercise(e);
+    mutate((x) => {
+      const i = x.items.findIndex((y) => y.uid === it.uid);
+      if (i < 0) return;
+      const old = x.items[i];
+      // same number of sets and reps; weights from the last time you did the new exercise
+      const fresh = itemFromExercise(e, getState().workouts, old.sets.filter((s) => !s.warmup).map((s) => ({ weight: null, reps: s.reps ?? s.planReps })));
+      x.items[i] = { ...fresh, uid: old.uid, group: old.group, note: old.note };
+    });
+    back();
+    toast(`Swapped for ${e.name}`);
+  };
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title={`Replace ${it.name}`} tall>
+      <div className="relative">
+        <Search size={19} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-dim" />
+        <input
+          aria-label="Search exercises"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search all exercises"
+          className="w-full h-11 pl-11 pr-10 rounded-[12px] bg-sunk border-2 border-transparent text-[15px] font-medium text-ink placeholder:text-dim outline-none focus:border-accent"
+        />
+        {q && (
+          <button aria-label="Clear search" onClick={() => setQ('')} className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-dim">
+            <X size={17} />
+          </button>
+        )}
+      </div>
+      {!q.trim() && <div className="text-[13px] font-semibold text-muted mt-4 mb-1">Works the same muscles</div>}
+      <ul className={cx('divide-y divide-rule', q.trim() && 'mt-2')}>
+        {list.map((e) => (
+          <li key={e.id}>
+            <button onClick={() => pick(e)} className="btn w-full flex items-center gap-3 py-3 text-left">
+              <span className="flex-1 min-w-0">
+                <span className="block text-[15px] font-semibold text-ink truncate">{e.name}</span>
+                <span className="block text-[12.5px] text-dim truncate">
+                  {e.muscles.slice(0, 2).join(', ')} · {e.equipment}
+                </span>
+              </span>
+              <ArrowLeftRight size={17} className="text-accent shrink-0" />
+            </button>
+          </li>
+        ))}
+        {!list.length && <li className="py-8 text-center text-[14px] text-dim">No matches.</li>}
+      </ul>
+    </Sheet>
+  );
+}
+
+/**
+ * Countdown for a timed set (plank, dead hang…): 3 s to get set, then the set's seconds.
+ * Ends on its own with the chime and logs the set; Done early logs the seconds actually held.
+ */
+function SetTimer({ seconds, onDone, onCancel }: { seconds: number; onDone: (secs: number) => void; onCancel: () => void }) {
+  const LEAD = 3000;
+  const [start] = useState(() => Date.now() + LEAD);
+  const [paused, setPaused] = useState<number | null>(null);
+  const [shift, setShift] = useState(0);
+  const now = useNow(true, 100);
+  const t = (paused ?? Math.max(now, Date.now())) - start - shift;
+  const ready = t < 0;
+  const left = Math.max(0, seconds * 1000 - t);
+  const fired = useRef(false);
+  const lastBeat = useRef<number | null>(null);
+  useEffect(() => {
+    if (paused !== null) return;
+    // a tick for the get-set count and the last 3 seconds
+    const beat = ready ? Math.ceil(-t / 1000) : Math.ceil(left / 1000);
+    if ((ready || beat <= 3) && beat > 0 && beat !== lastBeat.current) {
+      lastBeat.current = beat;
+      play('tick');
+    }
+    if (!ready && left <= 0 && !fired.current) {
+      fired.current = true;
+      play('chime');
+      haptic('exerciseDone');
+      onDone(seconds);
+    }
+  });
+  const secs = ready ? Math.ceil(-t / 1000) : Math.ceil(left / 1000);
+  const held = Math.max(0, Math.round(t / 1000));
+  const clock = secs >= 60 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : String(secs);
+  return (
+    <div className="mt-1.5 mb-1 rounded-[14px] bg-sunk border border-rule p-3 fade-in" role="timer" aria-live="off" aria-label={ready ? `Get set, ${secs}` : `${secs} seconds left`}>
+      <div className="flex items-center gap-3">
+        <span className="flex-1 min-w-0">
+          <span className={cx('display num leading-none', ready ? 'text-[34px] text-muted' : 'text-[40px] text-ink')}>{clock}</span>
+          <span className="ml-2 text-[13px] font-semibold text-muted">{paused !== null ? 'paused' : ready ? 'get set' : 'hold'}</span>
+        </span>
+        {!ready && (
+          <Button
+            size="sm"
+            onClick={() => {
+              if (paused === null) setPaused(Date.now());
+              else (setShift((x) => x + Date.now() - paused), setPaused(null));
+            }}
+          >
+            {paused !== null ? 'Resume' : 'Pause'}
+          </Button>
+        )}
+        {!ready && held > 0 ? (
+          <Button kind="primary" size="sm" onClick={() => !fired.current && ((fired.current = true), onDone(Math.min(seconds, held)))}>
+            Done · {held}s
+          </Button>
+        ) : (
+          <Button kind="ghost" size="sm" className="!px-2.5 !text-muted" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
+      <div className="mt-2.5 h-1.5 rounded-full bg-surface overflow-hidden">
+        <div className={cx('h-full rounded-full', ready ? 'bg-rule-strong' : 'bg-accent')} style={{ width: `${ready ? (1 - -t / LEAD) * 100 : Math.min(1, t / (seconds * 1000)) * 100}%` }} />
+      </div>
+    </div>
   );
 }
 

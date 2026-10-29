@@ -9,8 +9,9 @@ import { fmtWeight } from './units';
 import { today } from './programs';
 import { dayGoal, dayTotals, dayXP, type DayGoal, type FoodEntry } from './nutrition';
 import { dayKey } from './streak';
+import { fmtSleep, fmtWater, sleepSummary, type SleepNight } from './daily';
 
-export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: Template[], body: BodyEntry[], book: RecordBook, food?: { entries: FoodEntry[]; targets: DayGoal }, now = Date.now(), notes: string[] = []): string {
+export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: Template[], body: BodyEntry[], book: RecordBook, food?: { entries: FoodEntry[]; targets: DayGoal }, now = Date.now(), notes: string[] = [], extra?: { water?: { ml: number; target: number }; sleep?: SleepNight[] }): string {
   const u = s.unit;
   const w = (kg: number) => `${fmtWeight(kg, u)} ${u}`;
   const done = finishedWorkouts(ws);
@@ -26,6 +27,11 @@ export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: 
   lines.push(`This week: ${week.length} sessions (target ${s.weeklyTarget}), ${week.reduce((a, x) => a + workoutSets(x), 0)} working sets. Sets by muscle: ${[...setsBySection(week)].map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}. Target per muscle: ${s.setsPerMuscleTarget}.`);
   // food comes before the long lists so it's never cut off by the server's size limit
   if (food) lines.push(...nutritionLines(food.entries, food.targets, now));
+  if (extra?.water) lines.push(`Water today: ${fmtWater(extra.water.ml)} of a ${fmtWater(extra.water.target)} target.`);
+  if (extra?.sleep) {
+    const sl = sleepSummary(extra.sleep, dayKey(now));
+    lines.push(sl.logged ? `Sleep: last night ${sl.lastNight !== null ? fmtSleep(sl.lastNight) : 'not logged'}; ${sl.logged} of the last 7 nights logged${sl.avg !== null ? `, average ${fmtSleep(sl.avg)}` : ''}.` : 'Sleep: not logged in the last 7 nights.');
+  }
   const todays = done.filter((x) => dayKey(x.startedAt) === dayKey(now));
   if (todays.length) lines.push(`Trained today: ${todays.map((x) => `"${x.name}" ${workoutSets(x)} working sets, ended ${new Date(x.endedAt ?? x.startedAt).toTimeString().slice(0, 5)}`).join('; ')}.`);
   else if (done.length) lines.push(`Not trained today. Last session: ${new Date(done[0].startedAt).toDateString()}.`);

@@ -17,7 +17,9 @@ import { AdminScreen } from './Admin';
 import { isAdmin, planText, usePlan } from '../store/account';
 import { APP_VERSION } from '../lib/version';
 import { getFood, getTargetOverride, importFood, setTargetOverride } from '../store/food';
+import { getMeals, getSleep, getWater, getWaterGoal, importMeals, importSleep, importWater, setWaterGoal } from '../store/daily';
 import { getStretches, importStretches } from '../store/recovery';
+import { disableReminder, enableReminder, reminderSupport, useReminder } from '../store/reminder';
 
 export function YouTab() {
   const p = useStore((s) => s.profile);
@@ -56,7 +58,7 @@ export function YouTab() {
           <Button onClick={() => setEdit(true)}>
             <Pencil size={17} /> Edit profile
           </Button>
-          <Button onClick={() => setUI({ tab: 'progress', progressSeg: 'body' })}>Body log</Button>
+          <Button onClick={() => setUI({ tab: 'body', bodySeg: 'body' })}>Body log</Button>
         </div>
       </Card>
 
@@ -259,6 +261,8 @@ function Settings() {
   const st = useStore((s) => s.settings);
   const unit = st.unit;
   const [plates, setPlates] = useState(false);
+  const [remind, setRemind] = useState(false);
+  const rem = useReminder();
   return (
     <section className="mt-8">
       <H2>Settings</H2>
@@ -279,6 +283,13 @@ function Settings() {
       </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
+        <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), setRemind(true))}>
+          <span>
+            <span className="block text-[15px] font-medium text-ink">Training reminder</span>
+            <span className="block text-[13px] text-dim mt-0.5 num">{rem.on ? `${fmtTime(rem.time)} on ${st.schedule.week.some(Boolean) ? 'training days' : 'every day'}` : 'Off'}</span>
+          </span>
+          <ChevronRight size={20} className="text-dim" />
+        </button>
         <Toggle on={st.sound} onChange={(v) => saveSettings({ sound: v })} label="Sounds" detail="Ticks on ± buttons, a ding when rest ends, a cheer on a new record" />
         <Toggle on={st.haptics} onChange={(v) => saveSettings({ haptics: v })} label="Vibration" detail="Tab switches and rest over. Android only" />
       </Card>
@@ -309,7 +320,100 @@ function Settings() {
         <Toggle on={st.syncBody} onChange={(v) => saveSettings({ syncBody: v })} label="Back up body data" detail="Photos never leave this phone" />
       </Card>
       <PlatesSheet open={plates} onOpenChange={setPlates} />
+      <ReminderSheet open={remind} onOpenChange={setRemind} />
     </section>
+  );
+}
+
+/** "18:30" → "6:30 pm" */
+function fmtTime(t: string): string {
+  const [h, m] = t.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+const TIMES = Array.from({ length: (23 - 5) * 4 + 4 }, (_, i) => {
+  const min = 5 * 60 + i * 15;
+  return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+});
+
+function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const rem = useReminder();
+  const week = useStore((s) => s.settings.schedule.week);
+  const [time, setTime] = useState(rem.time);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) setTime(rem.time);
+  }, [open]);
+  const support = reminderSupport();
+  const days = week.some(Boolean) ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].filter((_, i) => week[i]).join(', ') : 'every day (no split set)';
+  const go = async (on: boolean) => {
+    setBusy(true);
+    try {
+      if (on) {
+        await enableReminder(time);
+        toast(`Reminder set for ${fmtTime(time)}`);
+      } else {
+        await disableReminder();
+        toast('Reminder off');
+      }
+      back();
+    } catch (e: any) {
+      toast(
+        e?.code === 'denied'
+          ? 'Notifications are blocked for ANVIL. Allow them in your phone’s settings, then try again.'
+          : e?.code === 'auth'
+            ? 'Sign in first: reminders are sent by your account.'
+            : e?.code === 'server'
+              ? 'Reminders aren’t switched on for this app yet.'
+              : 'Couldn’t set the reminder. Check your connection and try again.',
+      );
+    }
+    setBusy(false);
+  };
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Training reminder"
+      footer={
+        support === 'ok' ? (
+          <div className="flex gap-2">
+            {rem.on && (
+              <Button size="lg" disabled={busy} onClick={() => go(false)}>
+                Turn off
+              </Button>
+            )}
+            <Button kind="primary" size="lg" className="flex-1" disabled={busy || (rem.on && time === rem.time)} onClick={() => go(true)}>
+              {rem.on ? (time === rem.time ? 'Reminder on' : 'Change time') : 'Remind me'}
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
+      {support === 'ok' ? (
+        <>
+          <p className="text-[15px] text-muted leading-snug">A notification at this time on {days}. It names the day’s workout, and skips any day you’ve already trained.</p>
+          <label className="block mt-5">
+            <span className="text-[13px] font-semibold text-muted">Time</span>
+            <select value={time} onChange={(e) => setTime(e.target.value)} aria-label="Reminder time" className="mt-2 w-full h-12 px-4 rounded-[12px] bg-sunk border-2 border-transparent focus:border-accent text-[17px] font-semibold text-ink outline-none appearance-none num">
+              {TIMES.map((t) => (
+                <option key={t} value={t}>
+                  {fmtTime(t)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-[12px] text-dim mt-3">Your phone asks to allow notifications the first time. Change your training days in Workouts → My split.</p>
+        </>
+      ) : (
+        <p className="text-[15px] text-muted leading-snug">
+          {support === 'install'
+            ? 'On iPhone, reminders work once ANVIL is on your Home Screen: tap Share → Add to Home Screen, open ANVIL from there, then come back here.'
+            : support === 'no-server'
+              ? 'Reminders aren’t switched on for this app yet.'
+              : 'This browser can’t show reminders. Use Chrome on Android, or ANVIL from the Home Screen on iPhone.'}
+        </p>
+      )}
+    </Sheet>
   );
 }
 
@@ -431,7 +535,7 @@ function Data() {
           <Button
             onClick={() => {
               const s = getState();
-              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises, food: getFood(), foodTargets: getTargetOverride(), stretch: getStretches() };
+              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises, food: getFood(), foodTargets: getTargetOverride(), stretch: getStretches(), water: getWater(), waterGoal: getWaterGoal(), sleep: getSleep(), meals: getMeals() };
               download(`anvil-backup-${stamp}.json`, JSON.stringify(out, null, 1), 'application/json');
               toast('Backup downloaded');
             }}
@@ -470,6 +574,8 @@ function Data() {
               }
               n += importFood(data.food);
               n += importStretches(data.stretch);
+              n += importWater(data.water) + importSleep(data.sleep) + importMeals(data.meals);
+              if (getWaterGoal() === null && typeof data.waterGoal === 'number' && data.waterGoal >= 1000 && data.waterGoal <= 6000) setWaterGoal(data.waterGoal);
               const own = getTargetOverride();
               if (own.kcal === null && own.protein === null && data.foodTargets && (typeof data.foodTargets.kcal === 'number' || typeof data.foodTargets.protein === 'number')) {
                 const k = Number(data.foodTargets.kcal);

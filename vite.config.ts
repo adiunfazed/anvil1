@@ -27,6 +27,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // the camera counter's pack (~20 MB) is cached on first use by the app itself, never precached
         globIgnores: ['pose/**'],
+        // training reminders: push and notification-click handlers (public/push-sw.js)
+        importScripts: ['push-sw.js'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // /__/auth/* and /__/firebase/* are Firebase's sign-in pages (proxied on Render). The
         // service worker must never answer them with the cached app, or sign-in silently fails.

@@ -10,7 +10,6 @@ import { play } from '../ui/sound';
 import { getUI, setUI, useUI } from '../ui/uiState';
 import { ExercisePicker } from './Picker';
 import { MenuRow } from './Workouts';
-import { beginWorkout } from './Train';
 
 export const REST_PRESETS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 
@@ -67,6 +66,33 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
   const [noteFor, setNoteFor] = useState<number | null>(null);
   const [name, setName] = useState(t.name === 'New workout' ? '' : t.name);
   const nameRef = useRef<HTMLInputElement>(null);
+  // editing an existing workout: what it was when opened, so Back can offer to discard changes
+  const [orig] = useState<Template>(() => JSON.parse(JSON.stringify(t)));
+  const original = { current: orig };
+  const [ask, setAsk] = useState(false);
+  const changed = () => {
+    const cur = getState().templates.find((x) => x.id === t.id) ?? t;
+    const o = original.current;
+    return (name.trim() || o.name) !== o.name || JSON.stringify(cur.items) !== JSON.stringify(o.items);
+  };
+  /** Save an edited workout: name and at least one exercise, then close. */
+  const saveEdit = () => {
+    const n = name.trim().slice(0, 60);
+    if (!n) {
+      toast('Give this workout a name first');
+      nameRef.current?.focus();
+      return;
+    }
+    if (!t.items.length) return toast('Add at least one exercise');
+    save({ name: n });
+    play('log');
+    toast(`Saved ${n}`);
+    close();
+  };
+  const discardEdit = () => {
+    putDoc('templates', { ...original.current, updatedAt: Date.now() });
+    close();
+  };
 
   const save = (patch: Partial<Template>) => {
     const cur = getState().templates.find((x) => x.id === t.id) ?? t;
@@ -109,7 +135,7 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
     <>
       <div className="pt-safe bg-ground">
         <div className="flex items-center gap-2 px-2 pt-2 h-12">
-          <IconButton label="Back" onClick={() => (commitName(), close())} filled>
+          <IconButton label="Back" onClick={() => (!isNew && changed() ? setAsk(true) : (commitName(), close()))} filled>
             <ArrowLeft size={22} />
           </IconButton>
           <div className="flex-1 min-w-0 px-1">
@@ -117,19 +143,8 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
             {day !== null && <div className="text-[12px] font-semibold text-accent-ink">For {DAY_NAMES[day]}</div>}
           </div>
           {!isNew && (
-            <Button
-              kind="primary"
-              size="sm"
-              className="!px-4"
-              disabled={!t.items.length}
-              onClick={() => {
-                commitName();
-                const latest = getState().templates.find((x) => x.id === t.id)!;
-                close();
-                beginWorkout(latest);
-              }}
-            >
-              <Play size={16} fill="currentColor" /> Start
+            <Button kind="primary" size="sm" className="!px-4" onClick={saveEdit}>
+              <Check size={16} strokeWidth={3} /> Save
             </Button>
           )}
         </div>
@@ -280,6 +295,18 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
           </div>
         </div>
       )}
+
+      <Sheet open={ask} onOpenChange={setAsk} title="Save your changes?">
+        <p className="text-[15px] text-muted mb-5 leading-snug">You changed {original.current.name}. Save the changes, or go back to how it was.</p>
+        <div className="flex gap-3">
+          <Button size="lg" className="flex-1" onClick={() => (back(), discardEdit())}>
+            Discard
+          </Button>
+          <Button kind="primary" size="lg" className="flex-1" onClick={() => (back(), saveEdit())}>
+            Save
+          </Button>
+        </div>
+      </Sheet>
 
       <ExercisePicker
         open={picker}

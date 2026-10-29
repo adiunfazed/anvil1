@@ -35,10 +35,14 @@ Be their personal coach, not a search engine:
 - Use their first name now and then, and refer to their actual sessions, lifts and meals.
 - Check the user data for gaps and raise the most important one briefly, even if they didn't ask, when it fits naturally: no food logged today (ask what they've eaten so far), protein or calories well off target late in the day, today's planned session not done, a muscle group getting too few sets, a stalled lift, bodyweight moving the wrong way for their goal. "Worth raising today" lists what the app's own checks found.
 - If they trained today, ask how it felt or point out what went well, and tell them what to eat after it.
-- When it helps, end with one short, specific question about their food or training (e.g. "What did you have for lunch?" or "How did the last set of squats feel?"). Not on every message.
+- When it helps, end with one short, specific question about their food or training (e.g. "What did you have for lunch?" or "How did the last set of squats feel?"). Not on every message, and never more than one.
+- They also log water and sleep; use them for recovery advice when relevant.
 
-Style:
-- Default to short answers: 2-6 sentences or a short list of 3-5 points. Go longer only when asked for a plan or program; then use clear day-by-day or step lists.
+Style: a real conversation, like texting a coach.
+- Keep each reply short: usually 1-4 sentences. Go longer only when they ask for a plan or program; then use a clear day-by-day or step list.
+- Ask at most ONE question per reply, and only when the answer changes your advice. Then wait for their answer; never fire off several questions at once.
+- If you need information (what they ate, how a lift felt), ask for it in one simple question rather than guessing.
+- Your earlier messages in the conversation are yours: follow on from them naturally, don't repeat them.
 - Plain text. Simple hyphen bullets are fine. No tables, no headings, no bold.
 
 Safety:
@@ -418,7 +422,7 @@ function cors(origin, env) {
     ok,
     headers: {
       'access-control-allow-origin': ok ? origin : 'null',
-      'access-control-allow-methods': 'POST, OPTIONS',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
       'access-control-allow-headers': 'content-type, authorization',
       'access-control-max-age': '86400',
       vary: 'origin',
@@ -430,10 +434,139 @@ function json(data, status, headers) {
   return new Response(JSON.stringify(data), { status, headers: { ...headers, 'content-type': 'application/json' } });
 }
 
+
+// ---------- training reminders (web push) ----------
+//
+// The app saves {push subscription, time, time zone, training days} here (Cloudflare KV, binding
+// REMINDERS). A cron trigger runs every 15 minutes and sends an empty push to each phone whose
+// local time has reached its reminder time on a training day; the app's service worker shows the
+// notification (it knows the day's workout name). Empty pushes need no payload encryption.
+// Needs: KV binding REMINDERS, secrets VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, cron */15 * * * *.
+
+/** Push services that browsers use. Anything else is refused (never fetch arbitrary URLs). */
+const PUSH_HOST = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Validate a reminder request. Returns the stored settings, { off: true }, or null. */
+export function cleanReminder(body) {
+  if (!body || typeof body !== 'object') return null;
+  const ep = body.subscription && typeof body.subscription.endpoint === 'string' ? body.subscription.endpoint : '';
+  let url;
+  try {
+    url = new URL(ep);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || !PUSH_HOST.test(url.hostname) || ep.length > 700) return null;
+  if (body.on === false) return { endpoint: ep, off: true };
+  const t = typeof body.time === 'string' && /^([01]\d|2[0-3]):(00|15|30|45)$/.test(body.time) ? body.time : null;
+  let tz = typeof body.tz === 'string' ? body.tz.slice(0, 64) : '';
+  try {
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz }).format(0);
+  } catch {
+    tz = '';
+  }
+  const days = Array.isArray(body.days) && body.days.length === 7 ? body.days.map((d) => (d ? '1' : '0')).join('') : null;
+  const skip = typeof body.skip === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.skip) ? body.skip : '';
+  if (!t || !tz || !days) return null;
+  return { endpoint: ep, t, z: tz, d: days, k: skip };
+}
+
+/** Local date ('YYYY-MM-DD'), weekday (Mon=0) and minutes since midnight in a time zone. */
+export function localNow(tz, at) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(at))
+      .map((p) => [p.type, p.value]),
+  );
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, dow: DAYS.indexOf(parts.weekday), min: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+/** Is this reminder due in the 15 minutes starting at `at`? Training days only, not on a day marked done. */
+export function dueNow(meta, at) {
+  if (!meta || !meta.t || !meta.z || !meta.d) return false;
+  const n = localNow(meta.z, at);
+  if (n.dow < 0 || meta.d[n.dow] !== '1' || meta.k === n.date) return false;
+  const [h, m] = meta.t.split(':').map(Number);
+  const due = h * 60 + m;
+  return n.min >= due && n.min < due + 15;
+}
+
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64uText = (s) => b64u(new TextEncoder().encode(s));
+
+/** VAPID (RFC 8292) authorization for a push service. */
+export async function vapidHeader(endpoint, env, now = Date.now()) {
+  const pub = b64url(env.VAPID_PUBLIC_KEY);
+  if (pub.length !== 65) throw new Error('VAPID_PUBLIC_KEY');
+  const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: b64u(pub.slice(1, 33)), y: b64u(pub.slice(33, 65)), d: env.VAPID_PRIVATE_KEY, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const aud = new URL(endpoint).origin;
+  const origin = String(env.ALLOWED_ORIGINS ?? '').split(',')[0].trim();
+  const sub = env.VAPID_SUBJECT || (origin.startsWith('https://') ? origin : 'mailto:reminders@example.com');
+  const unsigned = `${b64uText(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))}.${b64uText(JSON.stringify({ aud, exp: Math.floor(now / 1000) + 12 * 3600, sub }))}`;
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(unsigned));
+  return `vapid t=${unsigned}.${b64u(sig)}, k=${env.VAPID_PUBLIC_KEY}`;
+}
+
+async function sendPush(endpoint, env, fetchFn = fetch) {
+  const r = await fetchFn(endpoint, { method: 'POST', headers: { authorization: await vapidHeader(endpoint, env), ttl: '3600', urgency: 'normal', 'content-length': '0' } });
+  return r.status;
+}
+
+async function idFor(uid, endpoint) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  return `rem:${uid}:${b64u(h).slice(0, 16)}`;
+}
+
+async function handleReminder(body, uid, env, headers) {
+  if (!env.REMINDERS || !env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return json({ error: 'reminders not set up' }, 501, headers);
+  const r = cleanReminder(body);
+  if (!r) return json({ error: 'bad request' }, 400, headers);
+  const id = await idFor(uid, r.endpoint);
+  if (r.off) {
+    await env.REMINDERS.delete(id);
+    return json({ ok: true }, 200, headers);
+  }
+  // a phone keeps at most one reminder; an account at most 5 phones
+  const mine = await env.REMINDERS.list({ prefix: `rem:${uid}:` });
+  if (!mine.keys.some((k) => k.name === id) && mine.keys.length >= 5) return json({ error: 'too many devices' }, 400, headers);
+  await env.REMINDERS.put(id, '', { metadata: { e: r.endpoint, t: r.t, z: r.z, d: r.d, k: r.k } });
+  return json({ ok: true }, 200, headers);
+}
+
+/** The cron run: push to every phone that's due now; forget phones the push service says are gone. */
+export async function runReminders(env, at, fetchFn = fetch) {
+  if (!env.REMINDERS || !env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return { sent: 0, removed: 0 };
+  let cursor;
+  const due = [];
+  do {
+    const page = await env.REMINDERS.list({ prefix: 'rem:', cursor });
+    for (const k of page.keys) if (dueNow(k.metadata, at)) due.push(k);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  let sent = 0;
+  let removed = 0;
+  for (let i = 0; i < due.length; i += 50) {
+    await Promise.all(
+      due.slice(i, i + 50).map(async (k) => {
+        try {
+          const st = await sendPush(k.metadata.e, env, fetchFn);
+          if (st === 404 || st === 410) (await env.REMINDERS.delete(k.name), removed++);
+          else if (st < 300) sent++;
+        } catch {}
+      }),
+    );
+  }
+  return { sent, removed };
+}
+
 export default {
   async fetch(request, env) {
     const c = cors(request.headers.get('origin'), env);
     if (request.method === 'OPTIONS') return new Response(null, { status: c.ok ? 204 : 403, headers: c.headers });
+    const path = new URL(request.url).pathname;
+    // the public half of the push key, for the app to subscribe with
+    if (request.method === 'GET' && path === '/vapid') return c.ok ? json({ key: env.VAPID_PUBLIC_KEY || null }, 200, c.headers) : json({ error: 'origin' }, 403, c.headers);
     if (request.method !== 'POST') return json({ error: 'method' }, 405, c.headers);
     if (!c.ok) return json({ error: 'origin' }, 403, c.headers);
     if (!env.GROQ_API_KEY || !env.FIREBASE_PROJECT_ID) return json({ error: 'not configured' }, 500, c.headers);
@@ -441,6 +574,16 @@ export default {
     const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
     const uid = await verifyFirebaseToken(token, env.FIREBASE_PROJECT_ID);
     if (!uid) return json({ error: 'sign in' }, 401, c.headers);
+
+    if (path === '/reminder') {
+      let rb;
+      try {
+        rb = await request.json();
+      } catch {
+        return json({ error: 'bad request' }, 400, c.headers);
+      }
+      return handleReminder(rb, uid, env, c.headers);
+    }
 
     const day = new Date().toISOString().slice(0, 10);
     const u = used.get(uid);
@@ -468,5 +611,8 @@ export default {
     const data = await r.json();
     const reply = String(data?.choices?.[0]?.message?.content ?? '').trim().slice(0, 4000);
     return json({ reply: reply || "I don't have an answer for that." }, 200, c.headers);
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runReminders(env, event.scheduledTime ?? Date.now()));
   },
 };

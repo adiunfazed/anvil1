@@ -283,7 +283,7 @@ export function migrateGuestInto(uid: string) {
   const acct = loadSpace(uid);
   // food log, cool-down log + own targets (kept outside the synced collections, see store/food.ts
   // and store/recovery.ts)
-  for (const name of ['food', 'stretch']) {
+  for (const name of ['food', 'stretch', 'water', 'sleep', 'meals']) {
     const g = read(k('guest', name));
     if (!Array.isArray(g) || !g.length) continue;
     const a = read(k(uid, name));
@@ -291,6 +291,9 @@ export function migrateGuestInto(uid: string) {
     write(k(uid, name), [...(Array.isArray(a) ? a : []), ...g.filter((x: any) => !ids.has(x?.id))]);
     write(k('guest', name), null);
   }
+  const gW = read(k('guest', 'waterGoal'));
+  if (gW && !read(k(uid, 'waterGoal'))) write(k(uid, 'waterGoal'), gW);
+  write(k('guest', 'waterGoal'), null);
   const gT = read(k('guest', 'foodTargets'));
   if (gT && !read(k(uid, 'foodTargets'))) write(k(uid, 'foodTargets'), gT);
   write(k('guest', 'foodTargets'), null);

@@ -430,3 +430,21 @@ export function customExercise(name: string, section: Section = 'Full body', equ
   if (existing) return existing;
   return { id, name: clean, section, muscles: [section], equipment, rest: 90, mode, aliases: [], custom: true };
 }
+
+/**
+ * Exercises like this one, for when the machine is taken: same muscle group, the same main
+ * muscle first, the same kind (timed or reps), and nothing already in the session.
+ */
+export function similarExercises(ex: Exercise, all: Exercise[], have: Set<string>, n = 8): Exercise[] {
+  const main = ex.muscles[0]?.toLowerCase();
+  // the same movement reads the same: "Bench Press" → "Dumbbell Bench Press" before "Cable Fly"
+  const GEAR = /^(barbell|dumbbell|cable|machine|smith|kettlebell|weighted|assisted|seated|standing)$/;
+  const words = (n: string) => new Set(n.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 4 && !GEAR.test(w)));
+  const mine = words(ex.name);
+  const shared = (e: Exercise) => [...words(e.name)].filter((w) => mine.has(w)).length;
+  const score = (e: Exercise) => (e.muscles[0]?.toLowerCase() === main ? 3 : 0) + (e.section === ex.section ? 2 : 0) + Math.min(2, shared(e)) * 1.5 + (e.equipment !== ex.equipment ? 0.5 : 0) - (e.equipment === 'bodyweight' && ex.equipment !== 'bodyweight' ? 2 : 0);
+  return all
+    .filter((e) => e.id !== ex.id && !have.has(e.id) && (e.section === ex.section || e.muscles[0]?.toLowerCase() === main) && e.mode === ex.mode)
+    .sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
+    .slice(0, n);
+}

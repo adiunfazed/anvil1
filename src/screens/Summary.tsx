@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, BookmarkPlus, Trash2, Trophy } from 'lucide-react';
+import { ArrowLeft, BookmarkPlus, Share, Trash2, Trophy } from 'lucide-react';
 import { bestSet, itemVolume, lastItem, workoutSets, workoutVolume } from '../lib/history';
 import { buildRecords, epley, prsInWorkout } from '../lib/records';
 import { uid } from '../lib/programs';
@@ -16,6 +16,7 @@ import { fmtDuration, fmtVolume, fmtWeight, other, trim } from '../lib/units';
 import { deleteDoc, putDoc, useStore } from '../store/store';
 import { Button, Card, Confirm, cx, IconButton, Lift, Screen, toast } from '../ui/kit';
 import { play } from '../ui/sound';
+import { drawSessionCard, shareImage } from '../ui/shareCard';
 import { setUI, useUI } from '../ui/uiState';
 
 export function Summary() {
@@ -33,6 +34,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
   const unit = useStore((s) => s.settings.unit);
   const o = other(unit);
   const [del, setDel] = useState(false);
+  const [sharing, setSharing] = useState(false);
   // records as they stood BEFORE this session, so the flags are honest even when viewed later
   const evs = useMemo(() => {
     const before = all.filter((x) => x.id !== w.id && x.endedAt && x.startedAt < w.startedAt);
@@ -76,6 +78,23 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
             <ArrowLeft size={22} />
           </IconButton>
           <div className="flex-1" />
+          <IconButton
+            label="Share session"
+            onClick={async () => {
+              if (sharing) return;
+              setSharing(true);
+              try {
+                const blob = await drawSessionCard(w, unit, beaten.length);
+                const r = await shareImage(blob, `anvil-${new Date(w.startedAt).toISOString().slice(0, 10)}.png`, w.name);
+                if (r === 'saved') toast('Image saved');
+              } catch {
+                toast('Couldn’t make the image. Try again.');
+              }
+              setSharing(false);
+            }}
+          >
+            <Share size={19} className={sharing ? 'opacity-40' : ''} />
+          </IconButton>
           <IconButton label="Delete session" onClick={() => setDel(true)}>
             <Trash2 size={19} />
           </IconButton>

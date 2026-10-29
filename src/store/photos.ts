@@ -31,7 +31,7 @@ export async function addPhoto(p: Photo): Promise<void> {
   return new Promise((res, rej) => {
     const t = db.transaction('photos', 'readwrite');
     t.objectStore('photos').put(p);
-    t.oncomplete = () => res();
+    t.oncomplete = () => (res(), window.dispatchEvent(new Event('anvil:photos')));
     t.onerror = () => rej(t.error);
   });
 }
