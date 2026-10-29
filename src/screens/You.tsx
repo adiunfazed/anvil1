@@ -5,7 +5,7 @@ import { buildRecords } from '../lib/records';
 import type { Goal, Experience, Unit } from '../lib/types';
 import { fmtBody, fromDisplay, LB_PER_KG, toDisplay, trim } from '../lib/units';
 import { DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, alive, getState, normaliseDoc, saveProfile, saveSettings, useStore, putDoc, type CollectionName } from '../store/store';
-import { authErrorText, firebaseConfigured, onAuth, signInGoogle, signOut, type AuthUser } from '../store/sync';
+import { authErrorText, firebaseConfigured, onAuth, resendVerification, signInGoogle, signOut, type AuthUser } from '../store/sync';
 import { Button, Card, Chip, H2, Label, Segmented, Sheet, TextInput, toast, Toggle } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
 import { PageTitle } from './Workouts';
@@ -19,7 +19,7 @@ import { APP_VERSION } from '../lib/version';
 import { getFood, getTargetOverride, importFood, setTargetOverride } from '../store/food';
 import { getMeals, getSleep, getWater, getWaterGoal, importMeals, importSleep, importWater, setWaterGoal } from '../store/daily';
 import { getStretches, importStretches } from '../store/recovery';
-import { disableReminder, enableReminder, reminderSupport, useReminder } from '../store/reminder';
+import { disableReminder, enableReminder, getReminder, reminderSupport, useReminder } from '../store/reminder';
 
 export function YouTab() {
   const p = useStore((s) => s.profile);
@@ -95,10 +95,18 @@ export function YouTab() {
                 <div className="text-[15px] font-semibold text-ink truncate">{user.email ?? user.name}</div>
                 <div className="text-[13px] text-dim">{plan.suspended ? 'Backup paused' : 'Backed up and synced'}</div>
               </div>
-              <Button size="sm" onClick={() => signOut()}>
+              <Button
+                size="sm"
+                onClick={async () => {
+                  // this phone's reminder belongs to this account: stop it before signing out
+                  if (getReminder().on) await disableReminder();
+                  await signOut();
+                }}
+              >
                 <LogOut size={16} /> Sign out
               </Button>
             </div>
+            {!user.emailVerified && !!user.email && <VerifyEmail />}
             {plan.premium && (
               <div className="mt-3 pt-3 border-t border-rule flex items-center gap-2 text-[14px] font-semibold text-ink">
                 <Crown size={16} className="text-gold" /> {planText(plan)}
@@ -257,6 +265,31 @@ function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   );
 }
 
+/** Email accounts: Spotr needs a verified address. */
+function VerifyEmail() {
+  const [sent, setSent] = useState(false);
+  return (
+    <div className="mt-3 pt-3 border-t border-rule flex items-center gap-3">
+      <p className="flex-1 text-[13px] text-dim leading-snug">Verify your email to use Spotr. Open the link we sent you.</p>
+      <Button
+        size="sm"
+        disabled={sent}
+        onClick={async () => {
+          try {
+            await resendVerification();
+            setSent(true);
+            toast('Link sent. Check your inbox.');
+          } catch (e) {
+            toast(authErrorText(e) || 'Couldn’t send the link. Try again later.');
+          }
+        }}
+      >
+        {sent ? 'Sent' : 'Resend'}
+      </Button>
+    </div>
+  );
+}
+
 function Settings() {
   const st = useStore((s) => s.settings);
   const unit = st.unit;
@@ -362,7 +395,9 @@ function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v
           ? 'Notifications are blocked for ANVIL. Allow them in your phone’s settings, then try again.'
           : e?.code === 'auth'
             ? 'Sign in first: reminders are sent by your account.'
-            : e?.code === 'server'
+            : e?.code === 'verify'
+              ? 'Verify your email first: open the link we sent you, then try again.'
+              : e?.code === 'server'
               ? 'Reminders aren’t switched on for this app yet.'
               : 'Couldn’t set the reminder. Check your connection and try again.',
       );
@@ -488,8 +523,10 @@ function download(name: string, text: string, type: string) {
 }
 
 function csvCell(v: unknown) {
-  const s = v === null || v === undefined ? '' : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = v === null || v === undefined ? '' : String(v);
+  // workout names and notes are text: never let a spreadsheet run one as a formula (numbers stay numbers)
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function buildCsv(): string {

@@ -217,3 +217,107 @@ describe('training reminders', () => {
     expect(store.has('rem:u3:c')).toBe(true);
   });
 });
+
+// @ts-ignore plain JS worker
+import { take } from '../../../coach-worker/worker.js';
+import { afterEach, vi } from 'vitest';
+
+describe('security audit fixes (worker)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const live = (o: Record<string, unknown> = {}) => {
+    const now = Math.floor(Date.now() / 1000);
+    return { aud: 'anvil-x', iss: 'https://securetoken.google.com/anvil-x', sub: 'audit-user', iat: now - 60, exp: now + 3000, ...o };
+  };
+  // one key pair for every fetch-level test: the worker caches Google's key list
+  const keyPair = crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as Promise<CryptoKeyPair>;
+  async function tokenFor(claims: Record<string, unknown>) {
+    const kp = await keyPair;
+    const h = enc({ alg: 'RS256', kid: 'audit', typ: 'JWT' });
+    const p = enc(claims);
+    const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(`${h}.${p}`)));
+    const jwk = (await crypto.subtle.exportKey('jwk', kp.publicKey)) as JsonWebKey;
+    return { token: `${h}.${p}.${Buffer.from(sig).toString('base64url')}`, jwk: { ...jwk, kid: 'audit' } };
+  }
+  const groqCalls: string[] = [];
+  async function stub() {
+    const { jwk } = await tokenFor(live());
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (String(url).includes('googleapis.com/service_accounts')) return new Response(JSON.stringify({ keys: [jwk] }));
+      groqCalls.push(String(url));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }));
+    });
+  }
+  const post = (path: string, token: string, body: object, env: object, origin = 'https://anvil.onrender.com') =>
+    worker.fetch(new Request(`https://w.dev${path}`, { method: 'POST', headers: { origin, authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }), env);
+  const baseEnv = { GROQ_API_KEY: 'k', FIREBASE_PROJECT_ID: 'anvil-x', ALLOWED_ORIGINS: 'https://anvil.onrender.com' };
+  const chat = { context: '', messages: [{ role: 'user', text: 'hi' }] };
+
+  it('refuses an oversized request before reading it or checking the token', async () => {
+    await stub();
+    const big = { kind: 'scan', image: 'data:image/jpeg;base64,' + 'A'.repeat(3_300_000) };
+    const text = JSON.stringify(big);
+    const r = await worker.fetch(new Request('https://w.dev/', { method: 'POST', headers: { origin: 'https://anvil.onrender.com', authorization: 'Bearer x', 'content-type': 'application/json', 'content-length': String(text.length) }, body: text }), baseEnv);
+    expect(r.status).toBe(413);
+    expect(groqCalls).toHaveLength(0);
+  });
+
+  it('Spotr needs a verified email, so throwaway sign-ups can’t drain the shared quota', async () => {
+    await stub();
+    const unverified = await tokenFor(live({ sub: 'throwaway-1', email_verified: false }));
+    const r1 = await post('/', unverified.token, chat, baseEnv);
+    expect(r1.status).toBe(403);
+    expect((await r1.json()).error).toBe('verify email');
+    expect(groqCalls).toHaveLength(0);
+    const verified = await tokenFor(live({ sub: 'real-1', email_verified: true }));
+    expect((await post('/', verified.token, chat, baseEnv)).status).toBe(200);
+    expect(groqCalls).toHaveLength(1);
+    // an explicit opt-out for owners who want unverified accounts
+    expect((await post('/', unverified.token, chat, { ...baseEnv, ALLOW_UNVERIFIED: 'true' })).status).toBe(200);
+  });
+
+  it('reminder saves are capped per account and identical saves cost no KV write', async () => {
+    await stub();
+    const { token } = await tokenFor(live({ sub: 'reminder-user', email_verified: true }));
+    let puts = 0;
+    const store = new Map<string, any>();
+    const env = {
+      ...baseEnv,
+      VAPID_PUBLIC_KEY: 'x',
+      VAPID_PRIVATE_KEY: 'y',
+      REMINDERS: {
+        list: async ({ prefix }: { prefix: string }) => ({ keys: [...store].filter(([k]) => k.startsWith(prefix)).map(([name, metadata]) => ({ name, metadata })), list_complete: true }),
+        put: async (k: string, _v: string, o: any) => (puts++, store.set(k, o.metadata)),
+        delete: async (k: string) => void store.delete(k),
+      },
+    };
+    const body = (time: string) => ({ subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/dummy' }, time, tz: 'Asia/Kolkata', days: [1, 1, 1, 1, 1, 1, 1] });
+    for (let i = 0; i < 10; i++) await post('/reminder', token, body('18:00'), env);
+    expect(puts).toBe(1); // the same reminder saved 10 times: one write
+    let ok = 0;
+    for (let i = 0; i < 300; i++) if ((await post('/reminder', token, body(i % 2 ? '18:00' : '18:15'), env)).status === 200) ok++;
+    expect(ok).toBeLessThanOrEqual(20);
+    expect(puts).toBeLessThanOrEqual(20);
+  });
+
+  it('localhost origins only when explicitly allowed', async () => {
+    const r = await worker.fetch(new Request('https://w.dev', { method: 'OPTIONS', headers: { origin: 'http://localhost:5173' } }), baseEnv);
+    expect(r.status).toBe(403);
+    const dev = await worker.fetch(new Request('https://w.dev', { method: 'OPTIONS', headers: { origin: 'http://localhost:5173' } }), { ...baseEnv, ALLOW_LOCALHOST: 'true' });
+    expect(dev.status).toBe(204);
+  });
+
+  it('an optional rate limiter stops a flood before any token work', async () => {
+    const env = { ...baseEnv, RATE_LIMITER: { limit: async () => ({ success: false }) } };
+    const r = await post('/', 'not-even-a-token', chat, env);
+    expect(r.status).toBe(429);
+  });
+
+  it('daily counters are per kind and per user', () => {
+    const t = Date.UTC(2026, 9, 29, 8);
+    for (let i = 0; i < 3; i++) expect(take('t1', 'u', 3, t)).toBe(true);
+    expect(take('t1', 'u', 3, t)).toBe(false);
+    expect(take('t2', 'u', 3, t)).toBe(true); // another kind
+    expect(take('t1', 'v', 3, t)).toBe(true); // another user
+    expect(take('t1', 'u', 3, t + 864e5)).toBe(true); // the next day
+  });
+});

@@ -98,8 +98,11 @@ export function accountsCsv(rows: AccountRow[]): string {
   const iso = (t: number | null) => (t ? new Date(t).toISOString() : '');
   const head = ['uid', 'email', 'name', 'joined', 'last_opened', 'sessions', 'sessions_last_7_days', 'first_session', 'last_session', 'platform', 'installed', 'version', 'plan', 'premium_until', 'suspended', 'note'];
   const cell = (v: unknown) => {
-    const s = v === null || v === undefined ? '' : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = v === null || v === undefined ? '' : String(v);
+    // names and notes come from users: a cell starting with = + - @ (or tab/CR) would run as a
+    // spreadsheet formula when the admin opens the file, so make it plain text with a leading '
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const out = [head];
   for (const r of rows)

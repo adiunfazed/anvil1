@@ -33,6 +33,7 @@ function write(r: Reminder) {
   } catch {}
   ls.forEach((l) => l());
 }
+export const getReminder = () => state;
 export const useReminder = () =>
   useSyncExternalStore(
     (l) => (ls.add(l), () => ls.delete(l)),
@@ -83,6 +84,7 @@ async function post(body: object): Promise<void> {
   if (!token) throw Object.assign(new Error('auth'), { code: 'auth' });
   const r = await fetch(`${ENDPOINT}/reminder`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
   if (r.status === 501) throw Object.assign(new Error('server'), { code: 'server' });
+  if (r.status === 403) throw Object.assign(new Error('verify'), { code: 'verify' });
   if (!r.ok) throw Object.assign(new Error('http'), { code: 'http' });
 }
 

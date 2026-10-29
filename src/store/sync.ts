@@ -224,8 +224,21 @@ export function sameDomainAuth(): boolean {
 export async function signInEmail(email: string, password: string, create: boolean): Promise<void> {
   const f = await load();
   if (!f) throw new Error('Sign-in is not configured yet.');
-  if (create) await f.auth.createUserWithEmailAndPassword(f.a, email, password);
-  else await f.auth.signInWithEmailAndPassword(f.a, email, password);
+  if (create) {
+    const cred = await f.auth.createUserWithEmailAndPassword(f.a, email, password);
+    // Spotr needs a verified email (it spends a shared quota): send the link straight away
+    try {
+      await f.auth.sendEmailVerification(cred.user);
+    } catch {}
+  } else await f.auth.signInWithEmailAndPassword(f.a, email, password);
+}
+
+/** Send the verification link again to the signed-in email account. */
+export async function resendVerification(): Promise<void> {
+  const f = await load();
+  const u = f?.a.currentUser;
+  if (!u) throw new Error('Sign in first.');
+  await f.auth.sendEmailVerification(u);
 }
 
 export async function resetPassword(email: string): Promise<void> {
@@ -240,6 +253,11 @@ export async function idToken(): Promise<string | null> {
   const u = f?.a.currentUser;
   if (!u) return null;
   try {
+    // just verified the email in another tab or app? pick it up, so the token says so
+    if (!u.emailVerified) {
+      await u.reload().catch(() => {});
+      if (f.a.currentUser?.emailVerified) return await f.a.currentUser.getIdToken(true);
+    }
     return await u.getIdToken();
   } catch {
     return null;

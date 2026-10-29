@@ -136,7 +136,7 @@ It never touches training data, photos, the sign-in session or unsent sync. A se
 
 ## Spotr chat (free: Groq + Cloudflare Worker)
 
-The tips in Spotr work offline and need no setup. They read your training, food log, water, sleep, plan and the time of day (`src/lib/coach.ts`), and Spotr shows up to three at once, one each about training, food, recovery and your body, under a greeting by name: e.g. nothing logged since Tuesday ("What have you eaten so far?"), 36 of 135 g protein at 7 pm with real foods to close the gap, today's planned session still to do, a review of a session you finished today against the last one, behind on the weekly target, a muscle group with too few sets this week, small muscles that never get Detail work, and rest-day recovery. ⓘ shows what each is based on. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users can chat (each request carries a Firebase sign-in token the worker checks). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 60 chats and scans a day combined.
+The tips in Spotr work offline and need no setup. They read your training, food log, water, sleep, plan and the time of day (`src/lib/coach.ts`), and Spotr shows up to three at once, one each about training, food, recovery and your body, under a greeting by name: e.g. nothing logged since Tuesday ("What have you eaten so far?"), 36 of 135 g protein at 7 pm with real foods to close the gap, today's planned session still to do, a review of a session you finished today against the last one, behind on the weekly target, a muscle group with too few sets this week, small muscles that never get Detail work, and rest-day recovery. ⓘ shows what each is based on. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users with a verified email can chat or scan (each request carries a Firebase sign-in token the worker checks; Google accounts are verified already, email accounts get a link on sign-up and a **Resend** button in You → Account). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 60 chats and scans a day combined.
 
 1. **Groq key:** console.groq.com → sign up (free, no card) → API Keys → Create. Copy the key.
 2. **Cloudflare Worker:** dash.cloudflare.com → sign up (free) → Workers & Pages → Create → Create Worker → name it `anvil-coach` → Deploy → **Edit code**. Delete everything, paste all of `coach-worker/worker.js`, then **Deploy**.
@@ -150,6 +150,20 @@ The tips in Spotr work offline and need no setup. They read your training, food 
 **The chat is a conversation, one message at a time** (`src/lib/chat.ts`): Spotr opens with a greeting, the one thing that matters most today and a single question ("Good evening, Aditya. There's no food logged for today yet. What have you eaten so far?"), with at most two short replies to tap, which disappear once you answer. Long answers arrive as a few short messages with a typing indicator, lists kept whole. The worker's rules ask for short replies and at most one question each time. **New chat** starts over. The chat is told what the tips found, plus water and sleep. **v4.6 changed the worker (chat rules and reminders): redeploy `coach-worker/worker.js`.**
 
 The model is `openai/gpt-oss-120b` with `reasoning_effort: medium` on Groq's free plan, which allows about 1,000 requests a day for the whole app. Spotr sees the user's training log and food log (today's meals, targets and the last 7 days), so it can say exactly what to eat to close the gap. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
+
+## Security (v4.8)
+
+A security audit was run on v4.7 and its fixes are in this version. **Redeploy `coach-worker/worker.js`** to get the worker part.
+
+- **Verified email:** the worker refuses chat, scans and reminders from email accounts that haven't opened their verification link, so throwaway sign-ups can't drain the shared Groq quota. For testing only, a Text variable `ALLOW_UNVERIFIED` = `true` turns this off.
+- **Limits:** 60 chats and scans and 20 reminder saves per user a day, and a reminder save that changes nothing doesn't write to KV. These counters live in each worker instance, so they are a soft cap.
+- **Hard cap per address (recommended, free):** your worker → Settings → Bindings → Add → **Rate limiting**, variable name **`RATE_LIMITER`**, e.g. 30 requests per 60 seconds. The worker uses it automatically when it's there (one bucket per IP address, checked before anything else).
+- **Request size:** the worker refuses anything over 3.2 MB (the largest real request is a compare scan with two photos) before reading it.
+- **Local testing:** the worker no longer accepts `http://localhost` unless you add a Text variable `ALLOW_LOCALHOST` = `true`. Leave it off in production.
+- **Firestore:** the rules already keep every user to their own data. To stop scripts outside the app from writing to your project, turn on **App Check** (Firebase → App Check → reCAPTCHA Enterprise) and set the Firestore budget alert in Google Cloud → Billing.
+- **Hosting headers:** `render.yaml` and `firebase.json` now send `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy` (camera for this site only). On Render, a Blueprint sync applies them; or add them by hand under the service's **Headers**.
+- **CSV export:** names and emails that start with `=`, `+`, `-` or `@` are written as text, so a spreadsheet can't run them as formulas.
+- **Sign out** now turns off this phone's training reminder first, so the next person on the phone doesn't get it.
 
 ## Spotr scanner (food and physique)
 
