@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Pencil, ShieldCheck, Upload } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Pencil, ShieldCheck, Upload } from 'lucide-react';
 import { EXPERIENCE, GOALS, profileAdvice, setsTargetFor } from '../lib/advice';
 import { buildRecords } from '../lib/records';
 import type { Goal, Experience, Unit } from '../lib/types';
 import { fmtBody, fromDisplay, LB_PER_KG, toDisplay, trim } from '../lib/units';
-import { DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, alive, getState, normaliseDoc, saveProfile, saveSettings, useStore, putDoc, type CollectionName } from '../store/store';
+import { cleanBuys, DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, alive, getState, normaliseDoc, saveProfile, saveSettings, useStore, putDoc, type CollectionName } from '../store/store';
 import { authErrorText, firebaseConfigured, onAuth, resendVerification, signInGoogle, signOut, type AuthUser } from '../store/sync';
-import { Button, Card, Chip, H2, Label, Segmented, Sheet, TextInput, toast, Toggle } from '../ui/kit';
+import { Button, Card, Chip, cx, H2, Label, Segmented, Sheet, TextInput, toast, Toggle } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
 import { PageTitle } from './Workouts';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { setUI } from '../ui/uiState';
 import { EmailSheet } from './EmailSheet';
+import { GEAR_ICON } from './Onboarding';
+import { GEARS, GEAR_TITLE } from '../lib/gear';
+import { setGear } from '../store/gear';
 import { AdminScreen } from './Admin';
 import { isAdmin, planText, usePlan } from '../store/account';
 import { APP_VERSION } from '../lib/version';
@@ -295,6 +298,7 @@ function Settings() {
   const unit = st.unit;
   const [plates, setPlates] = useState(false);
   const [remind, setRemind] = useState(false);
+  const [gearOpen, setGearOpen] = useState(false);
   const rem = useReminder();
   return (
     <section className="mt-8">
@@ -328,6 +332,13 @@ function Settings() {
       </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
+        <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), setGearOpen(true))}>
+          <span>
+            <span className="block text-[15px] font-medium text-ink">Equipment</span>
+            <span className="block text-[13px] text-dim mt-0.5">{GEAR_TITLE[st.gear]}</span>
+          </span>
+          <ChevronRight size={20} className="text-dim" />
+        </button>
         {st.schedule.week.some(Boolean) ? (
           <div className="flex items-center justify-between gap-3 min-h-[54px] py-2">
             <span>
@@ -354,6 +365,7 @@ function Settings() {
       </Card>
       <PlatesSheet open={plates} onOpenChange={setPlates} />
       <ReminderSheet open={remind} onOpenChange={setRemind} />
+      <GearSheet open={gearOpen} onOpenChange={setGearOpen} />
     </section>
   );
 }
@@ -448,6 +460,40 @@ function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v
               : 'This browser can’t show reminders. Use Chrome on Android, or ANVIL from the Home Screen on iPhone.'}
         </p>
       )}
+    </Sheet>
+  );
+}
+
+/** Equipment: suggestions, ready-made splits and saved workouts follow it. */
+function GearSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const gear = useStore((s) => s.settings.gear);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="Equipment">
+      <p className="text-[15px] text-muted leading-snug mb-4">Exercise suggestions and ready-made splits use only what you have. Your saved workouts swap any exercise you can’t do for the closest one you can; switch back and the originals return.</p>
+      <div className="flex flex-col gap-2">
+        {GEARS.map((g) => {
+          const on = g.key === gear;
+          return (
+            <button
+              key={g.key}
+              aria-pressed={on}
+              onClick={() => {
+                play('select');
+                back();
+                if (!on) toast(setGear(g.key));
+              }}
+              className={cx('btn w-full flex items-center gap-3.5 p-3.5 rounded-[14px] text-left border-2', on ? 'border-accent bg-accent/10' : 'border-transparent bg-sunk')}
+            >
+              <span className={cx('w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0', on ? 'btn-primary' : 'bg-surface text-ink')}>{GEAR_ICON[g.key]}</span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[15px] font-bold text-ink">{g.title}</span>
+                <span className="block text-[13px] text-muted mt-0.5">{g.detail}</span>
+              </span>
+              {on && <Check size={18} strokeWidth={3} className="text-accent-ink shrink-0" />}
+            </button>
+          );
+        })}
+      </div>
     </Sheet>
   );
 }
@@ -609,6 +655,9 @@ function Data() {
                   }
                 }
               }
+              // shields bought before stay bought (XP spent is part of the record)
+              const buys = cleanBuys([...getState().settings.shieldBuys, ...(Array.isArray(data.settings?.shieldBuys) ? data.settings.shieldBuys : [])]);
+              if (buys.length !== getState().settings.shieldBuys.length) saveSettings({ shieldBuys: buys });
               n += importFood(data.food);
               n += importStretches(data.stretch);
               n += importWater(data.water) + importSleep(data.sleep) + importMeals(data.meals);

@@ -372,7 +372,7 @@ export function allInsights(inp: CoachInput): Insight[] {
   // ---- detail work: the small muscles that never get trained ----
   if (done.length >= 6 && recentAny) {
     const skipped = DETAIL_GROUPS.filter((g) => {
-      const t = lastTrained(g, inp.workouts);
+      const t = lastTrained(g, inp.workouts, inp.settings.gear);
       return t === null || now - t >= 21 * DAY;
     }).filter((g) => ['neck', 'forearms', 'rear-delts'].includes(g.key));
     if (skipped.length) {

@@ -69,6 +69,7 @@ This runs 42 checks against the real Firestore emulator. It confirms that every 
 - **Split:** your week, with a workout or rest on each day. **Plan my week** builds it in one go: pick your days, name them (the same name on two days means the same workout), add exercises to each, then save. Tap any day in Workouts → My split to change it. The old "rotate in order" plans are converted into a week automatically.
 - **During a workout:** the ▲ ▼ buttons on each exercise card move it up or down. A superset moves as one block, ▲ ▼ inside a superset swaps its two exercises, and a single exercise steps over a whole superset rather than splitting it. "Superset with …" in the ⋮ menu always names the exercise now below it; **Take out of superset** undoes it.
 - **History:** Workouts → History opens with a month calendar: days you trained are filled, today is ringed, ‹ › change month. Tap a day to open that session (or pick one if you trained twice).
+- **Share a workout:** Workouts → ⋮ on a workout → **Share** sends a link (phone's share sheet, or copied). It carries the exercises, sets, reps, rest, supersets and notes, never weights, in the part after `#`, which isn't sent to any server. Whoever opens it in ANVIL gets a "Shared workout" sheet with **Add to my workouts** (fitted to their equipment; the name gets a number if they already have one like it). Bad or edited links are refused, and so is a link that would unpack to more than 64 KB. On iPhone, a link opens in Safari, which keeps its own data apart from the Home Screen app: signed-in users get it in both through sync. Code: `src/lib/shareWorkout.ts`, `src/screens/SharedWorkout.tsx`.
 - **Share a session:** the share button on any session's summary makes a 1080 × 1350 image (name, date, time, sets, volume, records, each exercise's best set) and opens the phone's share sheet for Instagram, WhatsApp and so on; where sharing files isn't supported it downloads the image.
 - **Workout editor:** editing a workout has **Save** in the top corner (it checks the name and that there's at least one exercise, then closes). Going back with unsaved changes asks **Save** or **Discard**; Discard puts the workout back exactly as it was. Start a workout from Train or the Start button on its card.
 - **Last time, per set:** under each set still to do: "Last time 60 kg × 8"; tap **Use** to fill it in. Matched by position among the working sets.
@@ -76,7 +77,8 @@ This runs 42 checks against the real Firestore emulator. It confirms that every 
 - **Replace exercise** (⋮ menu, before the first set is logged): for when the machine is taken. Suggests 8 that work the same muscles, the same movement first (Bench Press → Dumbbell Bench Press, Smith Machine Bench Press…), never bodyweight for a loaded lift, never one already in the session; or search all. Sets and reps carry over, weights come from the last time you did the new exercise, and its superset place stays.
 - **Drop sets:** tap a set's number → **Add a drop set**. It goes straight after that set, about 20% lighter on your plate step, marked ↘. Ticking the set before it goes straight into it with no rest; the rest starts after the drop. Drop sets count as working sets, but a short drop set never blocks the "add weight" suggestion. Tap ↘ → **Make it a normal set** to undo.
 - **Empty workout:** opens the exercise picker straight away and shows your recent lifts as one-tap chips. **Cancel** sits next to Finish, and on the Train card while a session is running.
-- **Streak** (`src/lib/streak.ts`) is strict. A day counts when you finish a workout with at least 3 ticked sets. A skipped training day resets it to 0. Rest days in your split don't count and don't break it. Today is never a miss until it's over.
+- **Streak** (`src/lib/streak.ts`) is strict. A day counts when you finish a workout with at least 3 ticked sets. A skipped training day resets it to 0, unless you have a shield. Rest days in your split don't count and don't break it. Today is never a miss until it's over.
+- **Streak shields** (Train → streak chip): a shield covers one missed training day so the streak keeps going. You **earn** one for every perfect Monday–Sunday week (every planned training day trained; with no split, every day), and hold at most 2. With none left you can **buy** one for 150 XP (your XP and possibly your rank go down; the sheet says by how much first). A shield is used automatically on the next missed training day, only when there's a streak to protect, and the app says so once ("Shield used for Tuesday"). It's all worked out from the logs plus the purchase times (`settings.shieldBuys`, synced; a shield bought on any phone stays bought, also through backups), so every device agrees.
 - **Rank** (`src/lib/rank.ts`): XP is recomputed from your logs every time and never stored: training XP from workouts plus food XP (see XP and rank below). The ranks are Ore 0, Ingot 150, Wrought 500, Forged 1,200, Tempered 2,500, Damascus 5,000 and Meteoric 9,000. The emblems are drawn in `src/ui/ranks.tsx`.
 
 ## Body tab: food, water, sleep, weight and photos
@@ -94,6 +96,30 @@ Body (`src/screens/BodyTab.tsx`) has two parts: **Today** (food, water, sleep) a
 - **Spotr** reads both: short sleep last night, a low 7-night average, or little water by the evening become tips, and the chat sees them.
 - **Physique checks:** Body → Weight & photos → Photos → **Spotr check**.
 - Water, sleep and saved meals stay on the phone like the food log, are in the JSON backup, and move into your account on first sign-in.
+
+## Local photos on a shared phone
+
+Progress photos and photo scans live only on the phone (IndexedDB) and now belong to the account that took them, like every other log: another account signing in on the same phone doesn't see them, can't compare against them, and never uploads them. Photos saved before v5.0 go to the first account (or guest) that opens the app after updating; a guest's photos move into their account when they sign in. (`src/store/photos.ts`, `src/store/scans.ts`.)
+
+## Equipment
+
+New users are asked once, in onboarding, where they train: **Full gym**, **Dumbbells at home** or **Bodyweight only**. Everyone can change it in You → Settings → **Equipment**. Everything that suggests an exercise follows it (`src/lib/gear.ts`):
+- **Exercise picker:** only what you can do, with "N more need equipment you don't have · Show" at the end.
+- **Replace exercise:** suggestions you can do (searching still finds everything).
+- **Ready-made splits** (onboarding and Workouts → Ready-made): built with stand-ins, e.g. Bench Press → Dumbbell Bench Press → Push-Up, Squat → Goblet Squat → Bodyweight Squat, Deadlift → Dumbbell Romanian Deadlift → Single-Leg Hip Thrust. Hand-picked for the big lifts, closest muscle match for the rest; every split is unit-tested with every setting.
+- **Your saved workouts:** changing equipment swaps any exercise you can't do for the closest one you can (sets and reps kept, weights left for your first session). Each swap remembers the original, its weights and rest, so switching back puts them back exactly. If you changed a swapped exercise yourself, your choice stays.
+- **Detail work:** groups use exercises you can do; one with nothing you can do is hidden.
+- **Spotr** is told your equipment and only suggests what fits.
+
+## Home-screen shortcuts
+
+On Android (Chrome, Samsung Internet), long-press the installed ANVIL icon: **Start workout** (today's planned workout, or says it's a rest day), **Log food** (opens Log food for today) and **Add water** (adds a glass, says the day's total). They come from the web app manifest (`vite.config.ts`, icons in `public/shortcuts/`), so a phone that installed an older version picks them up when Chrome refreshes the app, usually within a day; reinstalling shows them at once. iPhone doesn't offer shortcuts for Home Screen web apps, so they don't appear there. The app acts on `?go=` only when it was opened as the installed app (so a link on some other web page can't log water or start a workout), reads it once at launch and cleans the address (`src/ui/incoming.ts`, `src/ui/shortcuts.ts`).
+
+## Rest days, rest timer and milestones
+
+- **Rest-day plan:** on a rest day Train shows a short plan: **Mobility · about 10 min** (a stretch routine aimed at what you trained in the last 3 days; it earns the day's recovery XP and shows "Mobility done") and **Easy walk · 20–30 min**. Train anyway is still there.
+- **Smart rest:** the timer starts from the exercise's own rest (big lifts longer), then adds 30 s after a heavy set (5 reps or fewer on a big lift) and 30 s after a very hard one (RPE 9+), adds 30 s to big lifts for a strength goal, takes 15 s off small ones for fat loss or fitness, and keeps warm-up sets to a minute. The reason shows under the timer ("heavy set"). A length you pick on the timer sticks for that exercise's next sets. The extra-time button is now **+30s**. (`smartRest` in `src/lib/session.ts`.)
+- **Milestones:** the 10th, 25th, 50th, 100th, 250th, 500th and 1,000th workout that counts get a sound and a line when you finish, and a **Milestone** card on the summary with a share image. A new rank also has a share button on the summary. (`src/lib/milestones.ts`, `src/ui/momentCard.ts`.)
 
 ## Training reminder
 
@@ -160,7 +186,12 @@ A security audit was run on v4.7 and its fixes are in this version. **Redeploy `
 - **Hard cap per address (recommended, free):** your worker → Settings → Bindings → Add → **Rate limiting**, variable name **`RATE_LIMITER`**, e.g. 30 requests per 60 seconds. The worker uses it automatically when it's there (one bucket per IP address, checked before anything else).
 - **Request size:** the worker refuses anything over 3.2 MB (the largest real request is a compare scan with two photos) before reading it.
 - **Local testing:** the worker no longer accepts `http://localhost` unless you add a Text variable `ALLOW_LOCALHOST` = `true`. Leave it off in production.
-- **Firestore:** the rules already keep every user to their own data. To stop scripts outside the app from writing to your project, turn on **App Check** (Firebase → App Check → reCAPTCHA Enterprise) and set the Firestore budget alert in Google Cloud → Billing.
+- **Firestore App Check:** the rules already keep every user to their own data; App Check also stops scripts outside the app from writing to your project. In this order:
+  1. Google Cloud console (same project) → **Security → reCAPTCHA** (Fraud Defense) → **Create key** → type **Website**, domains: your Render address (e.g. `anvil-abcd.onrender.com`) and `localhost` if you test locally. Leave "Use checkbox challenge" off. Copy the key ID.
+  2. Firebase → App Check → Apps → anvil → **Fraud Defense (reCAPTCHA Enterprise)** → paste the key ID, TTL 1 day → Save.
+  3. Render → Environment → add **`VITE_APPCHECK_SITE_KEY`** = the same key ID → **Clear build cache & deploy**.
+  4. Wait a day or two, then Firebase → App Check → **APIs → Cloud Firestore**: check that most requests are *verified*, then press **Enforce**. Do not enforce before step 3 is live, or sync stops for everyone (anyone still on an old version syncs again after the update).
+  Also set a budget alert in Google Cloud → Billing.
 - **Hosting headers:** `render.yaml` and `firebase.json` now send `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy` (camera for this site only). On Render, a Blueprint sync applies them; or add them by hand under the service's **Headers**.
 - **CSV export:** names and emails that start with `=`, `+`, `-` or `@` are written as text, so a spreadsheet can't run them as formulas.
 - **Sign out** now turns off this phone's training reminder first, so the next person on the phone doesn't get it.
@@ -223,7 +254,7 @@ Train → **Hands-free**. Bodyweight reps only: push-ups, squats, lunges, glute 
 
 | Path | What |
 |---|---|
-| `src/index.css` | The only place colours exist. The "Forge" palette (ember orange on warm graphite), dark and light. |
+| `src/index.css` | The only place colours exist. The "Tempered" palette: true black (dark) or system grey (light) surfaces, monochrome selections and small controls, ANVIL orange for the main button on each screen and for progress (rings, the streak flame, worked muscles in diagrams, charts), and one colour each for food (green), water (blue) and sleep (indigo) on their icon and meter. No gradients or glows. Type is the phone's own (SF Pro on iPhone, Roboto on Android), so there is no font download. |
 | `src/lib/` | Pure logic with no UI. Covers the rep engine, PR maths, progression, programs and scheduling, the coach rules, validation and the 242-exercise catalogue. |
 | `src/lib/__tests__/` | Unit tests. Includes 50 simulated camera sets with noise, 40° spikes, tracking dropouts, half reps and fast reps. |
 | `src/store/` | Local-first store, rest timer (timestamp-based), Firebase sync, and photos (IndexedDB). |

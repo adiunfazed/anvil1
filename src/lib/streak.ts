@@ -53,7 +53,12 @@ function prevDay(d: Date): Date {
   return x;
 }
 
-export type DayState = 'done' | 'rest' | 'missed' | 'today' | 'before';
+export type DayState = 'done' | 'rest' | 'missed' | 'shield' | 'today' | 'before';
+
+/** Streak shields: one is earned by every week with all its planned training days done. */
+export const SHIELD_MAX = 2;
+/** …or bought with XP when you have none. */
+export const SHIELD_COST = 150;
 
 export interface StreakInfo {
   current: number;
@@ -62,9 +67,23 @@ export interface StreakInfo {
   today: 'done' | 'rest' | 'pending';
   /** last 14 days, oldest first */
   recent: { key: string; date: number; state: DayState }[];
+  /** shields held now (0..SHIELD_MAX) */
+  shields: number;
+  /** days a shield covered, oldest first */
+  shielded: string[];
+  /** perfect weeks so far (each earned a shield, unless 2 were already held) */
+  perfectWeeks: number;
 }
 
-export function streakInfo(ws: Workout[], schedule: Schedule, now = Date.now()): StreakInfo {
+/**
+ * Walk forward from the first counted day to today. Each day:
+ *  1. Monday: last week was perfect (every planned training day done, at least one) → +1 shield,
+ *     up to SHIELD_MAX. Shields bought that day are added too (always: XP was paid for them).
+ *  2. Trained → the streak grows. Planned rest, or today → nothing changes.
+ *     A missed training day uses a shield if there is a streak to protect, otherwise it ends it.
+ * Everything comes from the logs and the purchase times, so every device gets the same answer.
+ */
+export function streakInfo(ws: Workout[], schedule: Schedule, now = Date.now(), buys: number[] = []): StreakInfo {
   const done = trainedDays(ws);
   const rest = restDays(schedule);
   const first = ws.filter(qualifies).reduce((m, w) => Math.min(m, w.startedAt), Infinity);
@@ -73,24 +92,14 @@ export function streakInfo(ws: Workout[], schedule: Schedule, now = Date.now()):
   todayD.setHours(12, 0, 0, 0);
   const tk = dayKey(todayD);
   const todayState: StreakInfo['today'] = done.has(tk) ? 'done' : rest[monIdx(todayD)] ? 'rest' : 'pending';
+  const buyDays = buys.map((b) => dayKey(b)).sort();
 
-  // current: walk back from today
   let current = 0;
-  if (firstKey) {
-    let d = todayD;
-    for (let guard = 0; guard < 3700; guard++) {
-      const k = dayKey(d);
-      if (k < firstKey) break;
-      if (done.has(k)) current++;
-      else if (k !== tk && !rest[monIdx(d)]) break;
-      d = prevDay(d);
-    }
-  }
-
-  // best: walk forward from the first counted day
   let best = 0;
+  let bank = 0;
+  let perfectWeeks = 0;
+  const shielded: string[] = [];
   if (firstKey) {
-    let run = 0;
     const days: Date[] = [];
     let d = todayD;
     for (let guard = 0; guard < 3700; guard++) {
@@ -99,23 +108,58 @@ export function streakInfo(ws: Workout[], schedule: Schedule, now = Date.now()):
       d = prevDay(d);
     }
     days.reverse();
-    for (const x of days) {
+    let bi = 0;
+    // shields bought before the first counted day are there from the start
+    while (bi < buyDays.length && buyDays[bi] < firstKey) bank++, bi++;
+    let run = 0;
+    for (let i = 0; i < days.length; i++) {
+      const x = days[i];
       const k = dayKey(x);
+      if (monIdx(x) === 0 && i > 0 && perfectWeek(x, done, rest)) {
+        perfectWeeks++;
+        if (bank < SHIELD_MAX) bank++; // earned ones stop at SHIELD_MAX
+      }
+      // a bought shield is always added: XP was spent on it
+      while (bi < buyDays.length && buyDays[bi] <= k) bank++, bi++;
       if (done.has(k)) run++;
-      else if (k !== tk && !rest[monIdx(x)]) run = 0;
+      else if (k !== tk && !rest[monIdx(x)]) {
+        if (run > 0 && bank > 0) {
+          bank--;
+          shielded.push(k);
+        } else run = 0;
+      }
       best = Math.max(best, run);
     }
-  }
+    current = run;
+  } else bank = buyDays.length;
 
+  const cover = new Set(shielded);
   const recent: StreakInfo['recent'] = [];
   let d = todayD;
   for (let i = 0; i < 14; i++) {
     const k = dayKey(d);
-    const state: DayState = done.has(k) ? 'done' : k === tk ? 'today' : !firstKey || k < firstKey ? 'before' : rest[monIdx(d)] ? 'rest' : 'missed';
+    const state: DayState = done.has(k) ? 'done' : k === tk ? 'today' : !firstKey || k < firstKey ? 'before' : rest[monIdx(d)] ? 'rest' : cover.has(k) ? 'shield' : 'missed';
     recent.push({ key: k, date: d.getTime(), state: state === 'before' && rest[monIdx(d)] ? 'rest' : state });
     d = prevDay(d);
   }
   recent.reverse();
-  return { current, best: Math.max(best, current), today: todayState, recent };
+  return { current, best: Math.max(best, current), today: todayState, recent, shields: bank, shielded, perfectWeeks };
 }
 
+/** The Monday–Sunday week before `monday`, with every planned training day trained (and at least one). */
+function perfectWeek(monday: Date, done: Set<string>, rest: boolean[]): boolean {
+  let planned = 0;
+  let x = monday;
+  for (let d = 0; d < 7; d++) {
+    x = prevDay(x);
+    if (rest[monIdx(x)]) continue;
+    planned++;
+    if (!done.has(dayKey(x))) return false;
+  }
+  return planned > 0;
+}
+
+/** XP spent on shields bought before `before` (all of them by default). */
+export function shieldSpend(buys: number[], before = Infinity): number {
+  return buys.filter((b) => b < before).length * SHIELD_COST;
+}

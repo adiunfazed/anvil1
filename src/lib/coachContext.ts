@@ -18,6 +18,13 @@ export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: 
   const lines: string[] = [];
   lines.push(`Today: ${new Date(now).toDateString()}, local time ${new Date(now).toTimeString().slice(0, 5)}. Units: ${u}.`);
   lines.push(`Profile: name ${p.name || 'unknown'}; goal ${p.goal ?? 'not given'}; experience ${p.experience ?? 'not given'}; trains ${p.daysPerWeek ?? '?'} days/week; bodyweight ${p.weightKg ? w(p.weightKg) : 'not given'}; height ${p.heightCm ? Math.round(p.heightCm) + ' cm' : 'not given'}; sex ${p.sex ?? 'not given'}; birth year ${p.birthYear ?? 'not given'}.`);
+  lines.push(
+    s.gear === 'gym'
+      ? 'Equipment: a full gym.'
+      : s.gear === 'home'
+        ? 'Equipment: dumbbells and bodyweight only (no barbell, machines or cables). Only suggest exercises they can do with that.'
+        : 'Equipment: none, bodyweight only (a pull-up bar at most). Only suggest exercises they can do with that.',
+  );
   lines.push(`Finished sessions logged: ${done.length}.`);
   if (!done.length) lines.push('NO TRAINING DATA YET. Do not describe any past session or number.');
   const td = today(s.schedule, templates, ws);

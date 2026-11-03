@@ -1,47 +1,63 @@
-@import '@fontsource-variable/manrope/wght.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* ===== "Forge" — the ONLY place colours are defined. Values are "R G B". ===== */
+/* ===== "Tempered" — the ONLY place colours are defined. Values are "R G B". =====
+   Clean black (dark) or system grey (light) surfaces and the phone's own type. Selections and
+   small controls stay monochrome. Colour carries meaning, never decoration: ANVIL orange (heat,
+   the ember of a forge) is the main action on each screen and progress; food, water and sleep
+   each have their own colour, as in the phone's health apps, on their icon and meter only.
+   Nothing glows. */
 :root,
 [data-theme='dark'] {
-  --ground: 13 12 11;
-  --surface: 24 22 20;
-  --surface-sunk: 36 33 30;
-  --ink: 250 247 242;
-  --ink-muted: 170 162 152;
-  --ink-dim: 118 111 102;
-  --rule: 46 42 38;
-  --rule-strong: 70 64 57;
-  --accent: 255 91 31;
-  --accent-ink: 255 128 74;
-  --on-accent: 255 255 255;
-  --pr-gold: 255 207 51;
+  --ground: 0 0 0;
+  --surface: 28 28 30;
+  --surface-sunk: 44 44 46;
+  --ink: 255 255 255;
+  --ink-muted: 161 161 166;
+  --ink-dim: 110 110 115;
+  --rule: 56 56 58;
+  --rule-strong: 72 72 74;
+  --accent: 255 255 255;
+  --accent-ink: 255 255 255;
+  --on-accent: 0 0 0;
+  --heat: 255 99 36;
+  --on-heat: 255 255 255;
+  --food: 48 209 88;
+  --water: 10 132 255;
+  --sleep: 125 122 255;
+  --pr-gold: 255 204 64;
   --on-gold: 26 20 4;
-  --info: 108 184 255;
-  --danger: 255 79 94;
-  --glow: 0.55;
+  --info: 100 170 255;
+  --danger: 255 69 58;
+  --glow: 0;
+  --seg-on: 99 99 102;
   color-scheme: dark;
 }
 
 [data-theme='light'] {
-  --ground: 246 243 239;
+  --ground: 242 242 247;
   --surface: 255 255 255;
-  --surface-sunk: 238 233 227;
-  --ink: 22 18 15;
-  --ink-muted: 94 87 79;
-  --ink-dim: 132 124 114;
-  --rule: 228 222 214;
-  --rule-strong: 205 197 187;
-  --accent: 232 72 14;
-  --accent-ink: 196 58 8;
+  --surface-sunk: 233 233 238;
+  --ink: 0 0 0;
+  --ink-muted: 108 108 112;
+  --ink-dim: 142 142 147;
+  --rule: 227 227 232;
+  --rule-strong: 199 199 204;
+  --accent: 0 0 0;
+  --accent-ink: 0 0 0;
   --on-accent: 255 255 255;
+  --heat: 232 76 18;
+  --on-heat: 255 255 255;
+  --food: 36 138 61;
+  --water: 0 122 255;
+  --sleep: 88 86 214;
   --pr-gold: 168 116 0;
   --on-gold: 255 255 255;
-  --info: 26 115 204;
-  --danger: 205 40 60;
-  --glow: 0.35;
+  --info: 0 113 227;
+  --danger: 215 0 21;
+  --glow: 0;
+  --seg-on: 255 255 255;
   color-scheme: light;
 }
 
@@ -53,8 +69,8 @@ body,
 body {
   background: rgb(var(--ground));
   color: rgb(var(--ink));
-  font-family: 'Manrope Variable', system-ui, sans-serif;
-  font-feature-settings: 'cv11', 'ss01';
+  /* the phone's own type: SF Pro on iPhone, Roboto on Android */
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
@@ -80,7 +96,13 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-/* Buttons — the one gradient in the app is the top highlight on the primary button. */
+/* The selected segment of a segmented control: lifted off its track, as on the phone itself. */
+.seg-on {
+  background-color: rgb(var(--seg-on));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
+}
+
+/* Buttons: flat. The primary one is solid orange, nothing glows. */
 .btn {
   transition: transform 120ms ease, opacity 120ms ease, background-color 120ms ease;
 }
@@ -88,13 +110,8 @@ textarea {
   transform: scale(0.97);
 }
 .btn-primary {
-  background-color: rgb(var(--accent));
-  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 60%);
-  color: rgb(var(--on-accent));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 6px 18px -10px rgb(var(--accent) / var(--glow));
-}
-.btn-primary:disabled {
-  box-shadow: none;
+  background-color: rgb(var(--heat));
+  color: rgb(var(--on-heat));
 }
 
 .fade-in {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
 import { CATALOGUE, customExercise, SECTIONS, searchExercises, slug } from '../lib/catalogue';
+import { gearAllows } from '../lib/gear';
 import type { Exercise, Section } from '../lib/types';
 import { putExercise, useStore } from '../store/store';
 import { Button, Chip, cx, Sheet } from '../ui/kit';
@@ -15,11 +16,20 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
   const [q, setQ] = useState('');
   const [sec, setSec] = useState<string>('All');
   const [added, setAdded] = useState(0);
+  const gear = useStore((s) => s.settings.gear);
+  const [anyGear, setAnyGear] = useState(false);
   useEffect(() => {
-    if (open) setAdded(0);
+    if (open) {
+      setAdded(0);
+      setAnyGear(false);
+    }
   }, [open]);
   const all = useMemo(() => [...CATALOGUE, ...custom], [custom]);
-  const results = useMemo(() => searchExercises(all, q, sec).slice(0, 120), [all, q, sec]);
+  const found = useMemo(() => searchExercises(all, q, sec), [all, q, sec]);
+  // only what your equipment allows, unless you ask for the rest
+  const fits = useMemo(() => (gear === 'gym' || anyGear ? found : found.filter((e) => gearAllows(e, gear))), [found, gear, anyGear]);
+  const hidden = found.length - fits.length;
+  const results = fits.slice(0, 120);
   const qn = q.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   // an exact name or alias match means the exercise exists — never offer to create a duplicate
   const exact = q.trim() && all.some((e) => e.id === slug(q) || e.aliases.some((a) => a.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === qn));
@@ -111,8 +121,13 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
             </li>
           );
         })}
-        {results.length === 0 && !q && <li className="py-8 text-center text-dim text-[14px]">Nothing in this section yet.</li>}
+        {results.length === 0 && !q && !hidden && <li className="py-8 text-center text-dim text-[14px]">Nothing in this section yet.</li>}
       </ul>
+      {hidden > 0 && (
+        <button onClick={() => (play('select'), setAnyGear(true))} className="btn w-full mt-2 mb-1 py-3 rounded-[12px] bg-sunk text-[14px] font-semibold text-muted">
+          {hidden} more need equipment you don’t have · <span className="text-accent-ink">Show</span>
+        </button>
+      )}
     </Sheet>
   );
 }

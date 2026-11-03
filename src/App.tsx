@@ -25,6 +25,8 @@ import { FoodDay, ScanScreen } from './screens/Scan';
 import { CoolDown } from './screens/CoolDown';
 import { DetailWork } from './screens/DetailWork';
 import { BodyTab, LogFood } from './screens/BodyTab';
+import { SharedWorkoutSheet } from './screens/SharedWorkout';
+import { useShortcuts } from './ui/shortcuts';
 
 export function App() {
   const theme = useStore((s) => s.settings.theme);
@@ -97,6 +99,7 @@ export function App() {
 
 function Shell() {
   const tab = useUI((u) => u.tab);
+  useShortcuts();
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     main.current?.scrollTo(0, 0);
@@ -127,6 +130,7 @@ function Shell() {
       <CoolDown />
       <DetailWork />
       <Celebration />
+      <SharedWorkoutSheet />
       <UpdateBanner />
       <Toaster />
     </div>

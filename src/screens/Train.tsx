@@ -1,14 +1,17 @@
-import { useState, type ReactNode } from 'react';
-import { Accessibility, CalendarDays, Check, ChevronRight, Moon, Play, Plus, Repeat2, ScanLine, Target } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Accessibility, CalendarDays, Check, ChevronRight, Footprints, Moon, Play, Plus, Repeat2, ScanLine, Target } from 'lucide-react';
 import { sessionsInWeek, workoutSets, workoutVolume, weekStreak } from '../lib/history';
 import { DAY_SHORT, mondayIndex, templateSummary, today } from '../lib/programs';
 import { startWorkout } from '../lib/session';
+import { qualifies } from '../lib/streak';
+import { useStretches } from '../store/recovery';
+import { todayKey } from '../ui/useToday';
 import type { Template } from '../lib/types';
 import { fmtDuration, fmtVolume } from '../lib/units';
 import { alive, getState, lookupExercise, setActive, useStore } from '../store/store';
 import { useNow } from '../store/rest';
 import { Button, Card, Confirm, cx, H2, Sheet } from '../ui/kit';
-import { RankButton, RankSheet, StreakChip, StreakSheet } from './Standing';
+import { RankButton, RankSheet, StreakChip, StreakSheet, useShieldNotice } from './Standing';
 import { createWorkout } from './Builder';
 import { SpotrButton } from './Spotr';
 import { cancelWorkout } from './Runner';
@@ -41,6 +44,7 @@ export function TrainTab() {
   const now = new Date();
   const td = today(s.settings.schedule, templates, s.workouts, now);
   const [swap, setSwap] = useState(false);
+  useShieldNotice();
   const todayT = td.kind === 'train' ? templates.find((t) => t.id === td.templateId) ?? null : null;
   const nextT = td.kind === 'rest' && td.next ? templates.find((t) => t.id === td.next!.templateId) ?? null : null;
 
@@ -69,10 +73,11 @@ export function TrainTab() {
           <span className="text-[14px] font-semibold text-muted">Today</span>
           <div className="display text-[26px] text-ink mt-1.5">Rest day</div>
           <p className="text-[15px] text-muted mt-2">{nextT ? `Next up is ${nextT.name}, ${td.next!.dayLabel === 'Tomorrow' ? 'tomorrow' : 'on ' + td.next!.dayLabel}.` : 'Recovery is when you actually get stronger.'}</p>
-          <Button size="lg" className="w-full mt-5" onClick={() => setSwap(true)}>
+          <RestPlan />
+          <Button kind="ghost" className="w-full mt-3" onClick={() => setSwap(true)}>
             Train anyway
           </Button>
-          <p className="text-[12px] text-dim mt-2.5 text-center">Your streak is safe today.</p>
+          <p className="text-[12px] text-dim mt-1 text-center">Your streak is safe today.</p>
         </Card>
       ) : (
         <Card className="p-4">
@@ -104,6 +109,49 @@ export function TrainTab() {
       <SwapSheet open={swap} onOpenChange={setSwap} templates={templates} currentId={todayT?.id ?? null} />
     </div>
   );
+}
+
+/** A rest day still has a plan: a short mobility routine for what you trained lately, and a walk. */
+function RestPlan() {
+  const ws = useStore((s) => s.workouts);
+  const stretched = useStretches().some((e) => e.date === todayKey());
+  // the latest real session in the last 3 days decides what the mobility loosens
+  const last = useMemo(() => {
+    const cutoff = Date.now() - 3 * 864e5;
+    return ws.filter((w) => qualifies(w) && w.startedAt >= cutoff).sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
+  }, [ws]);
+  return (
+    <div className="mt-4 rounded-[14px] bg-sunk divide-y divide-rule">
+      <Row
+        done={stretched}
+        onClick={() => (play('select'), setUI({ cooldown: { workoutId: null, basedOn: last?.id } }))}
+      >
+        <span className={cx('w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0', stretched ? 'bg-accent text-on-accent' : 'bg-accent/12 text-accent-ink')}>
+          {stretched ? <Check size={18} strokeWidth={3} /> : <Accessibility size={20} />}
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-bold text-ink">{stretched ? 'Mobility done' : 'Mobility, about 10 min'}</span>
+          <span className="block text-[13px] text-muted mt-0.5 leading-snug">{stretched ? 'Nice. Recovery XP is in for today.' : last ? `Loosens up what you trained in ${last.name}` : 'A head-to-toe stretch to stay loose'}</span>
+        </span>
+        {!stretched && <ChevronRight size={18} className="text-dim shrink-0" />}
+      </Row>
+      <div className="flex items-center gap-3 p-3.5">
+        <span className="w-10 h-10 rounded-[12px] bg-surface text-ink flex items-center justify-center shrink-0">
+          <Footprints size={19} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-bold text-ink">Easy walk, 20–30 min</span>
+          <span className="block text-[13px] text-muted mt-0.5 leading-snug">Keeps blood moving to tired muscles, so they recover faster</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** A tappable row, or plain text once it's done. */
+function Row({ done, onClick, children }: { done: boolean; onClick: () => void; children: ReactNode }) {
+  const cls = 'w-full flex items-center gap-3 p-3.5 text-left';
+  return done ? <div className={cls}>{children}</div> : <button onClick={onClick} className={cls}>{children}</button>;
 }
 
 function Stat({ n, label }: { n: string | number; label: string }) {

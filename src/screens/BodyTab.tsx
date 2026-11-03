@@ -3,7 +3,7 @@
  * photo scan, manual entry) lives here; Spotr is the coach.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, ChevronRight, Droplet, Image as ImageIcon, Minus, Moon, PencilLine, Plus, ScanLine, Search, Star, X } from 'lucide-react';
+import { Camera, ChevronRight, Droplet, Image as ImageIcon, Minus, Moon, PencilLine, Plus, ScanLine, Search, Star, Utensils, X } from 'lucide-react';
 import { dayTotals, dayGoal, KCAL_BAND, type FoodEntry } from '../lib/nutrition';
 import { amountLabel, forGrams, searchFoods, type Food } from '../lib/foods';
 import { fmtSleep, fmtWater, GLASS_ML, isTrainingDay, sleepSummary, SLEEP_MIN, waterTarget } from '../lib/daily';
@@ -66,7 +66,9 @@ function FoodCard({ today }: { today: string }) {
   return (
     <Card className="p-4">
       <button onClick={() => (play('select'), setUI({ foodDay: true }))} className="w-full flex items-center justify-between text-left" aria-label="Food today, details">
-        <span className="text-[13px] font-semibold text-muted">Food</span>
+        <span className="text-[13px] font-semibold text-muted inline-flex items-center gap-1.5">
+          <Utensils size={14} className="text-food" /> Food
+        </span>
         <span className="text-[13px] font-semibold text-muted flex items-center gap-0.5">
           Details <ChevronRight size={15} />
         </span>
@@ -75,7 +77,7 @@ function FoodCard({ today }: { today: string }) {
         <span className="display text-[34px] leading-none text-ink">{en(t.kcal)}</span>
         <span className="text-[14px] text-muted">{goal.kcal ? `/ ${en(goal.kcal)} kcal` : 'kcal'}</span>
       </div>
-      {goal.kcal ? <Track frac={t.kcal / goal.kcal} tone={over ? 'danger' : 'accent'} className="mt-3" /> : null}
+      {goal.kcal ? <Track frac={t.kcal / goal.kcal} tone={over ? 'danger' : 'food'} className="mt-3" /> : null}
       <div className="mt-3.5 flex items-baseline justify-between text-[14px] num">
         <span className="text-muted">
           Protein <b className="text-ink">{t.protein} g</b>
@@ -85,7 +87,7 @@ function FoodCard({ today }: { today: string }) {
           C {t.carbs} · F {t.fat}
         </span>
       </div>
-      {goal.protein ? <Track frac={t.protein / goal.protein} tone="accent" className="mt-2" thin /> : null}
+      {goal.protein ? <Track frac={t.protein / goal.protein} tone="food" className="mt-2" thin /> : null}
 
       {meals.length > 0 && (
         <div className="mt-4 border-t border-rule">
@@ -106,10 +108,10 @@ function FoodCard({ today }: { today: string }) {
   );
 }
 
-function Track({ frac, tone, className, thin }: { frac: number; tone: 'accent' | 'danger' | 'info'; className?: string; thin?: boolean }) {
+function Track({ frac, tone, className, thin }: { frac: number; tone: 'accent' | 'danger' | 'info' | 'food'; className?: string; thin?: boolean }) {
   return (
     <div className={cx('rounded-full bg-sunk overflow-hidden', thin ? 'h-1.5' : 'h-2', className)}>
-      <div className={cx('h-full rounded-full transition-[width] duration-300', tone === 'danger' ? 'bg-danger' : tone === 'info' ? 'bg-info' : 'bg-accent')} style={{ width: `${Math.max(frac > 0 ? 2 : 0, Math.min(1, frac) * 100)}%` }} />
+      <div className={cx('h-full rounded-full transition-[width] duration-300', tone === 'danger' ? 'bg-danger' : tone === 'info' ? 'bg-water' : tone === 'food' ? 'bg-food' : 'bg-accent')} style={{ width: `${Math.max(frac > 0 ? 2 : 0, Math.min(1, frac) * 100)}%` }} />
     </div>
   );
 }
@@ -197,7 +199,7 @@ function WaterCard({ today }: { today: string }) {
     <Card className="p-4">
       <div className="flex items-center justify-between">
         <span className="text-[13px] font-semibold text-muted flex items-center gap-1.5">
-          <Droplet size={14} className="text-info" /> Water
+          <Droplet size={14} className="text-water" /> Water
         </span>
         <button onClick={() => (play('select'), setGoal(true))} className="text-[13px] text-dim flex items-center gap-0.5" aria-label={`Water target ${fmtWater(target)}, change`}>
           Target {fmtWater(target)}
@@ -211,7 +213,7 @@ function WaterCard({ today }: { today: string }) {
       </div>
       <div className="mt-3 flex gap-1" aria-hidden>
         {Array.from({ length: segs }, (_, i) => (
-          <span key={i} className={cx('flex-1 h-2 rounded-full transition-colors', i < filled ? 'bg-info' : 'bg-sunk')} />
+          <span key={i} className={cx('flex-1 h-2 rounded-full transition-colors', i < filled ? 'bg-water' : 'bg-sunk')} />
         ))}
       </div>
       <div className="mt-4 grid grid-cols-[48px_1fr_1fr_1fr] gap-2">
@@ -221,7 +223,7 @@ function WaterCard({ today }: { today: string }) {
         {SIZES.map((x) => (
           <button key={x.ml} onClick={() => add(x.ml)} aria-label={`Add ${x.label.toLowerCase()}, ${fmtWater(x.ml)}`} className="btn h-14 rounded-[14px] bg-sunk border border-rule flex flex-col items-center justify-center leading-tight">
             <span className="text-[15px] font-bold text-ink num flex items-center gap-1">
-              <Plus size={14} strokeWidth={2.8} className="text-info" />
+              <Plus size={14} strokeWidth={2.8} className="text-water" />
               {fmtWater(x.ml)}
             </span>
             <span className="text-[11px] font-medium text-dim">{x.label}</span>
@@ -287,7 +289,7 @@ function SleepCard({ today }: { today: string }) {
     <Card className="p-4">
       <div className="flex items-center justify-between">
         <span className="text-[13px] font-semibold text-muted flex items-center gap-1.5">
-          <Moon size={14} className="text-accent" /> Sleep
+          <Moon size={14} className="text-sleep" /> Sleep
         </span>
         <span className="text-[13px] text-dim">{sum.avg !== null ? `7-night average ${fmtSleep(sum.avg)}` : 'Aim for 7–9 h'}</span>
       </div>
@@ -302,7 +304,7 @@ function SleepCard({ today }: { today: string }) {
             const dow = (new Date(d.date + 'T12:00').getDay() + 6) % 7;
             return (
               <div key={d.date} className="flex flex-col items-center gap-1 h-full justify-end" title={h !== null ? `${d.date}: ${fmtSleep(h)}` : `${d.date}: not logged`}>
-                <span className={cx('w-full max-w-[22px] rounded-[6px]', h === null ? 'bg-sunk' : h >= SLEEP_MIN ? 'bg-accent' : 'bg-accent/40')} style={{ height: h === null ? 4 : `${Math.max(8, Math.min(1, h / 10) * 46)}px` }} />
+                <span className={cx('w-full max-w-[22px] rounded-[6px]', h === null ? 'bg-sunk' : h >= SLEEP_MIN ? 'bg-sleep' : 'bg-sleep/40')} style={{ height: h === null ? 4 : `${Math.max(8, Math.min(1, h / 10) * 46)}px` }} />
                 <span className={cx('text-[10.5px] font-semibold', d.date === today ? 'text-ink' : 'text-dim')}>{DAY[dow]}</span>
               </div>
             );

@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowLeftRight, Check, ChevronDown, ChevronUp, Delete, Flame, Link2, Minus, MoreVertical, Play, Plus, Search, StickyNote, Timer, Trash2, TrendingUp, Trophy, X } from 'lucide-react';
 import { lastItem, sessionsInWeek, suggestProgression } from '../lib/history';
 import { buildRecords, dimOf, headline, scoreOf, type PREvent } from '../lib/records';
-import { blankSet, dropNext, dropWeight, itemFromExercise, moveItem, plateMath, startWorkout, supersetNext, warmups } from '../lib/session';
+import { blankSet, dropNext, dropWeight, itemFromExercise, moveItem, plateMath, smartRest, startWorkout, supersetNext, warmups } from '../lib/session';
 import type { Exercise, LoggedSet, SessionItem, Unit, Workout } from '../lib/types';
 import { cleanNum, fmtDuration, fmtSecs, fmtWeight, fromDisplay, increment, LIMITS, other, toDisplay, trim } from '../lib/units';
 import { clearRest, getRest, patchRest, startRest, setRestLength, addRest, useNow, useRest } from '../store/rest';
 import { getState, lookupExercise, putDoc, putExercise, setActive, useStore } from '../store/store';
 import { CATALOGUE, searchExercises, similarExercises } from '../lib/catalogue';
+import { gearAllows } from '../lib/gear';
 import { Button, Card, Confirm, cx, IconButton, Lift, Screen, Sheet, TextInput, toast, W } from '../ui/kit';
 import { SpotrMark, SquareRing } from '../ui/marks';
 import { back } from '../ui/nav';
@@ -16,6 +17,7 @@ import { setUI, useUI } from '../ui/uiState';
 import { NoteSheet, RestSheet } from './Builder';
 import { ExercisePicker } from './Picker';
 import { rankNow } from '../store/xp';
+import { milestoneOf, ordinal } from '../lib/milestones';
 import { clearFlow, isFinisher, rememberFinisher, setStage, useFinisher, useStage } from '../store/sessionFlow';
 import { CoolDownStage, WarmUpStage } from './CoolDown';
 import { MenuRow } from './Workouts';
@@ -127,7 +129,9 @@ export function tickSet(itemUid: string, setUid: string, prior: ReturnType<typeo
     return;
   }
   const nextSet = it.sets.find((x) => !x.done && x.uid !== setUid);
-  startRest(it.rest || getState().settings.defaultRest, itemUid, setUid, nextSet ? `${it.name}, next set` : 'Next exercise');
+  const st = getState();
+  const r = smartRest(fresh.it!, fresh.s!, st.settings.defaultRest, st.profile.goal);
+  startRest(r.secs, itemUid, setUid, nextSet ? `${it.name}, next set` : 'Next exercise', r.why);
   if (!pr && !exerciseComplete) setTimeout(() => play('restStart'), 380);
 }
 
@@ -746,7 +750,9 @@ function ReplaceSheet({ open, onOpenChange, it, w }: { open: boolean; onOpenChan
   const ex = lookupExercise(it.exerciseId);
   const all = useMemo(() => [...CATALOGUE, ...custom.filter((e) => !(e as any).deleted)], [custom]);
   const have = new Set(w.items.map((i) => i.exerciseId));
-  const list = q.trim() ? searchExercises(all, q, 'All').filter((e) => e.id !== it.exerciseId).slice(0, 30) : ex ? similarExercises(ex, all, have) : [];
+  const gear = useStore((s) => s.settings.gear);
+  // suggestions follow your equipment; searching looks through everything
+  const list = q.trim() ? searchExercises(all, q, 'All').filter((e) => e.id !== it.exerciseId).slice(0, 30) : ex ? similarExercises(ex, all.filter((e) => gearAllows(e, gear)), have) : [];
   const pick = (e: Exercise) => {
     play('add');
     putExercise(e);
@@ -1042,6 +1048,14 @@ function SetMenu({ open, onOpenChange, it, setUid, unit, canDrop }: { open: bool
 
 // ---------- rest panel ----------
 
+/** A rest length picked during the session sticks for that exercise's next sets. */
+function keepRest(itemUid: string, secs: number) {
+  mutate((x) => {
+    const i = x.items.find((y) => y.uid === itemUid);
+    if (i) i.rest = secs;
+  });
+}
+
 function RestPanel() {
   const rest = useRest();
   const now = useNow(true, 100);
@@ -1053,18 +1067,18 @@ function RestPanel() {
     <div className="mt-1.5 mb-1 rounded-[12px] bg-sunk border border-rule p-2.5 flex items-center gap-3 fade-in" role="timer" aria-live="off" aria-label={over ? 'Rest over' : `${left} seconds of rest left`}>
       <SquareRing frac={over ? 1 : leftMs / (rest.total * 1000)} size={108} stroke={7} radius={26} track="rgb(var(--rule-strong))">
         <span className={cx('display num', over ? 'text-[24px] text-accent-ink' : 'text-[28px] text-ink')}>{over ? 'Go' : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : left}</span>
-        <span className="text-[11px] font-semibold text-muted">{over ? 'next set' : 'rest'}</span>
+        <span className="text-[11px] font-semibold text-muted text-center leading-tight px-1">{over ? 'next set' : rest.why ?? 'rest'}</span>
       </SquareRing>
       <div className="flex-1 flex flex-col gap-1.5 min-w-0">
         <div className="grid grid-cols-3 gap-0.5 p-[3px] rounded-[10px] bg-surface border border-rule">
-          {[60, 90, 120].map((p) => (
-            <button key={p} onClick={() => (play('select'), setRestLength(p))} aria-pressed={rest.total === p} className={cx('h-7 rounded-[7px] text-[12px] font-semibold num transition-colors', rest.total === p ? 'bg-ink text-ground' : 'text-muted')}>
+          {(rest.total > 120 ? [90, 120, 180] : [60, 90, 120]).map((p) => (
+            <button key={p} onClick={() => (play('select'), setRestLength(p), keepRest(rest.itemUid, p))} aria-pressed={rest.total === p} className={cx('h-7 rounded-[7px] text-[12px] font-semibold num transition-colors', rest.total === p ? 'bg-ink text-ground' : 'text-muted')}>
               {p}s
             </button>
           ))}
         </div>
-        <button onClick={() => (play('select'), addRest(15))} className="btn h-9 rounded-[10px] text-[13px] font-semibold bg-surface border border-rule text-ink num">
-          +15s
+        <button onClick={() => (play('select'), addRest(30))} className="btn h-9 rounded-[10px] text-[13px] font-semibold bg-surface border border-rule text-ink num">
+          +30s
         </button>
         <button onClick={() => (play('select'), clearRest())} className="btn h-9 rounded-[10px] text-[13px] font-semibold bg-ink text-ground">
           Skip rest
@@ -1362,8 +1376,12 @@ export function finishWorkout() {
   setActive(null);
   const rankAfter = rankNow(getState().workouts).rank;
   const target = st.settings.weeklyTarget;
+  const mile = milestoneOf(getState().workouts, record);
   if (rankAfter.key !== rankBefore.key) {
     setTimeout(() => toast(`New rank: ${rankAfter.name}`), 600);
+  } else if (mile) {
+    play('weekGoal');
+    setTimeout(() => toast(`${ordinal(mile.n)} workout. ${mile.line}`), 600);
   } else {
     play(before < target && before + 1 >= target ? 'weekGoal' : 'triad');
     if (before < target && before + 1 >= target) setTimeout(() => toast('Weekly target hit'), 600);

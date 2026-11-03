@@ -1,6 +1,6 @@
 import { lastItem } from './history';
 import { uid } from './programs';
-import type { Equipment, Exercise, LoggedSet, SessionItem, Template, Unit, Workout } from './types';
+import type { Equipment, Exercise, Goal, LoggedSet, SessionItem, Template, Unit, Workout } from './types';
 import { cleanNum, fromDisplay, LIMITS, toDisplay } from './units';
 
 export function blankSet(planWeight: number | null, planReps: number | null, weight: number | null): LoggedSet {
@@ -184,4 +184,27 @@ export function plateMath(target: number, bar: number, plates: number[]): { perS
   }
   const remainder = Math.round(side * 2 * 1000) / 1000;
   return { perSide, remainder, possible: remainder < 1e-6 };
+}
+
+/**
+ * Rest after a set, starting from the exercise's own rest (big lifts already rest longer than
+ * small ones). A heavy set (5 reps or fewer on a big lift) or a very hard one (RPE 9+) gets 30 s
+ * more, and up to 60 s for both; a strength goal adds 30 s to big lifts; a fat-loss or fitness
+ * goal takes 15 s off small ones. Warm-up sets rest at most a minute. Rounded to 15 s.
+ */
+export function smartRest(it: Pick<SessionItem, 'rest'>, s: Pick<LoggedSet, 'weight' | 'reps' | 'rpe' | 'warmup'>, fallback: number, goal: Goal | null): { secs: number; why: string | null } {
+  const base = it.rest > 0 ? it.rest : fallback;
+  if (s.warmup) return base > 60 ? { secs: 60, why: 'warm-up set' } : { secs: base, why: null };
+  const big = base >= 120;
+  const loaded = (s.weight ?? 0) > 0;
+  let extra = 0;
+  const why: string[] = [];
+  if (big && loaded && s.reps !== null && s.reps <= 5) (extra += 30), why.push('heavy set');
+  if ((s.rpe ?? 0) >= 9) (extra += 30), why.push('hard set');
+  if (!extra && goal === 'strength' && big && loaded) (extra += 30), why.push('strength goal');
+  if (!extra && (goal === 'leaner' || goal === 'fitness') && !big && base > 45) (extra -= 15), why.push('keeps the pace up');
+  // nothing to adjust: exactly the rest you set
+  if (!extra) return { secs: base, why: null };
+  const secs = Math.min(900, Math.max(30, Math.round((base + extra) / 15) * 15));
+  return secs === base ? { secs, why: null } : { secs, why: why.join(' · ') || null };
 }

@@ -1,5 +1,6 @@
-import { CATALOGUE_BY_ID, slug } from './catalogue';
-import type { Exercise, Experience, Goal, PlanSet, Schedule, Template, TemplateItem, Workout } from './types';
+import { CATALOGUE, CATALOGUE_BY_ID, slug } from './catalogue';
+import { fitTemplate } from './gear';
+import type { Exercise, Experience, Gear, Goal, PlanSet, Schedule, Template, TemplateItem, Workout } from './types';
 import { cleanNum, LIMITS } from './units';
 
 export function uid(): string {
@@ -24,6 +25,13 @@ function cleanSet(s: Partial<PlanSet> | undefined): PlanSet {
   };
 }
 
+/** The exercise an equipment swap replaced (see TemplateItem.orig), or nothing if it isn't valid. */
+function cleanOrig(o: any): { orig?: TemplateItem['orig'] } {
+  if (!o || typeof o !== 'object' || typeof o.id !== 'string' || !o.id || typeof o.sub !== 'string' || !o.sub) return {};
+  const w = Array.isArray(o.w) ? o.w.slice(0, 30).map((x: any) => cleanNum(x, ...LIMITS.weightKg)) : [];
+  return { orig: { id: o.id.slice(0, 80), sub: o.sub.slice(0, 80), w, rest: cleanNum(o.rest, ...LIMITS.rest, 1) ?? 90 } };
+}
+
 /** Repair anything loaded from storage or the network into a valid Template. */
 export function normaliseTemplate(raw: any): Template | null {
   if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
@@ -38,6 +46,7 @@ export function normaliseTemplate(raw: any): Template | null {
           note: typeof i.note === 'string' ? i.note.slice(0, 300) : '',
           group: typeof i.group === 'string' ? i.group : null,
           sets: (Array.isArray(i.sets) && i.sets.length ? i.sets : [{}]).slice(0, 30).map(cleanSet),
+          ...cleanOrig(i.orig),
         }))
     : [];
   return {
@@ -152,22 +161,32 @@ export const PROGRAMS: Program[] = [
   },
 ];
 
-export function programTemplates(p: Program): { templates: Template[]; schedule: Schedule } {
+/** A split's workouts, fitted to the equipment (gym exercises swapped, remembered for switching back). */
+export function programTemplates(p: Program, gear: Gear = 'gym'): { templates: Template[]; schedule: Schedule } {
   const now = Date.now();
-  const templates = p.days.map((d) => ({
-    id: uid(),
-    name: d.name,
-    updatedAt: now,
-    items: d.lines.map(([name, sets, reps]) => {
-      const ex = CATALOGUE_BY_ID.get(slug(name));
-      if (!ex) throw new Error('Program references unknown exercise: ' + name);
-      return newItem(ex, sets, reps);
-    }),
-  }));
+  const lookup = (id: string) => CATALOGUE_BY_ID.get(id);
+  const templates = p.days.map((d) => {
+    const t: Template = {
+      id: uid(),
+      name: d.name,
+      updatedAt: now,
+      items: d.lines.map(([name, sets, reps]) => {
+        const ex = CATALOGUE_BY_ID.get(slug(name));
+        if (!ex) throw new Error('Program references unknown exercise: ' + name);
+        return newItem(ex, sets, reps);
+      }),
+    };
+    return fitTemplate(t, gear, lookup, CATALOGUE)?.t ?? t;
+  });
   return {
     templates,
     schedule: { kind: 'weekly', week: p.week.map((i) => (i === null ? null : templates[i].id)), cycle: [], programName: p.name },
   };
+}
+
+/** Each day's exercise names as the split would be made with this equipment. */
+export function programPreview(p: Program, gear: Gear): { name: string; exercises: string[] }[] {
+  return programTemplates(p, gear).templates.map((t) => ({ name: t.name, exercises: t.items.map((i) => CATALOGUE_BY_ID.get(i.exerciseId)?.name ?? i.exerciseId) }));
 }
 
 /** Which built-in program fits what the user told us in onboarding. */

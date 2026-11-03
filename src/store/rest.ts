@@ -10,6 +10,8 @@ export interface Rest {
   itemUid: string;
   setUid: string;
   label: string; // what's next, for the notification
+  /** why it's longer or shorter than usual ("heavy set"), or null */
+  why?: string | null;
   pipped: number; // last pip second played (3,2,1) so each plays once
   alerted: boolean;
 }
@@ -35,14 +37,14 @@ function save() {
 export function getRest() {
   return rest;
 }
-export function startRest(seconds: number, itemUid: string, setUid: string, label: string) {
-  rest = { endsAt: Date.now() + seconds * 1000, total: seconds, itemUid, setUid, label, pipped: 99, alerted: false };
+export function startRest(seconds: number, itemUid: string, setUid: string, label: string, why: string | null = null) {
+  rest = { endsAt: Date.now() + seconds * 1000, total: seconds, itemUid, setUid, label, why, pipped: 99, alerted: false };
   save();
 }
 export function setRestLength(seconds: number) {
   if (!rest) return;
   const elapsed = rest.total * 1000 - (rest.endsAt - Date.now());
-  rest = { ...rest, total: seconds, endsAt: Date.now() + Math.max(0, seconds * 1000 - elapsed), pipped: 99, alerted: false };
+  rest = { ...rest, total: seconds, endsAt: Date.now() + Math.max(0, seconds * 1000 - elapsed), why: null, pipped: 99, alerted: false };
   save();
 }
 export function addRest(seconds: number) {

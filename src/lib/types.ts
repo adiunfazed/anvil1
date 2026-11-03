@@ -11,6 +11,8 @@ export type Section =
 
 export type Equipment = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight' | 'kettlebell';
 export type Mode = 'reps' | 'time';
+/** what the user can train with: a full gym, dumbbells at home, or bodyweight only */
+export type Gear = 'gym' | 'home' | 'body';
 
 export interface Exercise {
   id: string;
@@ -38,6 +40,12 @@ export interface TemplateItem {
   note: string;
   group: string | null; // superset group id; consecutive items with same group = superset
   sets: PlanSet[];
+  /**
+   * Set when the app swapped this exercise for one your equipment allows: the original, its
+   * planned weights and rest, and the stand-in it chose. Switching back restores the original,
+   * but only while the stand-in is still there (a change you made yourself is never undone).
+   */
+  orig?: { id: string; sub: string; w: (number | null)[]; rest: number };
 }
 
 export interface Template {
@@ -137,5 +145,9 @@ export interface Settings {
   camOff: string[];
   /** hands-free: count every movement by hand */
   camManual: boolean;
+  /** equipment available: suggestions, plans and swaps follow it */
+  gear: Gear;
+  /** when each streak shield was bought with XP (timestamps); merged across devices, never dropped */
+  shieldBuys: number[];
   updatedAt: number;
 }

@@ -10,8 +10,8 @@ import { fmtVolume, fmtWeight } from '../lib/units';
 
 const W = 1080;
 const H = 1350;
-const FONT = '"Manrope Variable", system-ui, sans-serif';
-const C = { ground: '#0d0c0b', surface: '#181614', rule: '#2b2825', ink: '#faf7f2', muted: '#a49d94', dim: '#6f6961', accent: '#ff5b1f', gold: '#f2b84b' };
+const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
+const C = { ground: '#000000', surface: '#1c1c1e', rule: '#38383a', ink: '#ffffff', muted: '#a1a1a6', dim: '#6e6e73', accent: '#ff6324', gold: '#ffcc40' };
 
 function durText(ms: number): string {
   const m = Math.max(1, Math.round(ms / 60000));
@@ -41,8 +41,8 @@ export async function drawSessionCard(w: Workout, unit: Unit, records: number): 
   ctx.fillStyle = C.ground;
   ctx.fillRect(0, 0, W, H);
   const glow = ctx.createRadialGradient(W - 120, 80, 0, W - 120, 80, 760);
-  glow.addColorStop(0, 'rgba(255,91,31,0.30)');
-  glow.addColorStop(1, 'rgba(255,91,31,0)');
+  glow.addColorStop(0, 'rgba(255,99,36,0.22)');
+  glow.addColorStop(1, 'rgba(255,99,36,0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 

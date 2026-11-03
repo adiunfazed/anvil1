@@ -1,5 +1,6 @@
-/** Your total XP and rank: workouts, food and cool-downs. Recomputed from the logs every time. */
+/** Your total XP and rank: workouts, food and cool-downs, less XP spent on streak shields. Recomputed from the logs every time. */
 import { pointsBySession, rankFor, type RankInfo } from '../lib/rank';
+import { shieldSpend } from '../lib/streak';
 import type { Workout } from '../lib/types';
 import { foodXPTotal } from './food';
 import { stretchXPTotal } from './recovery';
@@ -10,5 +11,5 @@ export function workoutXP(ws: Workout[]): number {
 }
 
 export function rankNow(ws: Workout[] = getState().workouts): RankInfo {
-  return rankFor(workoutXP(ws) + foodXPTotal() + stretchXPTotal());
+  return rankFor(Math.max(0, workoutXP(ws) + foodXPTotal() + stretchXPTotal() - shieldSpend(getState().settings.shieldBuys)));
 }

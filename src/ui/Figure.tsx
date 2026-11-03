@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { POSES, type Joint, type P2, type Part, type Pose } from '../lib/poses';
 
 const INK = 'rgb(var(--ink))';
-const ACCENT = 'rgb(var(--accent))';
+const ACCENT = 'rgb(var(--heat))';
 const FLOOR = 'rgb(var(--rule-strong))';
 const PROP = 'rgb(var(--muted))';
 

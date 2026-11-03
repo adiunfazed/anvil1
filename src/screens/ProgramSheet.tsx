@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PROGRAMS, programTemplates, type Program } from '../lib/programs';
-import { putDoc, saveSettings, useStore } from '../store/store';
+import { getState, putDoc, saveSettings, useStore } from '../store/store';
 import { Button, Sheet, toast } from '../ui/kit';
 import { back } from '../ui/nav';
 import { setUI, useUI } from '../ui/uiState';
@@ -23,7 +23,7 @@ export function ProgramSheet() {
           className="w-full"
           disabled={!pick}
           onClick={() => {
-            const { templates, schedule } = programTemplates(pick!);
+            const { templates, schedule } = programTemplates(pick!, getState().settings.gear);
             for (const t of templates) putDoc('templates', t);
             saveSettings({ schedule, weeklyTarget: Math.max(1, schedule.week.filter(Boolean).length) });
             back();

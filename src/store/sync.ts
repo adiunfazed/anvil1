@@ -5,7 +5,8 @@
  * Merge rule: newest updatedAt wins, per document. A stale server copy can never delete newer
  * local work, because deletions are tombstones with their own updatedAt.
  */
-import { getState, migrateGuestInto, normaliseDoc, normaliseProfile, normaliseSettings, putDoc, remote, switchSpace, type CollectionName } from './store';
+import { cleanBuys, getState, migrateGuestInto, normaliseDoc, normaliseProfile, normaliseSettings, putDoc, remote, saveSettings, switchSpace, type CollectionName } from './store';
+import type { Settings } from '../lib/types';
 
 const env = import.meta.env;
 export const firebaseConfigured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
@@ -74,6 +75,16 @@ function load() {
         messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
         appId: env.VITE_FIREBASE_APP_ID,
       });
+      // App Check: proves requests come from this app, so scripts using the public config can't
+      // write to Firestore. Only when a reCAPTCHA Enterprise site key is set (see README).
+      if (env.VITE_APPCHECK_SITE_KEY) {
+        try {
+          const ac = await import('firebase/app-check');
+          ac.initializeAppCheck(app, { provider: new ac.ReCaptchaEnterpriseProvider(env.VITE_APPCHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+        } catch (e) {
+          console.warn('ANVIL App Check failed to start', e);
+        }
+      }
       const a = auth.getAuth(app);
       const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
       auth.onAuthStateChanged(a, (u: any) => onUser(u ? { uid: u.uid, email: u.email, name: u.displayName, emailVerified: !!u.emailVerified, createdAt: Date.parse(u.metadata?.creationTime ?? '') || null } : null));
@@ -141,6 +152,14 @@ async function onUser(u: AuthUser | null) {
     if (writesPaused) return;
     if (col === 'body' && !getState().settings.syncBody) return;
     const ref = col === 'profile' || col === 'settings' ? fs.doc(db, 'users', u.uid, col, 'main') : fs.doc(base(REMOTE_NAME[col as CollectionName]), doc.id);
+    if (col === 'settings') {
+      // shield purchases are added on the server, never replaced, so another phone's buy survives
+      // this write; everything else in settings is newest-wins as usual
+      const { shieldBuys, ...rest } = strip(doc);
+      const data = Array.isArray(shieldBuys) && shieldBuys.length ? { ...rest, shieldBuys: fs.arrayUnion(...shieldBuys) } : rest;
+      fs.setDoc(ref, data, { merge: true }).catch((e: any) => console.warn('ANVIL sync write failed (kept locally)', e));
+      return;
+    }
     fs.setDoc(ref, strip(doc)).catch((e: any) => console.warn('ANVIL sync write failed (kept locally)', e));
   };
 
@@ -179,10 +198,24 @@ async function onUser(u: AuthUser | null) {
           return;
         }
         const r = name === 'profile' ? normaliseProfile(d.data()) : normaliseSettings(d.data());
+        // newest wins for settings, except streak shields: a shield bought on any device stays bought
+        let mergedBuys: number[] | null = null;
+        if (name === 'settings') {
+          const a = (r as Settings).shieldBuys;
+          const m = cleanBuys([...a, ...(local as Settings).shieldBuys]);
+          if (m.length !== a.length || m.length !== (local as Settings).shieldBuys.length) mergedBuys = m;
+        }
         if (r.updatedAt > local.updatedAt) {
-          localStorage.setItem(`anvil:${st.space}:${name}`, JSON.stringify(r));
+          const keep = mergedBuys ? { ...r, shieldBuys: mergedBuys } : r;
+          localStorage.setItem(`anvil:${st.space}:${name}`, JSON.stringify(keep));
           switchSpace(st.space); // reload from storage, re-emit
-        } else if (local.updatedAt > r.updatedAt) remote.push?.(name, local);
+          // the server copy lacks a shield bought here: send it back with the same stamp
+          if (mergedBuys && mergedBuys.length !== (r as Settings).shieldBuys.length) remote.push?.(name, keep);
+        } else if (local.updatedAt > r.updatedAt) {
+          if (mergedBuys) {
+            saveSettings({ shieldBuys: mergedBuys }); // pushes the merged copy
+          } else remote.push?.(name, local);
+        } else if (mergedBuys) saveSettings({ shieldBuys: mergedBuys });
       }),
     );
   }

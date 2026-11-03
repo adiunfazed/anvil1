@@ -135,7 +135,7 @@ export function Chip({ active, children, onClick }: { active: boolean; children:
 
 export function Segmented<T extends string>({ value, options, onChange, className }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string }) {
   return (
-    <div className={cx('flex p-[3px] rounded-[12px] bg-sunk border border-rule', className)} role="radiogroup">
+    <div className={cx('flex p-[3px] rounded-[12px] bg-sunk', className)} role="radiogroup">
       {options.map((o) => (
         <button
           key={o.value}
@@ -145,7 +145,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
             if (o.value !== value) play('select');
             onChange(o.value);
           }}
-          className={cx('flex-1 h-8 rounded-[9px] text-[13px] font-semibold transition-colors', o.value === value ? 'bg-ink text-ground' : 'text-muted')}
+          className={cx('flex-1 h-8 rounded-[9px] text-[13px] font-semibold transition-colors', o.value === value ? 'seg-on text-ink' : 'text-muted')}
         >
           {o.label}
         </button>

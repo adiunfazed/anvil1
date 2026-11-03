@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Copy, Layers, MoreVertical, Moon, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Copy, Layers, MoreVertical, Moon, Pencil, Play, Plus, Share, Trash2 } from 'lucide-react';
+import { shareWorkout } from './SharedWorkout';
 import { dayKey, finishedWorkouts, workoutSets, workoutVolume } from '../lib/history';
 import { DAY_SHORT, templateSummary, uid } from '../lib/programs';
 import type { Template, Workout } from '../lib/types';
@@ -144,6 +145,7 @@ function TemplateList() {
               toast('Duplicated');
             }}
           />
+          <MenuRow icon={<Share size={19} />} label="Share" detail="A link with the exercises, sets and reps" onClick={() => { const t = menu!; back(); void shareWorkout(t); }} />
           <MenuRow icon={<Trash2 size={19} />} label="Delete" danger onClick={() => { const t = menu!; back(); setDel(t); }} />
         </div>
       </Sheet>

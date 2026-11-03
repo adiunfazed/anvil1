@@ -9,11 +9,13 @@ import { effectiveTargets, getFood } from '../store/food';
 import { getStretches, stretchXP } from '../store/recovery';
 import { STRETCH_XP } from '../lib/stretches';
 import { CoolDownCard } from './CoolDown';
-import { dayKey, MIN_SETS, streakInfo } from '../lib/streak';
-import { Flame, RankEmblem, rankText } from '../ui/ranks';
+import { dayKey, MIN_SETS, shieldSpend, streakInfo } from '../lib/streak';
+import { Flame, RANK_COLOR, RankEmblem, rankText } from '../ui/ranks';
+import { milestoneOf, ordinal } from '../lib/milestones';
+import { drawMomentCard, type Moment } from '../ui/momentCard';
 import type { Template, Workout } from '../lib/types';
 import { fmtDuration, fmtVolume, fmtWeight, other, trim } from '../lib/units';
-import { deleteDoc, putDoc, useStore } from '../store/store';
+import { deleteDoc, getState, putDoc, useStore } from '../store/store';
 import { Button, Card, Confirm, cx, IconButton, Lift, Screen, toast } from '../ui/kit';
 import { play } from '../ui/sound';
 import { drawSessionCard, shareImage } from '../ui/shareCard';
@@ -109,6 +111,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
           <Tile label={`${unit} lifted`} value={fmtVolume(vol, unit)} sub={`${fmtVolume(vol, o)} ${o}`} />
         </div>
 
+        <MilestoneCard w={w} all={all} />
         <StandingCard w={w} all={all} />
         <CoolDownCard w={w} />
 
@@ -231,6 +234,47 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
   );
 }
 
+/** Share a milestone or rank image; says what happened. */
+async function shareMoment(m: Moment, file: string) {
+  try {
+    const r = await shareImage(await drawMomentCard(m), file, 'ANVIL');
+    if (r === 'saved') toast('Image saved');
+  } catch {
+    toast('Couldn’t make the image. Try again.');
+  }
+}
+
+/** The 10th, 25th, 50th… workout gets its own moment, and a card to share. */
+function MilestoneCard({ w, all }: { w: Workout; all: Workout[] }) {
+  const m = useMemo(() => milestoneOf(all, w), [all, w]);
+  const name = useStore((s) => s.profile.name);
+  const [busy, setBusy] = useState(false);
+  if (!m) return null;
+  return (
+    <Card className="mt-4 p-4 border-accent/50 flex items-center gap-4">
+      <span className="w-16 h-16 rounded-[18px] btn-primary flex items-center justify-center shrink-0">
+        <span className="display text-[26px] num">{m.n}</span>
+      </span>
+      <div className="flex-1 min-w-0">
+        <div className="text-[13px] font-bold text-accent-ink">Milestone</div>
+        <div className="display text-[20px] text-ink">{ordinal(m.n)} workout</div>
+        <div className="text-[13px] text-muted mt-0.5 leading-snug">{m.line}</div>
+      </div>
+      <IconButton
+        label="Share milestone"
+        onClick={async () => {
+          if (busy) return;
+          setBusy(true);
+          await shareMoment({ kind: 'count', n: m.n, line: m.line, name, at: w.startedAt }, `anvil-${m.n}-workouts.png`);
+          setBusy(false);
+        }}
+      >
+        <Share size={19} className={busy ? 'opacity-40' : ''} />
+      </IconButton>
+    </Card>
+  );
+}
+
 /** What this session did for your rank and streak. Worked out from history, like everything else. */
 function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
   const info = useMemo(() => {
@@ -241,11 +285,11 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
     const foodBefore =
       foodXP(getFood(), effectiveTargets()).days.filter((d) => d.date < day).reduce((a, d) => a + d.total, 0) +
       stretchXP(getStretches()).days.filter((d) => d < day).length * STRETCH_XP;
-    const before = pts.filter((p) => p.at < w.startedAt).reduce((a, p) => a + p.total, 0) + foodBefore;
+    const before = Math.max(0, pts.filter((p) => p.at < w.startedAt).reduce((a, p) => a + p.total, 0) + foodBefore - shieldSpend(getState().settings.shieldBuys, w.startedAt));
     return { mine, from: rankFor(before), to: rankFor(before + (mine?.total ?? 0)) };
   }, [all, w]);
   const sameDay = new Date(w.startedAt).toDateString() === new Date().toDateString();
-  const streak = useStore((s) => (sameDay ? streakInfo(s.workouts, s.settings.schedule).current : 0));
+  const streak = useStore((s) => (sameDay ? streakInfo(s.workouts, s.settings.schedule, Date.now(), s.settings.shieldBuys).current : 0));
   if (!info.mine)
     return (
       <Card tone="sunk" className="mt-4 p-4 text-[14px] text-muted leading-snug">
@@ -274,6 +318,11 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
           +{info.mine.total} <span className="text-[13px] text-muted">XP</span>
         </div>
       </div>
+      {up && (
+        <IconButton label="Share new rank" onClick={() => void shareMoment({ kind: 'rank', rank: info.to.rank.name, color: RANK_COLOR[info.to.rank.key], line: info.to.rank.line, name: getState().profile.name, at: w.startedAt }, `anvil-${info.to.rank.key}.png`)}>
+          <Share size={19} />
+        </IconButton>
+      )}
       {sameDay && streak > 0 && (
         <div className="flex flex-col items-center shrink-0">
           <Flame size={28} />

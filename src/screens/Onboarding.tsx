@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { Activity, ArrowLeft, Check, Dumbbell, HeartPulse, Mail, Target, TrendingUp } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, ArrowLeft, Building2, Check, Dumbbell, HeartPulse, House, Mail, PersonStanding, Target, TrendingUp } from 'lucide-react';
 import { EXPERIENCE, GOALS, setsTargetFor } from '../lib/advice';
-import { CATALOGUE_BY_ID, slug } from '../lib/catalogue';
-import { DAY_SHORT, PROGRAMS, programTemplates, recommendProgram, type Program } from '../lib/programs';
-import type { Experience, Goal, Theme, Unit } from '../lib/types';
+import { GEARS } from '../lib/gear';
+import { DAY_SHORT, PROGRAMS, programPreview, programTemplates, recommendProgram, type Program } from '../lib/programs';
+import type { Experience, Gear, Goal, Theme, Unit } from '../lib/types';
 import { fromDisplay, LB_PER_KG } from '../lib/units';
 import { DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, getState, putDoc, saveProfile, saveSettings, useStore } from '../store/store';
 import { firebaseConfigured, isProfileReady, onAuth, onProfileReady, signInGoogle, authErrorText, type AuthUser } from '../store/sync';
@@ -14,8 +14,8 @@ import { play } from '../ui/sound';
 import { setUI } from '../ui/uiState';
 import { EmailSheet } from './EmailSheet';
 
-type Step = 'welcome' | 'name' | 'goal' | 'experience' | 'days' | 'units' | 'body' | 'theme' | 'plan';
-const ORDER: Step[] = ['welcome', 'name', 'goal', 'experience', 'days', 'units', 'body', 'theme', 'plan'];
+type Step = 'welcome' | 'name' | 'goal' | 'experience' | 'days' | 'gear' | 'units' | 'body' | 'theme' | 'plan';
+const ORDER: Step[] = ['welcome', 'name', 'goal', 'experience', 'days', 'gear', 'units', 'body', 'theme', 'plan'];
 
 export function Onboarding() {
   const profile = useStore((s) => s.profile);
@@ -133,6 +133,14 @@ export function Onboarding() {
 
         {step === 'days' && <DaysStep initial={profile.daysPerWeek} onDone={(d) => (saveProfile({ daysPerWeek: d }), saveSettings({ weeklyTarget: d }), next())} />}
 
+        {step === 'gear' && (
+          <Question title="Where do you train?" sub="Plans and exercise suggestions use only what you have. Change it any time in settings.">
+            {GEARS.map((g) => (
+              <Option key={g.key} icon={GEAR_ICON[g.key]} title={g.title} detail={g.detail} selected={settings.gear === g.key} onPick={() => (saveSettings({ gear: g.key }), autoNext(next))} />
+            ))}
+          </Question>
+        )}
+
         {step === 'units' && (
           <Question title="Which unit do you lift in?" sub="The other one is always shown smaller underneath. Change it any time.">
             {(['kg', 'lb'] as Unit[]).map((u) => (
@@ -163,6 +171,12 @@ const GOAL_ICON: Record<Goal, JSX.Element> = {
   strength: <TrendingUp size={22} />,
   leaner: <Target size={22} />,
   fitness: <HeartPulse size={22} />,
+};
+
+export const GEAR_ICON: Record<Gear, JSX.Element> = {
+  gym: <Building2 size={22} />,
+  home: <House size={22} />,
+  body: <PersonStanding size={22} />,
 };
 
 function autoNext(next: () => void) {
@@ -431,7 +445,7 @@ function PlanStep() {
     if (finishing.current) return;
     finishing.current = true;
     if (pick !== 'own') {
-      const { templates, schedule } = programTemplates(pick);
+      const { templates, schedule } = programTemplates(pick, getState().settings.gear);
       for (const t of templates) putDoc('templates', t);
       saveSettings({ schedule, weeklyTarget: Math.max(1, schedule.week.filter(Boolean).length) });
     }
@@ -466,6 +480,8 @@ function PlanStep() {
 }
 
 export function ProgramCard({ p, selected, badge, onPick, inSheet }: { p: Program; selected: boolean; badge?: string; onPick: () => void; inSheet?: boolean }) {
+  const gear = useStore((s) => s.settings.gear);
+  const days = useMemo(() => (selected ? programPreview(p, gear) : []), [p, gear, selected]);
   return (
     <button
       onClick={() => {
@@ -495,9 +511,9 @@ export function ProgramCard({ p, selected, badge, onPick, inSheet }: { p: Progra
       </div>
       {selected && (
         <div className="mt-4 text-[14px] text-muted leading-snug">
-          {p.days.map((d) => (
+          {days.map((d) => (
             <div key={d.name} className="mt-1">
-              <span className="text-ink font-bold">{d.name}:</span> {d.lines.map((l) => CATALOGUE_BY_ID.get(slug(l[0]))?.name ?? l[0]).join(', ')}
+              <span className="text-ink font-bold">{d.name}:</span> {d.exercises.join(', ')}
             </div>
           ))}
         </div>

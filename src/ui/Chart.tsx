@@ -73,7 +73,7 @@ export function LineChart({ points, height = 180, fmt = (v: number) => String(Ma
             {date(xHi)}
           </text>
         )}
-        {data.length > 1 && <path d={path} fill="none" stroke="rgb(var(--accent))" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />}
+        {data.length > 1 && <path d={path} fill="none" stroke="rgb(var(--heat))" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />}
         {data.map((p, i) => (
           <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={(sel ?? data.length - 1) === i ? 5.5 : p.gold ? 4 : 3} className={cx(p.gold ? 'fill-gold' : 'fill-accent')} stroke="rgb(var(--surface))" strokeWidth={(sel ?? data.length - 1) === i ? 2.5 : 1.5} />
         ))}

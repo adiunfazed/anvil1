@@ -44,6 +44,8 @@ export function defaultSettings(): Settings {
     syncBody: false,
     camOff: [],
     camManual: false,
+    gear: 'gym',
+    shieldBuys: [],
     updatedAt: 0,
   };
 }
@@ -73,8 +75,17 @@ export function normaliseSettings(raw: any): Settings {
     syncBody: raw.syncBody === true,
     camOff: Array.isArray(raw.camOff) ? raw.camOff.filter((x: any) => typeof x === 'string').slice(0, 20) : [],
     camManual: raw.camManual === true,
+    gear: raw.gear === 'home' || raw.gear === 'body' ? raw.gear : 'gym',
+    shieldBuys: cleanBuys(raw.shieldBuys),
     updatedAt: cleanNum(raw.updatedAt, 0, 1e13) ?? 0,
   };
+}
+
+/** Shield purchase times: whole positive timestamps, unique, oldest first, at most 100. */
+export function cleanBuys(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const t = raw.filter((x): x is number => typeof x === 'number' && Number.isFinite(x) && x > 1e12 && x < 1e13).map(Math.round);
+  return [...new Set(t)].sort((a, b) => a - b).slice(-100);
 }
 
 export function normaliseProfile(raw: any): Profile {
@@ -297,7 +308,12 @@ export function migrateGuestInto(uid: string) {
   const gT = read(k('guest', 'foodTargets'));
   if (gT && !read(k(uid, 'foodTargets'))) write(k(uid, 'foodTargets'), gT);
   write(k('guest', 'foodTargets'), null);
-  const hasGuest = guest.workouts.length || guest.templates.length || guest.profile.onboarded || guest.body.length;
+  // progress photos and scans (IndexedDB) move with the rest when they're next opened
+  try {
+    localStorage.setItem('anvil:claim-photos', uid);
+    localStorage.setItem('anvil:claim-scans', uid);
+  } catch {}
+  const hasGuest = guest.workouts.length || guest.templates.length || guest.profile.onboarded || guest.body.length || guest.settings.shieldBuys.length;
   if (!hasGuest) return;
   const merge = <T extends Doc>(a: T[], b: T[]) => {
     const m = new Map<string, T>();
@@ -313,6 +329,12 @@ export function migrateGuestInto(uid: string) {
   }
   if (!acct.profile.onboarded && guest.profile.onboarded) write(k(uid, 'profile'), guest.profile);
   if (!acct.settings.updatedAt && guest.settings.updatedAt) write(k(uid, 'settings'), guest.settings);
+  else if (guest.settings.shieldBuys.length) {
+    // shields bought as a guest stay bought
+    const s = acct.settings;
+    // same stamp: sync merges shield purchases at any stamp, and a newer server copy must still win
+    write(k(uid, 'settings'), { ...s, shieldBuys: cleanBuys([...s.shieldBuys, ...guest.settings.shieldBuys]) });
+  }
   if (!acct.active && guest.active) write(k(uid, 'active'), guest.active);
   write(k('guest', 'profile'), null);
   write(k('guest', 'settings'), null);

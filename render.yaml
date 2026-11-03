@@ -60,6 +60,9 @@ services:
         sync: false
       - key: VITE_FIREBASE_APP_ID
         sync: false
+      # Firebase App Check: the reCAPTCHA Enterprise site key (see README → Security). Optional.
+      - key: VITE_APPCHECK_SITE_KEY
+        sync: false
       # Spotr chat: the address of your Cloudflare Worker (see README → Spotr chat)
       - key: VITE_COACH_ENDPOINT
         sync: false

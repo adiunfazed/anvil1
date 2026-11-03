@@ -32,7 +32,7 @@ export interface UI {
   /** a question to send as soon as the chat opens (e.g. from the food day) */
   chatAsk: string | null;
   /** the cool-down stretch screen; workoutId = the session it follows (null = started by hand) */
-  cooldown: { workoutId: string | null } | null;
+  cooldown: { workoutId: string | null; /** rest-day mobility: tailor it to this recent session without tying it to it */ basedOn?: string } | null;
   /** detail work (neck, forearms, calves…) */
   detailWork: boolean;
   /** the Log food sheet, open for this day (YYYY-MM-DD) */

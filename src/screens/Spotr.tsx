@@ -79,7 +79,7 @@ export function SpotrButton() {
       className="btn relative w-10 h-10 rounded-[12px] bg-sunk border border-rule text-accent flex items-center justify-center"
     >
       <SpotrMark size={24} />
-      {insight && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-accent ring-[3px] ring-ground" />}
+      {insight && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-heat ring-[3px] ring-ground" />}
     </button>
   );
 }
@@ -136,7 +136,7 @@ function Bubble({ dot, onTap }: { dot: boolean; onTap: () => void }) {
       }}
     >
       <SpotrMark size={28} />
-      {dot && <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-accent ring-[3px] ring-ground" />}
+      {dot && <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-heat ring-[3px] ring-ground" />}
     </button>
   );
 }

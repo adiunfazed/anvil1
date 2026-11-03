@@ -29,7 +29,7 @@ export function SpotrMark({ size = 28, className }: { size?: number; className?:
  * Square ring — ANVIL's signature. A rounded square whose stroke drains clockwise from the top
  * centre. `frac` 1 = full, 0 = empty. Pure SVG, colour from tokens.
  */
-export function SquareRing({ frac, size = 132, stroke = 10, radius, track = 'rgb(var(--rule))', className = 'text-accent', children }: { frac: number; size?: number; stroke?: number; radius?: number; track?: string; className?: string; children?: ReactNode }) {
+export function SquareRing({ frac, size = 132, stroke = 10, radius, track = 'rgb(var(--rule))', className = 'text-heat', children }: { frac: number; size?: number; stroke?: number; radius?: number; track?: string; className?: string; children?: ReactNode }) {
   const f = Math.max(0, Math.min(1, frac));
   const h = stroke / 2;
   const s = size - stroke; // inner square side along the stroke centre

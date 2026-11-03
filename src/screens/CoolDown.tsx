@@ -97,13 +97,14 @@ export function CoolDown() {
   const cd = useUI((u) => u.cooldown);
   return (
     <Screen open={!!cd} onOpenChange={(v) => !v && setUI({ cooldown: null })} z={58}>
-      {(close) => (cd ? <StandaloneCoolDown workoutId={cd.workoutId} close={close} /> : null)}
+      {(close) => (cd ? <StandaloneCoolDown workoutId={cd.workoutId} basedOn={cd.basedOn ?? null} close={close} /> : null)}
     </Screen>
   );
 }
 
-function StandaloneCoolDown({ workoutId, close }: { workoutId: string | null; close: () => void }) {
-  const w = useStore((s) => (workoutId ? s.workouts.find((x) => x.id === workoutId && !x.deleted) ?? null : null));
+function StandaloneCoolDown({ workoutId, basedOn, close }: { workoutId: string | null; basedOn: string | null; close: () => void }) {
+  const focusId = workoutId ?? basedOn;
+  const w = useStore((s) => (focusId ? s.workouts.find((x) => x.id === focusId && !x.deleted) ?? null : null));
   const worked = useMemo(() => doneFocus(w), [w]);
   const [run, setRun] = useState<{ mode: CooldownMode; hold: HoldOption; n: number } | null>(null);
   const [result, setResult] = useState<{ held: number; counted: boolean; xp: boolean } | null>(null);
@@ -119,7 +120,7 @@ function StandaloneCoolDown({ workoutId, close }: { workoutId: string | null; cl
     setResult({ held, counted: ok, xp });
   };
   if (result) return <CoolDownDone result={result} onDone={close} onAgain={() => (setResult(null), setRun(null))} />;
-  if (!run) return <CoolDownPick subtitle={w ? `After ${w.name}` : 'Full-body stretching'} worked={worked} onBack={close} onStart={(mode, hold) => setRun({ mode, hold, n: 1 })} />;
+  if (!run) return <CoolDownPick subtitle={w ? (workoutId ? `After ${w.name}` : `Rest day · loosens up after ${w.name}`) : 'Full-body stretching'} worked={worked} onBack={close} onStart={(mode, hold) => setRun({ mode, hold, n: 1 })} />;
   return (
     <>
       <GuidedRun key={run.n} kind="cooldown" steps={buildCooldown(run.mode, worked, run.hold, loadSqueeze())} initialHold={run.hold} exitLabel="Stop cool-down" onExit={(held, planned, resume) => setStop({ held, planned, resume })} onComplete={finish} />
@@ -391,7 +392,7 @@ function GuidedRun({
             {exitIcon === 'close' ? <X size={22} /> : <ChevronDown size={24} strokeWidth={2.5} />}
           </IconButton>
           <div className="flex-1 min-w-0">
-            <div className="text-[12px] font-bold text-muted uppercase tracking-wide mb-1">{kind === 'warmup' ? 'Warm-up' : 'Cool-down'}</div>
+            <div className="text-[13px] font-semibold text-muted mb-1">{kind === 'warmup' ? 'Warm-up' : 'Cool-down'}</div>
             <div className="h-1.5 rounded-full bg-sunk overflow-hidden">
               <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(p.step / steps.length) * 100}%` }} />
             </div>
@@ -405,7 +406,7 @@ function GuidedRun({
       <div className="flex-1 overflow-y-auto px-5 pb-3 flex flex-col">
         <div className="my-auto py-1">
           <div className="text-center">
-            <span className={cx('inline-flex items-center h-7 px-3 rounded-full text-[12px] font-bold uppercase tracking-wide', holding ? 'bg-accent/12 text-accent-ink' : 'bg-sunk text-muted')}>{label}</span>
+            <span className={cx('inline-flex items-center h-7 px-3 rounded-full text-[13px] font-semibold', holding ? 'bg-accent/12 text-accent-ink' : 'bg-sunk text-muted')}>{label}</span>
             <h1 className="display text-[24px] text-ink leading-tight mt-2.5">{m.name}</h1>
             <div className="text-[14px] text-muted mt-0.5">{m.area}</div>
           </div>

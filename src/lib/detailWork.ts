@@ -3,7 +3,10 @@
  * Each group is a short finisher (about 10 minutes) for the end of any workout, 2–3 times a week.
  * Exercise ids are catalogue ids; sets/reps are standard hypertrophy ranges for small muscles.
  */
-import type { Workout } from './types';
+import { CATALOGUE, CATALOGUE_BY_ID } from './catalogue';
+import { gearAllows, PREFER, substitute } from './gear';
+import { POSES } from './poses';
+import type { Gear, Workout } from './types';
 
 export interface DetailExercise {
   id: string; // catalogue id
@@ -84,9 +87,13 @@ export const DETAIL_GROUPS: DetailGroup[] = [
 
 export const DETAIL_BY_KEY = new Map(DETAIL_GROUPS.map((g) => [g.key, g]));
 
-/** When this group was last trained: the latest finished session with a ticked set of any of its exercises. */
-export function lastTrained(g: DetailGroup, ws: Workout[]): number | null {
-  const ids = new Set(g.exercises.map((e) => e.id));
+/**
+ * When this group was last trained: the latest finished session with a ticked set of any of its
+ * exercises (the originals and, with less equipment, their stand-ins).
+ */
+export function lastTrained(g: DetailGroup, ws: Workout[], gear: Gear = 'gym'): number | null {
+  const base = DETAIL_BY_KEY.get(g.key) ?? g;
+  const ids = new Set([...base.exercises, ...g.exercises, ...fitGroup(base, gear).exercises].map((e) => e.id));
   let last: number | null = null;
   for (const w of ws) {
     if (w.deleted || !w.endedAt) continue;
@@ -106,3 +113,35 @@ export function sinceLabel(at: number | null, now = Date.now()): string {
   const n = Math.round((day(now) - day(at)) / 864e5);
   return n <= 0 ? 'Trained today' : n === 1 ? 'Trained yesterday' : `Trained ${n} days ago`;
 }
+
+/**
+ * The group as this equipment allows: exercises you can't do are swapped for the closest one you
+ * can (one with a how-to diagram when there is one), duplicates dropped. Targets carry over when
+ * the stand-in is in the same muscle group and counted the same way; notes stay with the original.
+ */
+export function fitGroup(g: DetailGroup, gear: Gear): DetailGroup {
+  if (gear === 'gym') return g;
+  const drawn = CATALOGUE.filter((e) => POSES[e.id]);
+  const have = new Set(g.exercises.map((e) => e.id).filter((id) => { const ex = CATALOGUE_BY_ID.get(id); return ex && gearAllows(ex, gear); }));
+  const out: DetailExercise[] = [];
+  for (const d of g.exercises) {
+    const ex = CATALOGUE_BY_ID.get(d.id);
+    if (!ex) continue;
+    if (gearAllows(ex, gear)) {
+      out.push(d);
+      continue;
+    }
+    let sub = substitute(ex, gear, drawn, have);
+    if (!sub || have.has(sub.id)) sub = substitute(ex, gear, CATALOGUE, have);
+    // a stand-in has to work the same main muscle (or be a hand-picked one), or the group does without it
+    const main = muscleOf(ex.muscles[0] ?? '');
+    if (!sub || have.has(sub.id) || !(PREFER.get(ex.id)?.includes(sub.id) || sub.muscles.some((m) => muscleOf(m) === main))) continue;
+    have.add(sub.id);
+    // same muscle group and counted the same way: the target carries over; otherwise a plain one
+    const same = sub.mode === ex.mode && sub.section === ex.section;
+    out.push(same ? { id: sub.id, sets: d.sets, reps: d.reps, label: d.label } : { id: sub.id, sets: d.sets, reps: sub.mode === 'time' ? 30 : 10, label: sub.mode === 'time' ? '30 s' : '8–12' });
+  }
+  return { ...g, exercises: out };
+}
+
+const muscleOf = (m: string) => m.toLowerCase().replace(/\s*\(.*\)\s*/g, '').trim();

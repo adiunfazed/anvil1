@@ -1,7 +1,7 @@
 /** Detail work: the small muscles most programs skip (neck, forearms, calves…), as quick finishers. */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Play, Plus, ShieldAlert } from 'lucide-react';
-import { DETAIL_GROUPS, lastTrained, sinceLabel, type DetailGroup } from '../lib/detailWork';
+import { DETAIL_GROUPS, fitGroup, lastTrained, sinceLabel, type DetailGroup } from '../lib/detailWork';
 import { itemFromExercise, startWorkout } from '../lib/session';
 import { getState, lookupExercise, setActive, useStore } from '../store/store';
 import { flowFor, setStage } from '../store/sessionFlow';
@@ -40,14 +40,17 @@ export function runFinisher(g: DetailGroup) {
 export function DetailWork() {
   const open = useUI((u) => u.detailWork);
   const ws = useStore((s) => s.workouts);
+  const gear = useStore((s) => s.settings.gear);
   const [group, setGroup] = useState<DetailGroup | null>(null);
+  // your equipment decides the exercises; a group with nothing you can do is left out
+  const groups = useMemo(() => DETAIL_GROUPS.map((g) => fitGroup(g, gear)).filter((g) => g.exercises.length), [gear]);
   return (
     <>
       <Sheet open={open} onOpenChange={(v) => (setUI({ detailWork: v }), !v && setGroup(null))} title="Detail work" tall>
         <p className="text-[15px] text-muted leading-snug">The small muscles most programs skip, and they change how a physique looks. Add one as a 10-minute finisher, 2–3 times a week.</p>
         <Card className="mt-4 divide-y divide-rule overflow-hidden">
-          {DETAIL_GROUPS.map((g) => {
-            const since = sinceLabel(lastTrained(g, ws));
+          {groups.map((g) => {
+            const since = sinceLabel(lastTrained(g, ws, gear));
             return (
               <button key={g.key} onClick={() => (play('select'), setGroup(g))} className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-sunk">
                 <span className="flex-1 min-w-0">
@@ -74,6 +77,7 @@ const steps = (how: string) => how.split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolea
 function GroupSheet({ g, onClose }: { g: DetailGroup | null; onClose: () => void }) {
   const active = useStore((s) => !!s.active);
   const ws = useStore((s) => s.workouts);
+  const gear = useStore((s) => s.settings.gear);
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => setOpen(null), [g?.key]);
   return (
@@ -104,7 +108,7 @@ function GroupSheet({ g, onClose }: { g: DetailGroup | null; onClose: () => void
         <>
           <p className="text-[15px] text-ink leading-snug">{g.why}</p>
           <p className="text-[13px] text-muted mt-2">
-            2–3 times a week, at the end of a workout · {sinceLabel(lastTrained(g, ws))}
+            2–3 times a week, at the end of a workout · {sinceLabel(lastTrained(g, ws, gear))}
           </p>
           {g.safety && (
             <Card tone="sunk" className="mt-4 p-3.5 flex gap-2.5">
