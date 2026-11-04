@@ -302,9 +302,11 @@ function SleepCard({ today }: { today: string }) {
         <div className="mt-4 grid grid-cols-7 gap-2 items-end h-[64px]" aria-label="Sleep, last 7 nights">
           {sum.week.map((d) => {
             const h = d.hours;
-            const dow = (new Date(d.date + 'T12:00').getDay() + 6) % 7;
+            // a night belongs to the evening it began: last night sits under yesterday
+            const dow = (new Date(d.night + 'T12:00').getDay() + 6) % 7;
+            const label = new Date(d.night + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
             return (
-              <div key={d.date} className="flex flex-col items-center gap-1 h-full justify-end" title={h !== null ? `${d.date}: ${fmtSleep(h)}` : `${d.date}: not logged`}>
+              <div key={d.date} className="flex flex-col items-center gap-1 h-full justify-end" title={h !== null ? `Night of ${label}: ${fmtSleep(h)}` : `Night of ${label}: not logged`} aria-label={h !== null ? `Night of ${label}, ${fmtSleep(h)}` : `Night of ${label}, not logged`}>
                 <span className={cx('w-full max-w-[22px] rounded-[6px]', h === null ? 'bg-sunk' : h >= SLEEP_MIN ? 'bg-sleep' : 'bg-sleep/40')} style={{ height: h === null ? 4 : `${Math.max(8, Math.min(1, h / 10) * 46)}px` }} />
                 <span className={cx('text-[10.5px] font-semibold', d.date === today ? 'text-ink' : 'text-dim')}>{DAY[dow]}</span>
               </div>

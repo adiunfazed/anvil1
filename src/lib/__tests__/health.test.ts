@@ -65,6 +65,10 @@ describe('water and sleep', () => {
     expect(s.logged).toBe(3);
     expect(s.avg).toBe(7.25); // (7.5 + 6 + 8) / 3 on a 15-min step
     expect(s.week).toHaveLength(7);
+    // last night (logged on the morning of the 28th) is shown as the night of the 27th
+    expect(s.week[6]).toEqual({ date: '2026-10-28', night: '2026-10-27', hours: 7.5 });
+    expect(s.week[0].night).toBe('2026-10-21');
+    expect(sleepSummary([], '2026-11-01').week[6].night).toBe('2026-10-31'); // across a month
     expect(sleepSummary([n('2026-10-28', 7)], '2026-10-28').avg).toBe(null); // too few nights
     expect(fmtSleep(7.5)).toBe('7 h 30 min');
     expect(fmtSleep(8)).toBe('8 h');

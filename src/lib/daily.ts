@@ -90,12 +90,20 @@ export interface SleepSummary {
   /** average of the nights logged in the last 7, or null if fewer than 3 */
   avg: number | null;
   logged: number;
-  week: { date: string; hours: number | null }[];
+  /** the last 7 nights, oldest first: `date` is the morning it ended (how it's stored), `night` the evening it began (how it's shown) */
+  week: { date: string; night: string; hours: number | null }[];
+}
+
+/** '2026-11-04' → '2026-11-03' */
+export function dayBefore(date: string): string {
+  const d = new Date(date + 'T12:00');
+  d.setDate(d.getDate() - 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export function sleepSummary(nights: SleepNight[], today: string): SleepSummary {
   const by = new Map(nights.map((n) => [n.date, n.hours]));
-  const week = lastDays(today, 7).map((date) => ({ date, hours: by.get(date) ?? null }));
+  const week = lastDays(today, 7).map((date) => ({ date, night: dayBefore(date), hours: by.get(date) ?? null }));
   const got = week.map((w) => w.hours).filter((h): h is number => h !== null);
   return {
     lastNight: by.get(today) ?? null,
