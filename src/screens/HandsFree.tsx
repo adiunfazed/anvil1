@@ -77,7 +77,7 @@ function Flow({ close }: { close: () => void }) {
     return (
       <>
         <Header title="Hands-free" onBack={close} />
-        <div className="flex-1 overflow-y-auto px-4 pb-8">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-8">
           <p className="text-[15px] text-muted leading-snug">Prop the phone up, do your reps, and each set logs itself.</p>
           <PackCard />
           <Card className="mt-3 divide-y divide-rule overflow-hidden">
@@ -104,7 +104,7 @@ function Flow({ close }: { close: () => void }) {
     return (
       <>
         <Header title={m.name} onBack={() => setStep('pick')} />
-        <div className="flex-1 overflow-y-auto px-4 pb-6">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
           <Card className="p-4 flex flex-col gap-4">
             <Stepper label="Reps per set" value={plan.target} min={1} max={100} onChange={(v) => setPlan({ ...plan, target: v })} />
             <Stepper label="Sets" value={plan.sets} min={1} max={10} onChange={(v) => setPlan({ ...plan, sets: v })} />

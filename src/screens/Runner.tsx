@@ -310,7 +310,7 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pt-1 pb-32">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-1 pb-32">
         {w.items.length === 0 && <EmptyStart onPick={() => setPicker(true)} />}
         {w.items.map((it, idx) => {
           const groupStart = it.group && w.items[idx - 1]?.group !== it.group;
@@ -473,6 +473,10 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
   /** what the same set was last time ("60 kg × 8", "45 s") */
   const prevOf = (x: LoggedSet) => (x.weight && x.weight > 0 ? `${fmtWeight(x.weight, unit)} ${unit} × ${x.reps}${isTime ? ' s' : ''}` : `${x.reps}${isTime ? ' s' : ' reps'}`);
   let pi = 0;
+  // drop sets: weighted rep sets only; added after the last working set you've done (or the last one)
+  const canDrop = !isTime && ex?.equipment !== 'bodyweight';
+  const mainSets = it.sets.filter((x) => !x.warmup && !x.drop);
+  const dropAfter = ([...mainSets].reverse().find((x) => x.done) ?? mainSets[mainSets.length - 1])?.uid ?? null;
 
   const total = it.sets.length;
   const doneN = it.sets.filter((x) => x.done).length;
@@ -566,7 +570,7 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
           return (
             <div key={s.uid}>
               <div className={cx('grid grid-cols-[26px_1fr_1fr_42px] gap-1.5 items-center rounded-[14px] p-1 -mx-1 transition-colors', s.done && (live ? 'bg-gold/10' : 'bg-accent/8'))}>
-                <button onClick={() => (play('select'), setSetMenuFor(s.uid))} aria-label={s.drop ? 'Drop set options' : `Set ${n} options`} className={cx('h-11 rounded-[8px] text-[13px] font-bold num flex items-center justify-center', s.warmup ? 'text-info' : s.drop || s.done ? 'text-accent-ink' : 'text-muted')}>
+                <button onClick={() => (play('select'), setSetMenuFor(s.uid))} aria-label={s.drop ? 'Drop set options' : `Set ${n} options`} className={cx('h-11 rounded-[8px] text-[13px] font-bold num flex items-center justify-center', s.warmup ? 'text-info' : s.drop ? 'text-heat' : s.done ? 'text-accent-ink' : 'text-muted')}>
                   {s.drop ? <ArrowDownRight size={16} strokeWidth={2.6} aria-hidden /> : n}
                 </button>
                 <StepField
@@ -651,6 +655,14 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
         >
           <Plus size={15} strokeWidth={2.6} /> Add set
         </button>
+        {canDrop && dropAfter && (
+          <button
+            onClick={() => (addDropSet(it.uid, dropAfter, unit), toast('Drop set added: about 20% lighter, no rest before it'))}
+            className="btn flex-1 h-10 rounded-[12px] border border-dashed border-rule-strong text-[13px] font-semibold text-muted inline-flex items-center justify-center gap-1.5"
+          >
+            <ArrowDownRight size={15} strokeWidth={2.6} className="text-heat" /> Drop set
+          </button>
+        )}
       </div>
 
       {keypad && <Keypad target={keypad} onClose={() => setKeypad(null)} unit={unit} it={it} ex={ex} prior={prior} openPlates={(kg) => setPlates(kg)} />}
@@ -732,7 +744,7 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
         </div>
       </Sheet>
 
-      <SetMenu open={!!setMenuFor} onOpenChange={(v) => !v && setSetMenuFor(null)} it={it} setUid={setMenuFor} unit={unit} canDrop={!isTime && ex?.equipment !== 'bodyweight'} />
+      <SetMenu open={!!setMenuFor} onOpenChange={(v) => !v && setSetMenuFor(null)} it={it} setUid={setMenuFor} unit={unit} canDrop={canDrop} />
       <RestSheet open={restSheet} onOpenChange={setRestSheet} value={it.rest} onPick={(r) => (mutate((x) => (x.items.find((y) => y.uid === it.uid)!.rest = r)), back())} />
       <NoteSheet open={note} onOpenChange={setNote} value={it.note} onSave={(n) => (mutate((x) => (x.items.find((y) => y.uid === it.uid)!.note = n)), back())} />
       <PlateSheet open={plates !== null} onOpenChange={(v) => !v && setPlates(null)} kg={plates ?? 0} unit={unit} />
@@ -996,25 +1008,20 @@ function SetMenu({ open, onOpenChange, it, setUid, unit, canDrop }: { open: bool
                 icon={<ArrowDownRight size={18} />}
                 label="Add a drop set"
                 detail="Strip about 20% off and go again, no rest."
-                onClick={() => {
-                  play('add');
-                  mutate((x) => {
-                    const i = x.items.find((y) => y.uid === it.uid)!;
-                    const at = i.sets.findIndex((y) => y.uid === s.uid);
-                    // after this set and any drops already hanging off it
-                    let k = at + 1;
-                    while (i.sets[k]?.drop) k++;
-                    const from = i.sets[k - 1];
-                    const kg = dropWeight(from.weight, unit);
-                    i.sets.splice(k, 0, { ...blankSet(null, from.reps ?? from.planReps, kg), drop: true });
-                  });
-                  back();
-                }}
+                onClick={() => (addDropSet(it.uid, s.uid, unit), back())}
               />
+            )}
+            {canDrop && !s.warmup && !s.drop && !s.done && (() => {
+              const idx = it.sets.findIndex((y) => y.uid === s.uid);
+              const before = it.sets[idx - 1];
+              // only after a working set (or another drop): never hanging off a warm-up
+              return idx > 0 && before && !before.warmup;
+            })() && (
+              <MenuRow icon={<ArrowDownRight size={18} />} label="Make this a drop set" detail="Done straight after the set before it, with no rest." onClick={() => (play('select'), mutate((x) => (findSet(x, it.uid, s.uid).s!.drop = true)), skipRestBefore(it.uid), back())} />
             )}
             {s.drop ? (
               <MenuRow icon={<ArrowDownRight size={18} />} label="Make it a normal set" detail="Rest before it like any other set." onClick={() => (mutate((x) => delete findSet(x, it.uid, s.uid).s!.drop), back())} />
-            ) : (
+            ) : it.sets[it.sets.findIndex((y) => y.uid === s.uid) + 1]?.drop && !s.warmup ? null : (
               <MenuRow
                 icon={<Flame size={18} />}
                 label={s.warmup ? 'Mark as working set' : 'Mark as warm-up'}
@@ -1044,6 +1051,33 @@ function SetMenu({ open, onOpenChange, it, setUid, unit, canDrop }: { open: bool
       <NoteSheet open={note} onOpenChange={setNote} value={s?.note ?? ''} onSave={(n) => (mutate((x) => (findSet(x, it.uid, setUid!).s!.note = n.slice(0, 200))), back())} />
     </>
   );
+}
+
+// ---------- drop sets ----------
+
+/** A drop set straight after `setUid` (and any drops already hanging off it): about 20% lighter, same reps. */
+function addDropSet(itemUid: string, setUid: string, unit: Unit) {
+  play('add');
+  mutate((x) => {
+    const i = x.items.find((y) => y.uid === itemUid);
+    if (!i) return;
+    const at = i.sets.findIndex((y) => y.uid === setUid);
+    if (at < 0) return;
+    let k = at + 1;
+    while (i.sets[k]?.drop) k++;
+    const from = i.sets[k - 1];
+    i.sets.splice(k, 0, { ...blankSet(null, from.reps ?? from.planReps, dropWeight(from.weight, unit)), drop: true });
+  });
+  skipRestBefore(itemUid);
+}
+
+/** A drop set comes with no rest: if the set it follows was just done, stop that rest. */
+function skipRestBefore(itemUid: string) {
+  const r = getRest();
+  if (!r || r.itemUid !== itemUid) return;
+  const i = getState().active?.items.find((y) => y.uid === itemUid);
+  const at = i?.sets.findIndex((y) => y.uid === r.setUid) ?? -1;
+  if (at >= 0 && i!.sets[at + 1]?.drop && !i!.sets[at + 1].done) clearRest();
 }
 
 // ---------- rest panel ----------

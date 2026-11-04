@@ -43,3 +43,15 @@ describe('milestones', () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101, 111, 1000].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st', '111th', '1,000th']);
   });
 });
+
+describe('sleep clock maths', () => {
+  it('works out hours asleep, across midnight', async () => {
+    const { sleepBetween, fmtClock } = await import('../daily');
+    expect(sleepBetween(23 * 60, 7 * 60)).toBe(8); // 11 pm → 7 am
+    expect(sleepBetween(23 * 60 + 45, 6 * 60 + 30)).toBe(6.75);
+    expect(sleepBetween(1 * 60, 9 * 60 + 15)).toBe(8.25); // after midnight → morning
+    expect(sleepBetween(14 * 60, 15 * 60 + 30)).toBe(1.5); // a nap
+    expect(sleepBetween(22 * 60, 22 * 60)).toBe(0);
+    expect([0, 45, 12 * 60, 13 * 60 + 5, 23 * 60 + 15].map(fmtClock)).toEqual(['12:00 am', '12:45 am', '12:00 pm', '1:05 pm', '11:15 pm']);
+  });
+});

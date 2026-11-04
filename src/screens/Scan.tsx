@@ -74,7 +74,7 @@ function ScanBody({ id, close }: { id: string; close: () => void }) {
           )}
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 pb-8">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-8">
         {img && <img src={img} alt="Scanned photo" className="w-full max-h-[38vh] object-cover rounded-[18px] bg-sunk" />}
         <div className="mt-4">
           {r.status === 'working' && (

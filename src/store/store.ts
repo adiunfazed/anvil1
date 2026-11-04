@@ -51,7 +51,7 @@ export function defaultSettings(): Settings {
 }
 
 export function defaultProfile(): Profile {
-  return { name: '', goal: null, experience: null, daysPerWeek: null, sex: null, birthYear: null, heightCm: null, weightKg: null, onboarded: false, updatedAt: 0 };
+  return { name: '', goal: null, experience: null, daysPerWeek: null, sex: null, birthYear: null, heightCm: null, weightKg: null, onboarded: false, photo: null, updatedAt: 0 };
 }
 
 // ---------- validation on the way out of storage ----------
@@ -81,11 +81,11 @@ export function normaliseSettings(raw: any): Settings {
   };
 }
 
-/** Shield purchase times: whole positive timestamps, unique, oldest first, at most 100. */
+/** Shield purchase times: whole positive timestamps, unique, oldest first (at most 1,000, far beyond any real use). */
 export function cleanBuys(raw: unknown): number[] {
   if (!Array.isArray(raw)) return [];
   const t = raw.filter((x): x is number => typeof x === 'number' && Number.isFinite(x) && x > 1e12 && x < 1e13).map(Math.round);
-  return [...new Set(t)].sort((a, b) => a - b).slice(-100);
+  return [...new Set(t)].sort((a, b) => a - b).slice(-1000);
 }
 
 export function normaliseProfile(raw: any): Profile {
@@ -101,8 +101,16 @@ export function normaliseProfile(raw: any): Profile {
     heightCm: cleanNum(raw.heightCm, 100, 250, 0.5),
     weightKg: cleanNum(raw.weightKg, 25, 350, 0.1),
     onboarded: raw.onboarded === true,
+    photo: cleanPhoto(raw.photo),
     updatedAt: cleanNum(raw.updatedAt, 0, 1e13) ?? 0,
   };
+}
+
+/** Largest stored profile picture (characters of data URL): a 256 px JPEG is well under it. */
+export const PHOTO_MAX = 120_000;
+/** Only a JPEG or PNG data URL we made ourselves; anything else is dropped. */
+export function cleanPhoto(v: unknown): string | null {
+  return typeof v === 'string' && v.length <= PHOTO_MAX && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(v) ? v : null;
 }
 
 export function normaliseBody(raw: any): BodyEntry | null {

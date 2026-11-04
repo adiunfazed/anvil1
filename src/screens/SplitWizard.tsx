@@ -137,7 +137,7 @@ function Wizard({ close }: { close: () => void }) {
       {step === 1 && (
         <>
           {header('Which days do you train?', 'Tap your gym days. The rest are rest days, and rest days never break your streak.')}
-          <div className="flex-1 overflow-y-auto px-4 pb-6">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
             <div className="flex flex-col gap-2">
               {DAY_LONG.map((d, i) => (
                 <button
@@ -164,7 +164,7 @@ function Wizard({ close }: { close: () => void }) {
       {step === 2 && (
         <>
           {header('Name each day', 'Give the same name to days that do the same workout, like Push on Monday and Thursday.')}
-          <div className="flex-1 overflow-y-auto px-4 pb-6">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
             <div className="text-[13px] font-semibold text-muted mb-2">Quick fill</div>
             <div className="flex flex-wrap gap-1.5 mb-5">
               {PATTERNS.map((p) => (
@@ -220,7 +220,7 @@ function Wizard({ close }: { close: () => void }) {
               );
             })}
           </div>
-          <div className="flex-1 overflow-y-auto px-4 pb-6">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
             <div className="text-[13px] text-muted mb-3">{cur.days.map((d) => DAY_LONG[d]).join(', ')}</div>
             {cur.saved && (
               <Card tone="sunk" className="p-3.5 mb-3 text-[14px] text-muted leading-snug">

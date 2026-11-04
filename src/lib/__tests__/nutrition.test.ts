@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dayGoal, dayTotals, dayXP, FOOD_XP, foodXP, lowVolumeMuscles, proteinStreak, scaled, targetsFor, type FoodEntry } from '../nutrition';
 import type { Profile, Section, Workout } from '../types';
 
-const P = (p: Partial<Profile>): Profile => ({ name: 'A', goal: 'muscle', experience: 'some', daysPerWeek: 4, sex: 'male', birthYear: 1998, heightCm: 178, weightKg: 75, onboarded: true, updatedAt: 1, ...p });
+const P = (p: Partial<Profile>): Profile => ({ name: 'A', goal: 'muscle', experience: 'some', daysPerWeek: 4, sex: 'male', birthYear: 1998, heightCm: 178, weightKg: 75, onboarded: true, photo: null, updatedAt: 1, ...p });
 const NOW = new Date(2026, 9, 18);
 
 describe('nutrition', () => {

@@ -102,7 +102,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
           </IconButton>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 pt-1 pb-10">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-1 pb-10">
         <div className="text-[14px] font-semibold text-muted">{new Date(w.startedAt).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</div>
         <h1 className="display text-[26px] text-ink mt-1.5">{w.name}</h1>
         <div className="mt-5 grid grid-cols-3 gap-2">
@@ -174,7 +174,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
                     const pr = prSets.has(s.uid);
                     return (
                       <div key={s.uid} className={cx('flex items-center gap-3 h-11 px-3 rounded-[12px]', pr ? 'bg-gold/15' : 'bg-sunk')}>
-                        <span className={cx('w-5 display text-[14px] num', s.warmup ? 'text-info' : s.drop ? 'text-accent-ink' : 'text-dim')} aria-label={s.drop ? 'Drop set' : undefined}>{n}</span>
+                        <span className={cx('w-5 display text-[14px] num', s.warmup ? 'text-info' : s.drop ? 'text-heat' : 'text-dim')} aria-label={s.drop ? 'Drop set' : undefined}>{n}</span>
                         <span className={cx('flex-1 text-[15px] font-semibold num', pr ? 'text-gold font-bold' : 'text-ink')}>
                           {s.weight && s.weight > 0 ? (
                             <>

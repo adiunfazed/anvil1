@@ -169,7 +169,7 @@ export function Toggle({ on, onChange, label, detail }: { on: boolean; onChange:
         <span className="block text-[15px] font-medium text-ink">{label}</span>
         {detail && <span className="block text-[13px] text-dim mt-0.5">{detail}</span>}
       </span>
-      <span className={cx('shrink-0 w-11 h-[26px] rounded-full p-[3px] transition-colors', on ? 'bg-accent' : 'bg-rule-strong')}>
+      <span className={cx('shrink-0 w-11 h-[26px] rounded-full p-[3px] transition-colors', on ? 'bg-heat' : 'bg-rule-strong')}>
         <span className={cx('block w-5 h-5 rounded-full bg-white shadow transition-transform', on && 'translate-x-[18px]')} />
       </span>
     </button>
@@ -191,7 +191,7 @@ export function Sheet({ open, onOpenChange, title, children, footer, tall }: { o
             <X size={18} strokeWidth={2.4} />
           </IconButton>
         </div>
-        <div className="overflow-y-auto overscroll-contain px-5 pb-5 pt-1 flex-1">{children}</div>
+        <div className="overflow-y-auto overscroll-contain px-5 pb-5 pt-1 flex-1 min-h-0">{children}</div>
         {footer && <div className="px-5 pb-5 pt-3">{footer}</div>}
       </div>
     </div>

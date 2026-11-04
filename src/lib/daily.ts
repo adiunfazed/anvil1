@@ -18,6 +18,9 @@ export interface SleepNight {
   /** the morning the night ended (last night's sleep is logged on today's date) */
   date: string;
   hours: number;
+  /** when you fell asleep and woke up, minutes after midnight (logged with the clock) */
+  bed?: number;
+  wake?: number;
   at: number;
 }
 
@@ -51,6 +54,19 @@ export function fmtWater(ml: number): string {
 }
 
 /** "7 h 30 min", "8 h" */
+/** Hours asleep from bedtime to waking (minutes after midnight), across midnight if needed. */
+export function sleepBetween(bed: number, wake: number): number {
+  const m = (((wake - bed) % 1440) + 1440) % 1440;
+  return m / 60;
+}
+
+/** 23 * 60 + 15 → "11:15 pm" */
+export function fmtClock(min: number): string {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60);
+  return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
 export function fmtSleep(hours: number): string {
   const m = Math.round(hours * 60);
   const h = Math.floor(m / 60);

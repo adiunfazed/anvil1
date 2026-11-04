@@ -95,7 +95,7 @@ function Panel({ close }: { close: () => void }) {
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-10">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-10">
         {err && (
           <Card className="p-4 border-danger/40">
             <div className="text-[15px] font-semibold text-danger">Couldn’t load</div>

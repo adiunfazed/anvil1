@@ -324,11 +324,19 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
       void send(ask);
     }
   }, [user]);
-  // keep the newest message in view by scrolling the list itself (never the page)
+  // keep the newest message in view by scrolling the list itself (never the page): always when a
+  // message arrives; when the screen resizes (keyboard, browser bars) only if you were already at
+  // the bottom, so scrolling back through the chat never snaps you down
+  const atBottom = useRef(true);
   useEffect(() => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [msgs, busy, h]);
+    atBottom.current = true;
+  }, [msgs, busy]);
+  useEffect(() => {
+    const el = list.current;
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+  }, [h]);
 
   const send = async (raw?: string) => {
     const text = (raw ?? q).trim().slice(0, 1000);
@@ -395,7 +403,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
         </div>
       </header>
 
-      <div ref={list} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+      <div ref={list} onScroll={(e) => (atBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4">
         {!user ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
             <div className="text-[17px] font-bold text-ink">Sign in to chat</div>

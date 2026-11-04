@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Pencil, ShieldCheck, Upload } from 'lucide-react';
+import { Camera, Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Pencil, ShieldCheck, Upload } from 'lucide-react';
 import { EXPERIENCE, GOALS, profileAdvice, setsTargetFor } from '../lib/advice';
 import { buildRecords } from '../lib/records';
 import type { Goal, Experience, Unit } from '../lib/types';
@@ -8,6 +8,7 @@ import { cleanBuys, DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, alive, getState, norma
 import { authErrorText, firebaseConfigured, onAuth, resendVerification, signInGoogle, signOut, type AuthUser } from '../store/sync';
 import { Button, Card, Chip, cx, H2, Label, Segmented, Sheet, TextInput, toast, Toggle } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
+import { Avatar, avatarFromFile } from '../ui/Avatar';
 import { PageTitle } from './Workouts';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
@@ -18,7 +19,6 @@ import { GEARS, GEAR_TITLE } from '../lib/gear';
 import { setGear } from '../store/gear';
 import { AdminScreen } from './Admin';
 import { isAdmin, planText, usePlan } from '../store/account';
-import { APP_VERSION } from '../lib/version';
 import { getFood, getTargetOverride, importFood, setTargetOverride } from '../store/food';
 import { getMeals, getSleep, getWater, getWaterGoal, importMeals, importSleep, importWater, setWaterGoal } from '../store/daily';
 import { getStretches, importStretches } from '../store/recovery';
@@ -46,7 +46,7 @@ export function YouTab() {
 
       <Card className="p-4">
         <div className="flex items-center gap-4">
-          <span className="w-10 h-10 rounded-[12px] btn-primary display text-[22px] flex items-center justify-center shrink-0">{(p.name || 'A').slice(0, 1).toUpperCase()}</span>
+          <Avatar size={44} />
           <div className="flex-1 min-w-0">
             <div className="display text-[20px] text-ink truncate">{p.name || 'Lifter'}</div>
             <div className="text-[15px] text-muted mt-1 truncate">{[goal, p.daysPerWeek ? `${p.daysPerWeek} days a week` : null].filter(Boolean).join(', ') || 'Add your goal'}</div>
@@ -161,7 +161,7 @@ export function YouTab() {
       <Data />
 
       <p className="text-center text-[13px] text-dim mt-10 flex items-center justify-center gap-2">
-        <AnvilGlyph size={16} /> ANVIL {APP_VERSION}
+        <AnvilGlyph size={16} /> ANVIL
       </p>
       <ProfileSheet open={edit} onOpenChange={setEdit} />
       <EmailSheet open={email} onOpenChange={setEmail} />
@@ -193,8 +193,12 @@ function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   const [wt, setWt] = useState('');
   const [sex, setSex] = useState<'male' | 'female' | 'skip'>(p.sex ?? 'skip');
   const [year, setYear] = useState('');
+  const [photo, setPhoto] = useState<string | null>(p.photo);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return;
+    setPhoto(p.photo);
     setName(p.name);
     setGoal(p.goal);
     setExp(p.experience);
@@ -208,7 +212,7 @@ function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
     const heightCm = h ? (unit === 'kg' ? Number(h) : Number(h) * 2.54) : null;
     const weightKg = wt ? fromDisplay(Number(wt.replace(',', '.')), unit) : null;
     const expChanged = exp !== p.experience;
-    saveProfile({ name: name.trim() || p.name, goal, experience: exp, daysPerWeek: days, heightCm, weightKg, sex: sex === 'skip' ? null : sex, birthYear: year ? Number(year) : null });
+    saveProfile({ name: name.trim() || p.name, photo, goal, experience: exp, daysPerWeek: days, heightCm, weightKg, sex: sex === 'skip' ? null : sex, birthYear: year ? Number(year) : null });
     if (expChanged && exp) saveSettings({ setsPerMuscleTarget: setsTargetFor(exp) });
     if (weightKg && Math.abs((p.weightKg ?? 0) - weightKg) > 0.01) {
       const d = new Date();
@@ -220,7 +224,44 @@ function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
     toast('Profile saved');
   };
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Profile" tall footer={<Button kind="primary" size="lg" className="w-full" onClick={save}>Save</Button>}>
+    <Sheet open={open} onOpenChange={onOpenChange} title="Profile" tall footer={<Button kind="primary" size="lg" className="w-full" disabled={busy} onClick={save}>Save</Button>}>
+      <div className="flex items-center gap-4 mb-5">
+        <button aria-label={photo ? 'Change profile picture' : 'Add a profile picture'} disabled={busy} onClick={() => file.current?.click()} className="btn relative shrink-0 rounded-[22px]">
+          <Avatar size={72} photo={photo} name={name} className={busy ? 'opacity-50' : ''} />
+          <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-surface border border-rule flex items-center justify-center text-ink" aria-hidden>
+            <Camera size={14} strokeWidth={2.4} />
+          </span>
+        </button>
+        <div className="flex flex-col items-start gap-1">
+          <button disabled={busy} onClick={() => file.current?.click()} className="text-[15px] font-semibold text-ink disabled:opacity-50">
+            {busy ? 'Preparing…' : photo ? 'Change picture' : 'Add a picture'}
+          </button>
+          {photo && !busy && (
+            <button onClick={() => (play('remove'), setPhoto(null))} className="text-[14px] font-medium text-muted">
+              Remove
+            </button>
+          )}
+        </div>
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            setBusy(true);
+            try {
+              setPhoto(await avatarFromFile(f));
+              play('select');
+            } catch {
+              toast('That picture couldn’t be used. Try another one.');
+            }
+            setBusy(false);
+          }}
+        />
+      </div>
       <Label className="mb-2">Name</Label>
       <TextInput value={name} onChange={setName} label="Name" />
       <Label className="mt-5 mb-2">Goal</Label>

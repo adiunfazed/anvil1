@@ -212,7 +212,7 @@ function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel
           </div>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 pb-6">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
         <h1 className="display text-[26px] text-ink leading-tight">Stretch it out</h1>
         <p className="text-[15px] text-muted mt-2 leading-snug">
           {trained ? warmLine(worked) : 'A head-to-toe routine for after any session.'} Hold gently, never bounce, never into pain. Ends with Kegels, cobra and child’s pose.
@@ -403,7 +403,7 @@ function GuidedRun({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 pb-3 flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-3 flex flex-col">
         <div className="my-auto py-1">
           <div className="text-center">
             <span className={cx('inline-flex items-center h-7 px-3 rounded-full text-[13px] font-semibold', holding ? 'bg-accent/12 text-accent-ink' : 'bg-sunk text-muted')}>{label}</span>
@@ -548,7 +548,7 @@ export function WarmUpStage({ w, focus: only, title, minimise, onCancel, onDone 
           </Button>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 pb-6">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
         <h1 className="display text-[26px] text-ink leading-tight">{phase === 'short' ? 'Finish the warm-up' : 'Warm up first'}</h1>
         <p className="text-[15px] text-muted mt-2 leading-snug">
           {phase === 'short'

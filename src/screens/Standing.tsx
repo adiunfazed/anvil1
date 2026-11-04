@@ -7,7 +7,8 @@ import { dayKey, MIN_SETS, SHIELD_COST, SHIELD_MAX, shieldSpend, streakInfo } fr
 import { useFood, useTargets } from '../store/food';
 import { stretchXP, useStretches } from '../store/recovery';
 import { STRETCH_XP } from '../lib/stretches';
-import { getState, saveSettings, useStore } from '../store/store';
+import { useStore } from '../store/store';
+import { buyShield } from '../store/xp';
 import { useToday } from '../ui/useToday';
 import { Button, Confirm, cx, Sheet, toast } from '../ui/kit';
 import { Flame, RANK_COLOR, RankEmblem, rankText } from '../ui/ranks';
@@ -66,7 +67,8 @@ export function StreakSheet() {
   const open = useUI((u) => u.streakSheet);
   const { streak, rank } = useStanding();
   const [buy, setBuy] = useState(false);
-  const canBuy = streak.shields === 0 && rank.points >= SHIELD_COST;
+  const full = streak.shields >= SHIELD_MAX;
+  const canBuy = !full && rank.points >= SHIELD_COST;
   const after = rankFor(rank.points - SHIELD_COST);
   const msg =
     streak.today === 'done'
@@ -109,10 +111,15 @@ export function StreakSheet() {
           </span>
         </div>
         <p className="text-[14px] text-muted mt-2 leading-snug">A shield covers one missed training day, so your streak keeps going. Train on every planned day for a whole week (Monday to Sunday) to earn one. You can hold {SHIELD_MAX}.</p>
-        {streak.shields === 0 && (
-          <Button className="w-full mt-3" disabled={!canBuy} onClick={() => setBuy(true)}>
-            <Shield size={17} /> {canBuy ? `Buy a shield · ${SHIELD_COST} XP` : `Buy a shield · needs ${SHIELD_COST} XP`}
-          </Button>
+        {full ? (
+          <p className="text-[13px] text-dim mt-3">You hold {streak.shields}, the most you can. Another can be earned or bought once one is used.</p>
+        ) : (
+          <>
+            <Button className="w-full mt-3" disabled={!canBuy} onClick={() => setBuy(true)}>
+              <Shield size={17} /> Buy a shield for {SHIELD_COST} XP
+            </Button>
+            <p className="text-[13px] text-dim mt-2 text-center num">{canBuy ? `You have ${rank.points.toLocaleString('en-IN')} XP` : `You have ${rank.points.toLocaleString('en-IN')} XP, ${SHIELD_COST - rank.points} short`}</p>
+          </>
         )}
       </div>
 
@@ -124,24 +131,21 @@ export function StreakSheet() {
         open={buy}
         onOpenChange={setBuy}
         title={`Spend ${SHIELD_COST} XP on a shield?`}
-        body={`Your XP goes from ${rank.points.toLocaleString('en-IN')} to ${after.points.toLocaleString('en-IN')}${after.rank.key !== rank.rank.key ? `, and your rank goes back to ${after.rank.name}` : ''}. The shield covers your next missed training day.`}
+        body={`Your XP goes from ${rank.points.toLocaleString('en-IN')} to ${after.points.toLocaleString('en-IN')}${after.rank.key !== rank.rank.key ? `, and your rank goes back to ${after.rank.name}` : ''}. The shield covers your next missed training day${streak.shields ? ', after the one you already hold' : ''}.`}
         confirm="Buy shield"
         onConfirm={() => {
-          // checked again at the moment of buying, against the latest state
-          if (shieldsNow() > 0) return;
-          saveSettings({ shieldBuys: [...getState().settings.shieldBuys, Date.now()] });
-          play('weekGoal');
-          toast(`Shield ready · −${SHIELD_COST} XP`);
+          const r = buyShield();
+          if (r.ok) {
+            play('weekGoal');
+            toast(`Shield added. ${r.xp.toLocaleString('en-IN')} XP left`);
+          } else if (r.reason === 'full') toast(`You already hold ${SHIELD_MAX} shields`);
+          else if (r.reason === 'xp') toast(`You need ${SHIELD_COST} XP for a shield`);
         }}
       />
     </Sheet>
   );
 }
 
-function shieldsNow(): number {
-  const s = getState();
-  return streakInfo(s.workouts, s.settings.schedule, Date.now(), s.settings.shieldBuys).shields;
-}
 
 /** Says once when a shield saved the streak (a missed day in the last two days). */
 export function useShieldNotice() {
@@ -173,11 +177,11 @@ function DayCell({ state, date, label }: { state: string; date: number; label: b
       <span
         className={cx(
           'w-full aspect-square max-w-[40px] rounded-[10px] flex items-center justify-center',
-          state === 'done' && 'bg-accent text-on-accent',
+          state === 'done' && 'bg-heat text-on-heat',
           state === 'rest' && 'bg-sunk text-dim',
           state === 'missed' && 'border-2 border-danger/50',
           state === 'shield' && 'bg-accent/15 text-accent-ink',
-          state === 'today' && 'border-2 border-dashed border-accent',
+          state === 'today' && 'border-2 border-dashed border-heat',
           state === 'before' && 'bg-sunk/50',
         )}
       >

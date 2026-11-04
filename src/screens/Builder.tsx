@@ -150,7 +150,7 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pt-2 pb-8">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-2 pb-8">
         <Card className="p-4">
           <label htmlFor="wname" className="text-[13px] font-semibold text-muted">
             Workout name

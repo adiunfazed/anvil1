@@ -181,17 +181,6 @@ function TodayHero({ t, doneToday, onSwap }: { t: Template; doneToday: boolean; 
         <Stat n={sum.sets} label="sets" />
         <Stat n={sum.minutes} label="min" />
       </div>
-      <ul className="mt-5 border-t border-rule">
-        {t.items.slice(0, 6).map((it) => (
-          <li key={it.uid} className="flex items-center justify-between gap-3 py-3 border-b border-rule">
-            <span className="text-[15px] font-medium text-ink truncate">{lookupExercise(it.exerciseId)?.name ?? it.exerciseId}</span>
-            <span className="text-[15px] font-semibold text-muted num shrink-0">
-              {it.sets.length} × {it.sets[0]?.reps ?? '—'}
-            </span>
-          </li>
-        ))}
-        {t.items.length > 6 && <li className="py-3 text-[14px] text-dim border-b border-rule">and {t.items.length - 6} more</li>}
-      </ul>
       <Button kind="primary" size="lg" className="w-full mt-5" onClick={() => beginWorkout(t)}>
         <Play size={18} fill="currentColor" /> {doneToday ? 'Train it again' : 'Start workout'}
       </Button>
@@ -280,7 +269,7 @@ function ThisWeek() {
             return (
               <button key={d} onClick={() => (play('select'), setUI({ tab: 'workouts', workoutsSeg: 'plan' }))} className="flex flex-col items-center gap-1 min-w-0" aria-label={`${d}: ${t ? t.name : 'rest'}${on ? ', trained' : ''}`}>
                 <span className={cx('text-[11px]', i === todayIdx ? 'text-accent-ink font-bold' : 'text-dim font-semibold')}>{d}</span>
-                <span className={cx('w-full aspect-square max-w-[42px] rounded-[10px] flex items-center justify-center', on ? 'bg-accent text-on-accent' : t ? 'bg-sunk' : 'border border-dashed border-rule', i === todayIdx && !on && 'ring-2 ring-accent/60')}>
+                <span className={cx('w-full aspect-square max-w-[42px] rounded-[10px] flex items-center justify-center', on ? 'bg-heat text-on-heat' : t ? 'bg-sunk' : 'border border-dashed border-rule', i === todayIdx && !on && 'ring-2 ring-heat/70')}>
                   {on ? <Check size={16} strokeWidth={3.2} /> : !t && hasSplit && <Moon size={12} className="text-dim" />}
                 </span>
                 {hasSplit && <span className={cx('text-[10px] font-semibold w-full text-center truncate', t ? 'text-muted' : 'text-dim')}>{t ? short(t.name) : 'Rest'}</span>}

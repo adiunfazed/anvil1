@@ -104,7 +104,12 @@ service cloud.firestore {
           && stamped(request.resource.data)
           && str(request.resource.data.get('name', ''), 40)
           && optNum(request.resource.data, 'heightCm', 100, 250)
-          && optNum(request.resource.data, 'weightKg', 25, 350);
+          && optNum(request.resource.data, 'weightKg', 25, 350)
+          // profile picture: a small image data URL, or none
+          && (request.resource.data.get('photo', null) == null
+              || (request.resource.data.photo is string
+                  && request.resource.data.photo.size() <= 120000
+                  && request.resource.data.photo.matches('^data:image/(jpeg|png);base64,[A-Za-z0-9+/]+=*$')));
       }
 
       match /settings/{doc} {

@@ -391,8 +391,8 @@ function HistoryCalendar({ ws }: { ws: Workout[] }) {
                 }}
                 className={cx(
                   'w-9 h-9 rounded-full text-[14px] num flex items-center justify-center transition-colors',
-                  got ? 'bg-accent text-on-accent font-bold' : 'text-muted font-medium',
-                  isToday && !got && 'ring-2 ring-inset ring-accent/60 text-ink font-bold',
+                  got ? 'bg-heat text-on-heat font-bold' : 'text-muted font-medium',
+                  isToday && !got && 'ring-2 ring-inset ring-heat/70 text-ink font-bold',
                 )}
               >
                 {i + 1}

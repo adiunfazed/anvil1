@@ -3,10 +3,11 @@
  * photo scan, manual entry) lives here; Spotr is the coach.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, ChevronRight, Droplet, Image as ImageIcon, Minus, Moon, PencilLine, Plus, ScanLine, Search, Star, Utensils, X } from 'lucide-react';
+import { Camera, ChevronRight, Droplet, Image as ImageIcon, Minus, Moon, PencilLine, Plus, ScanLine, Search, Star, Sun, Utensils, X } from 'lucide-react';
 import { dayTotals, dayGoal, KCAL_BAND, type FoodEntry } from '../lib/nutrition';
 import { amountLabel, forGrams, searchFoods, type Food } from '../lib/foods';
-import { fmtSleep, fmtWater, GLASS_ML, isTrainingDay, sleepSummary, SLEEP_MIN, waterTarget } from '../lib/daily';
+import { fmtClock, fmtSleep, fmtWater, GLASS_ML, isTrainingDay, sleepBetween, sleepSummary, SLEEP_MIN, waterTarget } from '../lib/daily';
+import { SleepClock } from '../ui/SleepClock';
 import { dayKey } from '../lib/streak';
 import { recentDishes, useFood, useTargets } from '../store/food';
 import { addWater, clearSleep, isSaved, setSleep, setWaterGoal, toggleMeal, useMeals, useSleep, useWater, useWaterGoal, waterOn } from '../store/daily';
@@ -320,42 +321,93 @@ function SleepCard({ today }: { today: string }) {
 }
 
 function SleepSheet({ open, onOpenChange, date, current, fallback }: { open: boolean; onOpenChange: (v: boolean) => void; date: string; current: number | null; fallback: number }) {
-  const [h, setH] = useState(7.5);
+  const nights = useSleep();
+  const [step, setStep] = useState<'bed' | 'wake'>('bed');
+  const [bed, setBed] = useState(23 * 60);
+  const [wake, setWake] = useState(7 * 60);
   useEffect(() => {
-    if (open) setH(current ?? fallback);
+    if (!open) return;
+    // start from what was logged for this night, else your usual bedtime and length
+    const mine = nights.find((n) => n.date === date);
+    const last = [...nights].reverse().find((n) => n.bed !== undefined);
+    const b = mine?.bed ?? last?.bed ?? 23 * 60;
+    const w = mine?.wake ?? (b + Math.round(((mine?.hours ?? current ?? fallback) * 60) / 15) * 15) % 1440;
+    setBed(b);
+    setWake(w);
+    setStep('bed');
   }, [open]);
-  const step = (d: number) => (play(d > 0 ? 'stepUp' : 'stepDown'), setH((x) => Math.min(14, Math.max(1, x + d))));
+  const hours = sleepBetween(bed, wake);
+  const ok = hours >= 1 && hours <= 16;
+  const toWake = () => setTimeout(() => setStep('wake'), 180);
+  const save = () => {
+    setSleep(date, hours, { bed, wake });
+    play('log');
+    back();
+    toast(`Logged ${fmtSleep(hours)} of sleep`);
+  };
   return (
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
       title="Last night’s sleep"
       footer={
-        <div className="flex gap-2">
-          {current !== null && (
-            <Button size="lg" onClick={() => (clearSleep(date), back(), toast('Removed'))}>
-              Remove
-            </Button>
-          )}
-          <Button kind="primary" size="lg" className="flex-1" onClick={() => (setSleep(date, h), play('log'), back(), toast(`Logged ${fmtSleep(h)} of sleep`))}>
-            Save
+        step === 'bed' ? (
+          <Button kind="primary" size="lg" className="w-full" onClick={() => (play('select'), setStep('wake'))}>
+            Next: when you woke up
           </Button>
-        </div>
+        ) : (
+          <div className="flex gap-2">
+            {current !== null && (
+              <Button size="lg" onClick={() => (clearSleep(date), back(), toast('Removed'))}>
+                Remove
+              </Button>
+            )}
+            <Button kind="primary" size="lg" className="flex-1" disabled={!ok} onClick={save}>
+              Save {ok ? fmtSleep(hours) : ''}
+            </Button>
+          </div>
+        )
       }
     >
-      <div className="flex items-center justify-between gap-4 py-4">
-        <button aria-label="15 minutes less" onClick={() => step(-0.25)} className="btn w-14 h-14 rounded-full bg-sunk border border-rule text-ink flex items-center justify-center">
-          <Minus size={22} strokeWidth={2.4} />
-        </button>
-        <div className="text-center" aria-live="polite">
-          <div className="display text-[40px] leading-none text-ink num">{fmtSleep(h)}</div>
-          <div className="text-[13px] text-muted mt-2">{h < SLEEP_MIN ? 'Under 7 h: recovery suffers' : h <= 9 ? 'In the 7–9 h range' : 'More than 9 h'}</div>
-        </div>
-        <button aria-label="15 minutes more" onClick={() => step(0.25)} className="btn w-14 h-14 rounded-full bg-sunk border border-rule text-ink flex items-center justify-center">
-          <Plus size={22} strokeWidth={2.4} />
-        </button>
+      <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Sleep times">
+        {(
+          [
+            ['bed', 'Fell asleep', bed],
+            ['wake', 'Woke up', wake],
+          ] as const
+        ).map(([k, label, t]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={step === k}
+            onClick={() => (play('select'), setStep(k))}
+            className={cx('btn rounded-[14px] px-3.5 py-2.5 text-left border-2 transition-colors', step === k ? 'border-sleep bg-sleep/10' : 'border-transparent bg-sunk')}
+          >
+            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-muted">
+              {k === 'bed' ? <Moon size={13} className="text-sleep" /> : <Sun size={13} className="text-sleep" />} {label}
+            </span>
+            <span className="block display text-[19px] text-ink num mt-0.5">{fmtClock(t)}</span>
+          </button>
+        ))}
       </div>
-      <p className="text-[12px] text-dim text-center">Time actually asleep, in 15-minute steps.</p>
+      <div className="relative mt-4">
+        <SleepClock
+          key={step}
+          kind={step}
+          label={step === 'bed' ? 'Time you fell asleep' : 'Time you woke up'}
+          value={step === 'bed' ? bed : wake}
+          from={step === 'wake' ? bed : undefined}
+          onChange={step === 'bed' ? setBed : setWake}
+          onRelease={step === 'bed' ? toWake : undefined}
+        />
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center" aria-live="polite">
+          <span className="display text-[30px] leading-none text-ink num">{fmtSleep(hours)}</span>
+          <span className={cx('text-[12px] mt-1.5 max-w-[140px]', ok && hours >= SLEEP_MIN && hours <= 9 ? 'text-muted' : 'text-dim')}>
+            {!ok ? 'Check the two times' : hours < SLEEP_MIN ? 'Under 7 h: recovery suffers' : hours <= 9 ? 'In the 7–9 h range' : 'More than 9 h'}
+          </span>
+        </div>
+      </div>
+      <p className="text-[12px] text-dim text-center mt-3">{step === 'bed' ? 'Drag to when you fell asleep.' : 'Now drag to when you woke up.'}</p>
     </Sheet>
   );
 }

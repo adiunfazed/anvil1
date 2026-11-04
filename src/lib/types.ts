@@ -125,6 +125,8 @@ export interface Profile {
   heightCm: number | null;
   weightKg: number | null; // latest known; the log in BodyEntry is the history
   onboarded: boolean;
+  /** profile picture: a small square JPEG as a data URL (synced with the profile), or null */
+  photo: string | null;
   updatedAt: number;
 }
 

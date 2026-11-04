@@ -125,14 +125,18 @@ const sleep = makeLog<SleepNight>(
   (x) => {
     if (!x || typeof x.date !== 'string' || !DATE.test(x.date)) return null;
     const hours = num(x.hours, 0, 16, 0.25);
-    return hours === null ? null : { id: 's-' + x.date, date: x.date, hours, at: Number(x.at) || Date.parse(x.date + 'T12:00') };
+    if (hours === null) return null;
+    const bed = typeof x.bed === 'number' ? num(x.bed, 0, 1425, 15) : null;
+    const wake = typeof x.wake === 'number' ? num(x.wake, 0, 1425, 15) : null;
+    const times = bed !== null && wake !== null ? { bed, wake } : {};
+    return { id: 's-' + x.date, date: x.date, hours, ...times, at: Number(x.at) || Date.parse(x.date + 'T12:00') };
   },
   800,
 );
 export const useSleep = sleep.use;
 export const getSleep = sleep.get;
 export const importSleep = sleep.importAll;
-export const setSleep = (date: string, hours: number) => sleep.put({ id: 's-' + date, date, hours: Math.round(hours * 4) / 4, at: Date.now() });
+export const setSleep = (date: string, hours: number, times?: { bed: number; wake: number }) => sleep.put({ id: 's-' + date, date, hours: Math.round(hours * 4) / 4, ...(times ?? {}), at: Date.now() });
 export const clearSleep = (date: string) => sleep.remove('s-' + date);
 
 // ---------- saved meals (favourites) ----------
