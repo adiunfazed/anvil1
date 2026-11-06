@@ -10,7 +10,9 @@ import { getState, lookupExercise, putDoc, putExercise, setActive, useStore } fr
 import { CATALOGUE, searchExercises, similarExercises } from '../lib/catalogue';
 import { gearAllows } from '../lib/gear';
 import { Button, Card, Confirm, cx, IconButton, Lift, Screen, Sheet, TextInput, toast, W } from '../ui/kit';
-import { SpotrMark, SquareRing } from '../ui/marks';
+import { SquareRing } from '../ui/marks';
+import { SpotrFace } from '../ui/SpotrFace';
+import { cueSpotr } from '../ui/spotrLive';
 import { back } from '../ui/nav';
 import { haptic, play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
@@ -343,7 +345,7 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
       <FinishSheet open={finish} onOpenChange={setFinish} w={w} />
       <Sheet open={menu} onOpenChange={setMenu} title="Session">
         <div className="flex flex-col">
-          <MenuRow icon={<SpotrMark size={20} />} label="Ask Spotr" onClick={() => (back(), setUI({ spotr: true }))} />
+          <MenuRow icon={<SpotrFace size={24} mood="roam" />} label="Ask Spotr" onClick={() => (back(), setUI({ spotr: true }))} />
           <MenuRow icon={<StickyNote size={18} />} label="Rename session" onClick={() => (back(), setRename(true))} />
           <MenuRow icon={<Trash2 size={18} />} label="Cancel workout" detail="Nothing from this session will be saved." danger onClick={() => (back(), setDiscard(true))} />
         </div>
@@ -1420,6 +1422,7 @@ export function finishWorkout() {
     play(before < target && before + 1 >= target ? 'weekGoal' : 'triad');
     if (before < target && before + 1 >= target) setTimeout(() => toast('Weekly target hit'), 600);
   }
+  cueSpotr(mile || rankAfter.key !== rankBefore.key ? 'celebrate' : 'proud');
   clearFlow();
   setUI({ runner: false, summaryId: record.id });
 }

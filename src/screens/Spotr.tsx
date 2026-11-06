@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUp, ChevronRight, Info, MessageCircle } from 'lucide-react';
 import { useFood, useTargets } from '../store/food';
 import { useToday } from '../ui/useToday';
@@ -11,7 +11,9 @@ import { idToken, onAuth, type AuthUser } from '../store/sync';
 import { buildRecords } from '../lib/records';
 import { alive, dismiss, lookupExercise, useStore } from '../store/store';
 import { Button, Card, cx, IconButton, Screen, Sheet } from '../ui/kit';
-import { SpotrMark } from '../ui/marks';
+import { SpotrFace, type Mood } from '../ui/SpotrFace';
+import { cueSpotr, hasSaid, markSaid, nightNow, takeCue } from '../ui/spotrLive';
+import { answerMood, heardMood, ideaFor, ShakeMeter, tipMood } from '../lib/spotrMood';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { getUI, setUI, useUI } from '../ui/uiState';
@@ -63,24 +65,9 @@ export function Spotr() {
   const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay || ui.spotrChat || !!ui.cooldown;
   return (
     <>
-      {!hidden && <Bubble dot={!!insight} onTap={() => setUI({ spotr: true })} />}
+      {!hidden && <Bubble insight={insight} onTap={() => setUI({ spotr: true })} />}
       <SpotrPanel insights={insights} book={book} />
     </>
-  );
-}
-
-/** Spotr's button in the Train header (the floating button is there too). */
-export function SpotrButton() {
-  const { insight } = useInsights();
-  return (
-    <button
-      aria-label={insight ? 'Open Spotr, you have a tip' : 'Open Spotr'}
-      onClick={() => (play('select'), setUI({ spotr: true }))}
-      className="btn relative w-10 h-10 rounded-[12px] bg-sunk border border-rule text-accent flex items-center justify-center"
-    >
-      <SpotrMark size={24} />
-      {insight && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-heat ring-[3px] ring-ground" />}
-    </button>
   );
 }
 
@@ -93,51 +80,184 @@ function loadPos(): { side: 'left' | 'right'; bottom: number } {
   return { side: 'right', bottom: 96 };
 }
 
-/** Floating Spotr button. Drag it anywhere; it snaps to the nearest side and stays there. */
-function Bubble({ dot, onTap }: { dot: boolean; onTap: () => void }) {
+/** A short run of moods (each for a while), then back to normal. Starting a new one replaces it. */
+function useReaction(): [Mood | null, (seq: [Mood, number][]) => void] {
+  const [m, setM] = useState<Mood | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const stop = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  };
+  useEffect(() => stop, []);
+  const run = useCallback((seq: [Mood, number][]) => {
+    stop();
+    let t = 0;
+    for (const [mood, ms] of seq) {
+      timers.current.push(setTimeout(() => setM(mood), t));
+      t += ms;
+    }
+    timers.current.push(setTimeout(() => setM(null), t));
+  }, []);
+  return [m, run];
+}
+
+const BORED_MS = 45e3;
+
+/**
+ * Floating Spotr. Drag it anywhere; it snaps to the nearest side and stays there. It's never still:
+ * it looks around, gets bored when nothing happens for a while, dozes late at night, plays a
+ * reaction cued elsewhere (a finished workout) and talks in a bubble above it: each new tip once,
+ * with a face to match (tap: the tips), and once a day, when there's no tip to say, an idea for
+ * something to ask it (tap: the chat, with that question asked). Picked up, it's surprised; shaken
+ * hard, it turns red and furious, and stays suspicious of you for a few seconds after.
+ */
+interface Saying {
+  id: string;
+  text: string;
+  mood: Mood;
+  go: () => void;
+}
+const IDEA_AFTER = 25e3; // an idea only comes up once you've been in the app a little while
+
+function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void }) {
   const [pos, setPos] = useState(loadPos);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const size = 48;
+  const [react, setReact] = useReaction();
+  const [say, setSay] = useState<Saying | null>(null);
+  const s = useStore((x) => x);
+  const [chatty, setChatty] = useState(false); // signed in and verified: the chat works
+  useEffect(() => onAuth((u) => setChatty(!!u?.emailVerified)), []);
+  const [angry, setAngry] = useState(false);
+  const meter = useRef(new ShakeMeter());
+  const [bored, setBored] = useState(false);
+  const clock = useClock(60e3);
+  useEffect(() => {
+    const m = takeCue();
+    if (m) setReact([[m, 7000]]);
+  }, []);
+  // nothing touched for a while: bored; any touch brings it back
+  useEffect(() => {
+    let id = setTimeout(() => setBored(true), BORED_MS);
+    const poke = () => {
+      clearTimeout(id);
+      setBored(false);
+      id = setTimeout(() => setBored(true), BORED_MS);
+    };
+    document.addEventListener('pointerdown', poke, true);
+    document.addEventListener('keydown', poke, true);
+    return () => (clearTimeout(id), document.removeEventListener('pointerdown', poke, true), document.removeEventListener('keydown', poke, true));
+  }, []);
+  // a tip Spotr hasn't said yet: say it once, after a beat, for a few seconds
+  useEffect(() => {
+    if (!insight || hasSaid(insight.id)) return;
+    const show = setTimeout(() => {
+      markSaid(insight.id);
+      setSay({ id: insight.id, text: insight.text, mood: tipMood(insight.id), go: onTap });
+      play('tick');
+    }, 1400);
+    const hide = setTimeout(() => setSay(null), 1400 + 8000);
+    return () => (clearTimeout(show), clearTimeout(hide), setSay(null));
+  }, [insight?.id]);
+  // nothing new to flag: once a day, an idea for something to ask
+  const tipWaiting = !!insight && !hasSaid(insight.id);
+  useEffect(() => {
+    if (!ENDPOINT || !chatty || tipWaiting) return;
+    const now = new Date();
+    const id = `idea:${dayKey(now.getTime())}`;
+    if (nightNow(now) || hasSaid(id)) return;
+    const show = setTimeout(() => {
+      const td = today(s.settings.schedule, alive(s.templates), s.workouts, new Date());
+      const idea = ideaFor(new Date(), { train: td.kind === 'train' ? alive(s.templates).find((t) => t.id === td.templateId)?.name ?? null : null, done: td.kind === 'train' && td.doneToday, rest: td.kind === 'rest' });
+      markSaid(id);
+      setSay((cur) => cur ?? { id, text: idea.text, mood: 'playful', go: () => setUI({ spotrChat: true, chatAsk: idea.ask }) });
+      play('tick');
+    }, IDEA_AFTER);
+    const hide = setTimeout(() => setSay((cur) => (cur?.id === id ? null : cur)), IDEA_AFTER + 9000);
+    return () => (clearTimeout(show), clearTimeout(hide));
+  }, [chatty, tipWaiting]);
+  // touching anything else, or scrolling, puts the bubble away
+  const said = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!say) return;
+    const away = (e: Event) => !said.current?.contains(e.target as Node) && setSay(null);
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('scroll', away, true);
+    return () => (document.removeEventListener('pointerdown', away, true), window.removeEventListener('scroll', away, true));
+  }, [say]);
+  const size = 56;
   const maxBottom = () => window.innerHeight - 140;
-  const left = drag ? drag.x - size / 2 : pos.side === 'left' ? 16 : undefined;
-  const right = drag ? undefined : pos.side === 'right' ? 16 : undefined;
+  const left = drag ? drag.x - size / 2 : pos.side === 'left' ? 14 : undefined;
+  const right = drag ? undefined : pos.side === 'right' ? 14 : undefined;
   const bottom = drag ? window.innerHeight - drag.y - size / 2 : pos.bottom;
+  const mood: Mood = angry ? 'furious' : drag ? 'surprised' : (react ?? (say ? say.mood : nightNow(new Date(clock)) ? 'sleeping' : bored ? 'bored' : 'roam'));
+  const open = () => {
+    const go = say?.go ?? onTap;
+    setSay(null);
+    play('select');
+    go();
+  };
   return (
-    <button
-      aria-label={dot ? 'Spotr, you have a tip' : 'Spotr'}
-      className="fixed z-[41] rounded-[16px] bg-surface text-accent shadow-[0_10px_30px_-8px_rgb(0_0_0/0.55)] ring-1 ring-rule-strong flex items-center justify-center touch-none select-none"
-      style={{ width: size, height: size, left, right, bottom: drag ? bottom : `calc(${bottom}px + env(safe-area-inset-bottom))`, transition: drag ? 'none' : 'left 200ms, right 200ms, bottom 200ms' }}
-      onPointerDown={(e) => {
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        start.current = { x: e.clientX, y: e.clientY, moved: false };
-      }}
-      onPointerMove={(e) => {
-        const st = start.current;
-        if (!st) return;
-        if (!st.moved && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8) st.moved = true;
-        if (st.moved) setDrag({ x: e.clientX, y: e.clientY });
-      }}
-      onPointerUp={(e) => {
-        const moved = start.current?.moved;
-        start.current = null;
-        if (moved) {
-          const next = { side: e.clientX < window.innerWidth / 2 ? 'left' : 'right', bottom: Math.round(Math.min(maxBottom(), Math.max(84, window.innerHeight - e.clientY - size / 2))) } as const;
-          setPos(next);
-          try {
-            localStorage.setItem(POS_KEY, JSON.stringify(next));
-          } catch {}
-        } else onTap();
-        setDrag(null);
-      }}
-      onPointerCancel={() => {
-        start.current = null;
-        setDrag(null);
-      }}
-    >
-      <SpotrMark size={28} />
-      {dot && <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-heat ring-[3px] ring-ground" />}
-    </button>
+    <>
+      {say && !drag && (
+        <button
+          ref={said}
+          onClick={open}
+          className="fixed z-[41] max-w-[250px] px-3.5 py-2.5 rounded-[18px] bg-surface border border-rule-strong text-left shadow-[0_10px_30px_-8px_rgb(0_0_0/0.45)] msg-in"
+          style={{ bottom: `calc(${pos.bottom + size + 6}px + env(safe-area-inset-bottom))`, ...(pos.side === 'right' ? { right: 14, borderBottomRightRadius: 6 } : { left: 14, borderBottomLeftRadius: 6 }) }}
+        >
+          <span className="block text-[14px] font-semibold text-ink leading-snug line-clamp-3">{say.text}</span>
+        </button>
+      )}
+      <button
+        aria-label={insight ? 'Spotr, you have a tip' : 'Spotr'}
+        className="fixed z-[41] flex items-center justify-center touch-none select-none [filter:drop-shadow(0_8px_14px_rgb(0_0_0/0.35))]"
+        style={{ width: size, height: size, left, right, bottom: drag ? bottom : `calc(${bottom}px + env(safe-area-inset-bottom))`, transition: drag ? 'none' : 'left 200ms, right 200ms, bottom 200ms' }}
+        onPointerDown={(e) => {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          start.current = { x: e.clientX, y: e.clientY, moved: false };
+          meter.current.reset();
+        }}
+        onPointerMove={(e) => {
+          const st = start.current;
+          if (!st) return;
+          if (!st.moved && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8) st.moved = true;
+          if (!st.moved) return;
+          // stays fully on screen while carried
+          setDrag({ x: Math.min(window.innerWidth - size / 2, Math.max(size / 2, e.clientX)), y: Math.min(window.innerHeight - size / 2, Math.max(size / 2, e.clientY)) });
+          if (meter.current.feed(e.clientX, e.clientY, e.timeStamp) && !angry) {
+            setAngry(true);
+            try {
+              navigator.vibrate?.([30, 40, 30]);
+            } catch {}
+          }
+        }}
+        onPointerUp={(e) => {
+          const moved = start.current?.moved;
+          start.current = null;
+          if (angry) {
+            setAngry(false);
+            setReact([['furious', 2400], ['suspicious', 4600]]);
+          } else if (moved) setReact([['happy', 2300]]);
+          if (moved) {
+            const next = { side: e.clientX < window.innerWidth / 2 ? 'left' : 'right', bottom: Math.round(Math.min(maxBottom(), Math.max(84, window.innerHeight - e.clientY - size / 2))) } as const;
+            setPos(next);
+            try {
+              localStorage.setItem(POS_KEY, JSON.stringify(next));
+            } catch {}
+          } else open();
+          setDrag(null);
+        }}
+        onPointerCancel={() => {
+          start.current = null;
+          setDrag(null);
+          setAngry(false);
+        }}
+      >
+        <SpotrFace size={size} mood={mood} />
+        {insight && !say && <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-ink ring-[3px] ring-ground" />}
+      </button>
+    </>
   );
 }
 
@@ -152,9 +272,11 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
   const open = useUI((u) => u.spotr);
   const s = useStore((x) => x);
   const [why, setWhy] = useState(false);
+  const [react, setReact] = useReaction();
   const chat = useUI((u) => u.spotrChat);
   const setChat = (v: boolean) => setUI(v ? { spotrChat: true } : { spotrChat: false, chatAsk: null });
   const act = (a: CoachAction) => {
+    cueSpotr('happy');
     back();
     switch (a.kind) {
       case 'start-template': {
@@ -188,7 +310,7 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
 
   return (
     <>
-    <Sheet open={open} onOpenChange={(v) => setUI({ spotr: v })} title={<span className="flex items-center gap-2"><SpotrMark size={22} className="text-accent" /> Spotr</span>} tall>
+    <Sheet open={open} onOpenChange={(v) => setUI({ spotr: v })} title={<span className="flex items-center gap-2"><SpotrFace size={30} mood={react ?? (insights.length ? 'happy' : 'roam')} /> Spotr</span>} tall>
       {ENDPOINT ? (
         <button onClick={() => (play('select'), setChat(true))} className="btn w-full flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
           <span className="w-10 h-10 rounded-[12px] bg-accent/12 text-accent flex items-center justify-center shrink-0">
@@ -209,7 +331,7 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
           <Card tone="sunk" className="px-4 pt-3 pb-1">
             <div className="flex items-center gap-2">
               <span className="flex-1 text-[13px] font-semibold text-muted">{greeting(s.profile.name)}</span>
-              <button aria-label={why ? 'Hide why' : 'Why am I seeing these?'} aria-pressed={why} onClick={() => (play('select'), setWhy((v) => !v))} className={cx('w-8 h-8 -mr-1.5 rounded-full flex items-center justify-center', why ? 'text-accent-ink' : 'text-muted')}>
+              <button aria-label={why ? 'Hide why' : 'Why am I seeing these?'} aria-pressed={why} onClick={() => (play('select'), !why && setReact([['curious', 2600]]), setWhy((v) => !v))} className={cx('w-8 h-8 -mr-1.5 rounded-full flex items-center justify-center', why ? 'text-accent-ink' : 'text-muted')}>
                 <Info size={17} />
               </button>
             </div>
@@ -223,7 +345,7 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
                       {i.action.label}
                     </Button>
                   )}
-                  <Button kind="ghost" size="sm" className="!px-2.5 !text-muted" onClick={() => (play('remove'), dismiss(i.id, i.cooldownDays))}>
+                  <Button kind="ghost" size="sm" className="!px-2.5 !text-muted" onClick={() => (play('remove'), setReact([['sad', 2600]]), dismiss(i.id, i.cooldownDays))}>
                     Not now
                   </Button>
                 </div>
@@ -298,6 +420,19 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
   // what Spotr would flag right now: the chat raises the same things
   const notes = () => allInsights(coachInput).slice(0, 6).map((i) => i.text);
   const [typing, setTyping] = useState(false);
+  // Spotr's face: a first reaction to what you wrote (furious if you're rude, laughing at a joke…),
+  // thinking while the answer is on its way (searching if it takes a while), attentive while it
+  // types or you do, then a reaction to the answer itself; otherwise it looks around
+  const [phase, setPhase] = useState<'wait' | 'type' | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [heard, setHeard] = useReaction();
+  const [after, setAfter] = useReaction();
+  useEffect(() => {
+    if (phase !== 'wait') return setSlow(false);
+    const id = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(id);
+  }, [phase]);
+  const face: Mood = !user ? 'roam' : (heard ?? (phase === 'wait' ? (slow ? 'searching' : 'thinking') : phase === 'type' || q.trim() ? 'listening' : (after ?? 'roam')));
   const alive$ = useRef(true);
   useEffect(() => () => void (alive$.current = false), []);
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -307,9 +442,12 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
     const planned = tdy.kind === 'train' && !tdy.doneToday ? alive(s.templates).find((t) => t.id === tdy.templateId)?.name ?? null : null;
     const o = opener(topInsights(coachInput, s.dismissed, 1)[0] ?? null, s.profile.name, new Date(), planned);
     setTyping(true);
+    setPhase('type');
     await wait(typingMs(o.text));
     if (!alive$.current) return;
     setTyping(false);
+    setPhase(null);
+    setAfter([['happy', 2800]]);
     setMsgs(() => [{ role: 'assistant', text: o.text, replies: o.replies }]);
     play('tick');
   };
@@ -346,8 +484,14 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
     setQ('');
     setBusy(true);
     setTyping(true);
+    setPhase('wait');
+    setAfter([]);
+    const first = heardMood(text);
+    if (first) setHeard([[first, first === 'furious' ? 2600 : 2300]]);
     play('select');
     let reply: string;
+    let ok = false;
+    let how: Mood = 'confused';
     try {
       const token = await idToken();
       if (!token) throw Object.assign(new Error('signed out'), { auth: true });
@@ -357,6 +501,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
         body: JSON.stringify({ context: coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book, coachInput.food, Date.now(), notes(), { water: coachInput.water, sleep: coachInput.sleep }), messages: next.slice(-10) }),
       });
       const data: any = await res.json().catch(() => ({}));
+      ok = res.ok;
       if (res.ok) reply = typeof data.reply === 'string' && data.reply.trim() ? clean(data.reply) : 'I don’t have an answer for that.';
       else if (typeof data.reply === 'string') reply = data.reply;
       else if (res.status === 401) reply = 'Your sign-in needs refreshing. Sign out and back in, then try again.';
@@ -365,7 +510,9 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
       else reply = 'I couldn’t reach the coach. Try again in a moment.';
     } catch (e: any) {
       reply = e?.auth ? 'Sign in to chat with Spotr.' : navigator.onLine ? 'I couldn’t reach the coach. Try again in a moment.' : 'You’re offline. Chat needs a connection.';
+      how = navigator.onLine ? 'confused' : 'uneasy';
     }
+    if (alive$.current) setPhase('type');
     // like a person texting: a long answer arrives as a few short messages
     const parts = splitReply(String(reply).slice(0, 4000));
     for (let i = 0; i < parts.length; i++) {
@@ -378,9 +525,13 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
       setMsgs((m) => [...m, { role: 'assistant', text: parts[i] }]);
       play('tick');
     }
+    setPhase(null);
+    setHeard([]); // the answer is here: react to it now
+    setAfter([[ok ? answerMood(text, reply) : how, 5000]]);
     setBusy(false);
   };
 
+  const lastSpotr = msgs.map((m) => m.role).lastIndexOf('assistant');
   return (
     <div className="flex flex-col bg-ground" style={{ height: h ? `${h}px` : '100dvh' }}>
       <header className="shrink-0 pt-safe border-b border-rule">
@@ -388,9 +539,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
           <IconButton label="Back" onClick={close} filled>
             <ArrowLeft size={22} />
           </IconButton>
-          <span className="w-9 h-9 rounded-[11px] bg-accent/12 text-accent flex items-center justify-center shrink-0">
-            <SpotrMark size={20} />
-          </span>
+          <SpotrFace size={38} mood={face} className="shrink-0" />
           <div className="flex-1 min-w-0">
             <div className="text-[16px] font-bold text-ink leading-tight">Spotr</div>
             <div className="text-[12px] text-dim leading-tight">{typing ? 'typing…' : 'Your coach'}</div>
@@ -424,9 +573,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
               ) : (
                 <div key={i} className={cx('self-start w-full flex flex-col items-start', !nextSame && 'mb-2')}>
                   <div className="flex items-end gap-2 max-w-[86%]">
-                    <span className={cx('w-7 h-7 rounded-full bg-accent/12 text-accent flex items-center justify-center shrink-0', nextSame && 'invisible')} aria-hidden>
-                      <SpotrMark size={15} />
-                    </span>
+                    <SpotrFace size={28} mood={i === lastSpotr ? face : 'roam'} animate={!nextSame} className={cx('shrink-0', nextSame && 'invisible')} />
                     <div className={cx('px-4 py-2.5 rounded-[20px] bg-surface border border-rule text-ink text-[15px] leading-relaxed whitespace-pre-wrap break-words msg-in', !nextSame && 'rounded-bl-[6px]')}>{m.text}</div>
                   </div>
                   {last && !busy && !typing && m.replies && m.replies.length > 0 && (
@@ -443,9 +590,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
             })}
             {typing && (
               <div className="self-start flex items-end gap-2 mb-2">
-                <span className="w-7 h-7 rounded-full bg-accent/12 text-accent flex items-center justify-center shrink-0" aria-hidden>
-                  <SpotrMark size={15} />
-                </span>
+                <SpotrFace size={28} mood={face} className="shrink-0" />
                 <div className="px-4 py-3.5 rounded-[20px] rounded-bl-[6px] bg-surface border border-rule flex gap-1.5" aria-label="Spotr is typing">
                   {[0, 1, 2].map((d) => (
                     <span key={d} className="w-2 h-2 rounded-full bg-dim animate-bounce" style={{ animationDelay: `${d * 150}ms` }} />

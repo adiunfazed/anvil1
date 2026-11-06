@@ -12,19 +12,6 @@ export function AnvilGlyph({ size = 24, className }: { size?: number; className?
   );
 }
 
-/** Spotr's mark: two steady eyes over a bar — a spotter watching the lift. */
-export function SpotrMark({ size = 28, className }: { size?: number; className?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect x="9" y="10" width="4" height="6.5" rx="2" fill="currentColor" />
-      <rect x="19" y="10" width="4" height="6.5" rx="2" fill="currentColor" />
-      <rect x="8" y="21" width="16" height="2.6" rx="1.3" fill="currentColor" />
-      <rect x="5.5" y="19.6" width="2.2" height="5.4" rx="1" fill="currentColor" />
-      <rect x="24.3" y="19.6" width="2.2" height="5.4" rx="1" fill="currentColor" />
-    </svg>
-  );
-}
-
 /**
  * Square ring — ANVIL's signature. A rounded square whose stroke drains clockwise from the top
  * centre. `frac` 1 = full, 0 = empty. Pure SVG, colour from tokens.
