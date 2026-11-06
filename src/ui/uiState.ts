@@ -37,6 +37,8 @@ export interface UI {
   detailWork: boolean;
   /** the Log food sheet, open for this day (YYYY-MM-DD) */
   logFood: string | null;
+  /** the app tour by Spotr: the step on screen, or null */
+  tour: number | null;
 }
 
 let ui: UI = {
@@ -63,6 +65,7 @@ let ui: UI = {
   cooldown: null,
   detailWork: false,
   logFood: null,
+  tour: null,
 };
 const ls = new Set<() => void>();
 

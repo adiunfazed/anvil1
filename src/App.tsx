@@ -27,6 +27,7 @@ import { DetailWork } from './screens/DetailWork';
 import { BodyTab, LogFood } from './screens/BodyTab';
 import { SharedWorkoutSheet } from './screens/SharedWorkout';
 import { useShortcuts } from './ui/shortcuts';
+import { Tour } from './ui/Tour';
 
 export function App() {
   const theme = useStore((s) => s.settings.theme);
@@ -131,6 +132,7 @@ function Shell() {
       <DetailWork />
       <Celebration />
       <SharedWorkoutSheet />
+      <Tour />
       <UpdateBanner />
       <Toaster />
     </div>
@@ -160,7 +162,7 @@ function TabBar() {
   const active = useStore((s) => s.active);
   const now = useNow(!!active, 1000);
   return (
-    <nav className="shrink-0 bg-ground pb-safe" aria-label="Main">
+    <nav className="shrink-0 bg-ground pb-safe" aria-label="Main" data-tour="tabs">
       {active && tab !== 'train' && (
         <div className="px-3 pt-2">
           <button onClick={() => (play('select'), setUI({ runner: true }))} className="btn w-full h-11 pl-4 pr-2 rounded-[14px] bg-surface flex items-center gap-3 text-left">

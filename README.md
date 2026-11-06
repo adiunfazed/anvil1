@@ -177,6 +177,15 @@ It's never still: it breathes, blinks and looks around ('roam': the file's calm 
 - **Panel:** happy when it has tips; sad when you tap Not now; curious when you ask why.
 - **Reactions elsewhere:** finishing a workout makes it proud (celebrating on a milestone or a new rank) the next time it's on screen; acting on a tip makes it happy.
 
+## The tour
+
+Spotr walks you through ANVIL in 12 short steps (`src/ui/Tour.tsx`): the four tabs, today's session, the streak and shields, XP and ranks, Hands-free / Stretch / Detail work, the week, workouts and split, food, water and sleep, settings, and Spotr itself. Each step opens the right tab, scrolls the part into view and lights it up with an orange outline while the rest of the screen dims; Spotr's card sits on the roomier side of it with a face to match. The light glides from one part to the next and follows scrolling. Back, Next, Skip, the arrow keys, Escape and the phone's back button all work; with reduced motion nothing glides. Parts are marked in the screens with `data-tour="…"`.
+
+- **New users** get it automatically right after setting up (once anything that opened after setup, like the split wizard, is closed).
+- **Everyone else** is offered it once by the floating Spotr ("New here, or curious what ANVIL can do?").
+- **Any time:** Spotr panel → **Show me around**, You → Settings → **Take the tour**, or ask in chat ("show me around", "how does this app work", "app overview"). Chat answers that itself, without the coach server, with a **Start the tour** button.
+- Finishing it makes Spotr celebrate. Taken or skipped, it's remembered on this device (`anvil:tour`).
+
 ## Spotr chat (free: Groq + Cloudflare Worker)
 
 The tips in Spotr work offline and need no setup. They read your training, food log, water, sleep, plan and the time of day (`src/lib/coach.ts`), and Spotr shows up to three at once, one each about training, food, recovery and your body, under a greeting by name: e.g. nothing logged since Tuesday ("What have you eaten so far?"), 36 of 135 g protein at 7 pm with real foods to close the gap, today's planned session still to do, a review of a session you finished today against the last one, behind on the weekly target, a muscle group with too few sets this week, small muscles that never get Detail work, and rest-day recovery. ⓘ shows what each is based on. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users with a verified email can chat or scan (each request carries a Firebase sign-in token the worker checks; Google accounts are verified already, email accounts get a link on sign-up and a **Resend** button in You → Account). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 60 chats and scans a day combined.

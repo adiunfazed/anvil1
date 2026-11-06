@@ -7,9 +7,17 @@ import type { Mood } from './SpotrFace';
 
 const CUE_TTL = 5 * 60e3;
 let cue: { mood: Mood; at: number } | null = null;
+const hearing = new Set<(m: Mood) => void>();
 
+/** Spotr reacts now if it's on screen, otherwise the next time it appears. */
 export function cueSpotr(mood: Mood) {
-  cue = { mood, at: Date.now() };
+  if (hearing.size) for (const h of hearing) h(mood);
+  else cue = { mood, at: Date.now() };
+}
+/** The floating Spotr listens for reactions while it's on screen. */
+export function hearCues(h: (m: Mood) => void) {
+  hearing.add(h);
+  return () => void hearing.delete(h);
 }
 /** Take the waiting reaction, if it's still fresh. */
 export function takeCue(): Mood | null {
@@ -39,3 +47,20 @@ export function markSaid(id: string) {
 
 /** Late at night Spotr dozes (midnight to 5 am, your time). */
 export const nightNow = (d = new Date()) => d.getHours() < 5;
+
+// ---------- the tour ----------
+const TOUR = 'anvil:tour';
+/** 'pending': a new user who should get the tour; 'done': taken or skipped; null: never offered */
+export function tourState(): 'pending' | 'done' | null {
+  try {
+    const v = localStorage.getItem(TOUR);
+    return v === 'pending' || v === 'done' ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function setTourState(v: 'pending' | 'done') {
+  try {
+    localStorage.setItem(TOUR, v);
+  } catch {}
+}

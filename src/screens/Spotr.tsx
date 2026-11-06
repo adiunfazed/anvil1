@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, ChevronRight, Info, MessageCircle } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ChevronRight, Compass, Info, MessageCircle } from 'lucide-react';
 import { useFood, useTargets } from '../store/food';
 import { useToday } from '../ui/useToday';
 import { allInsights, topInsights, type CoachAction, type CoachInput, type Insight } from '../lib/coach';
@@ -12,8 +12,9 @@ import { buildRecords } from '../lib/records';
 import { alive, dismiss, lookupExercise, useStore } from '../store/store';
 import { Button, Card, cx, IconButton, Screen, Sheet } from '../ui/kit';
 import { SpotrFace, type Mood } from '../ui/SpotrFace';
-import { cueSpotr, hasSaid, markSaid, nightNow, takeCue } from '../ui/spotrLive';
-import { answerMood, heardMood, ideaFor, ShakeMeter, tipMood } from '../lib/spotrMood';
+import { cueSpotr, hasSaid, hearCues, markSaid, nightNow, takeCue, tourState } from '../ui/spotrLive';
+import { answerMood, heardMood, ideaFor, ShakeMeter, tipMood, TOUR_REPLY, wantsTour } from '../lib/spotrMood';
+import { startTour, TOUR } from '../ui/Tour';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { getUI, setUI, useUI } from '../ui/uiState';
@@ -135,7 +136,10 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
   useEffect(() => {
     const m = takeCue();
     if (m) setReact([[m, 7000]]);
+    return hearCues((c) => setReact([[c, 6000]]));
   }, []);
+  const tourStep = useUI((u) => u.tour);
+  const touring = tourStep !== null;
   // nothing touched for a while: bored; any touch brings it back
   useEffect(() => {
     let id = setTimeout(() => setBored(true), BORED_MS);
@@ -150,19 +154,35 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
   }, []);
   // a tip Spotr hasn't said yet: say it once, after a beat, for a few seconds
   useEffect(() => {
-    if (!insight || hasSaid(insight.id)) return;
+    if (!insight || touring || hasSaid(insight.id)) return;
     const show = setTimeout(() => {
       markSaid(insight.id);
       setSay({ id: insight.id, text: insight.text, mood: tipMood(insight.id), go: onTap });
       play('tick');
     }, 1400);
-    const hide = setTimeout(() => setSay(null), 1400 + 8000);
-    return () => (clearTimeout(show), clearTimeout(hide), setSay(null));
-  }, [insight?.id]);
+    return () => clearTimeout(show);
+  }, [insight?.id, touring]);
   // nothing new to flag: once a day, an idea for something to ask
   const tipWaiting = !!insight && !hasSaid(insight.id);
+  const saying = !!say;
+  // whatever Spotr says stays up for a few seconds
   useEffect(() => {
-    if (!ENDPOINT || !chatty || tipWaiting) return;
+    if (!say) return;
+    const id = setTimeout(() => setSay(null), say.id.startsWith('idea:') || say.id === 'tour-offer' ? 9000 : 8000);
+    return () => clearTimeout(id);
+  }, [say]);
+  // someone who has never had the tour (it's automatic only for brand-new users): offer it, once
+  useEffect(() => {
+    if (saying || tipWaiting || touring || tourState() || hasSaid('tour-offer')) return;
+    const show = setTimeout(() => {
+      markSaid('tour-offer');
+      setSay({ id: 'tour-offer', text: 'New here, or curious what ANVIL can do? Tap me and I’ll show you around.', mood: 'excited', go: startTour });
+      play('tick');
+    }, 3000);
+    return () => clearTimeout(show);
+  }, [saying, tipWaiting, touring]);
+  useEffect(() => {
+    if (saying || !ENDPOINT || !chatty || tipWaiting || touring || !tourState() && !hasSaid('tour-offer')) return;
     const now = new Date();
     const id = `idea:${dayKey(now.getTime())}`;
     if (nightNow(now) || hasSaid(id)) return;
@@ -170,12 +190,11 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
       const td = today(s.settings.schedule, alive(s.templates), s.workouts, new Date());
       const idea = ideaFor(new Date(), { train: td.kind === 'train' ? alive(s.templates).find((t) => t.id === td.templateId)?.name ?? null : null, done: td.kind === 'train' && td.doneToday, rest: td.kind === 'rest' });
       markSaid(id);
-      setSay((cur) => cur ?? { id, text: idea.text, mood: 'playful', go: () => setUI({ spotrChat: true, chatAsk: idea.ask }) });
+      setSay({ id, text: idea.text, mood: 'playful', go: () => setUI({ spotrChat: true, chatAsk: idea.ask }) });
       play('tick');
     }, IDEA_AFTER);
-    const hide = setTimeout(() => setSay((cur) => (cur?.id === id ? null : cur)), IDEA_AFTER + 9000);
-    return () => (clearTimeout(show), clearTimeout(hide));
-  }, [chatty, tipWaiting]);
+    return () => clearTimeout(show);
+  }, [saying, chatty, tipWaiting, touring]);
   // touching anything else, or scrolling, puts the bubble away
   const said = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -190,7 +209,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
   const left = drag ? drag.x - size / 2 : pos.side === 'left' ? 14 : undefined;
   const right = drag ? undefined : pos.side === 'right' ? 14 : undefined;
   const bottom = drag ? window.innerHeight - drag.y - size / 2 : pos.bottom;
-  const mood: Mood = angry ? 'furious' : drag ? 'surprised' : (react ?? (say ? say.mood : nightNow(new Date(clock)) ? 'sleeping' : bored ? 'bored' : 'roam'));
+  const mood: Mood = angry ? 'furious' : drag ? 'surprised' : touring ? (tourStep === TOUR.length - 1 ? 'playful' : 'listening') : (react ?? (say ? say.mood : nightNow(new Date(clock)) ? 'sleeping' : bored ? 'bored' : 'roam'));
   const open = () => {
     const go = say?.go ?? onTap;
     setSay(null);
@@ -199,7 +218,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
   };
   return (
     <>
-      {say && !drag && (
+      {say && !drag && !touring && (
         <button
           ref={said}
           onClick={open}
@@ -255,7 +274,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
         }}
       >
         <SpotrFace size={size} mood={mood} />
-        {insight && !say && <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-ink ring-[3px] ring-ground" />}
+        {insight && !say && !touring && <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-ink ring-[3px] ring-ground" />}
       </button>
     </>
   );
@@ -325,6 +344,16 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
       ) : (
         <p className="text-[14px] text-dim mb-1">Chat isn’t switched on for this app yet. The tips below work offline.</p>
       )}
+      <button onClick={() => (play('select'), startTour())} className="btn w-full mt-2 flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
+        <span className="w-10 h-10 rounded-[12px] bg-accent/12 text-accent flex items-center justify-center shrink-0">
+          <Compass size={20} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-bold text-ink">Show me around</span>
+          <span className="block text-[12.5px] text-muted leading-tight">A one-minute tour of ANVIL’s main features</span>
+        </span>
+        <ChevronRight size={18} className="text-dim shrink-0" />
+      </button>
 
       <div className="mt-4">
         {insights.length ? (
@@ -479,6 +508,25 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
   const send = async (raw?: string) => {
     const text = (raw ?? q).trim().slice(0, 1000);
     if (!text || busy || !ENDPOINT) return;
+    // the tour is answered here, not by the coach server
+    if (text === TOUR_REPLY) {
+      startTour();
+      return;
+    }
+    if (wantsTour(text)) {
+      setMsgs((m) => [...m.map((x) => ({ role: x.role, text: x.text })), { role: 'user', text }]);
+      setQ('');
+      setTyping(true);
+      setPhase('type');
+      await wait(900);
+      if (!alive$.current) return;
+      setTyping(false);
+      setPhase(null);
+      setAfter([['excited', 2800]]);
+      setMsgs((m) => [...m, { role: 'assistant', text: 'Happy to. I’ll walk you through the main parts of ANVIL, one at a time. It takes about a minute.', replies: [TOUR_REPLY] }]);
+      play('tick');
+      return;
+    }
     const next: Msg[] = [...msgs.map((m) => ({ role: m.role, text: m.text })), { role: 'user', text }];
     setMsgs(() => next);
     setQ('');

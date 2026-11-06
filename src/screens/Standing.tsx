@@ -42,6 +42,7 @@ export function StreakChip() {
   return (
     <button
       onClick={() => (play('select'), setUI({ streakSheet: true }))}
+      data-tour="streak"
       aria-label={`Streak: ${streak.current} ${streak.current === 1 ? 'day' : 'days'}`}
       className={cx('btn h-8 pl-1.5 pr-2.5 rounded-full inline-flex items-center gap-1 border', streak.current ? 'border-accent/40 bg-accent/10' : 'border-rule bg-sunk')}
     >
@@ -54,7 +55,7 @@ export function StreakChip() {
 export function RankButton() {
   const { rank } = useStanding();
   return (
-    <button onClick={() => (play('select'), setUI({ rankSheet: true }))} aria-label={`Rank: ${rank.rank.name}`} className="btn flex flex-col items-center">
+    <button onClick={() => (play('select'), setUI({ rankSheet: true }))} data-tour="rank" aria-label={`Rank: ${rank.rank.name}`} className="btn flex flex-col items-center">
       <RankEmblem rank={rank.rank.key} size={42} />
       <span className="text-[11px] font-semibold mt-0.5" style={{ color: rankText(rank.rank.key) }}>
         {rank.rank.name}

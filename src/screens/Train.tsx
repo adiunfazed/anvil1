@@ -62,44 +62,48 @@ export function TrainTab() {
         </div>
       </header>
 
-      {s.active ? (
-        <ActiveHero />
-      ) : td.kind === 'train' && todayT ? (
-        <TodayHero t={todayT} doneToday={td.doneToday} onSwap={() => setSwap(true)} />
-      ) : td.kind === 'rest' ? (
-        <Card className="p-4">
-          <span className="text-[14px] font-semibold text-muted">Today</span>
-          <div className="display text-[26px] text-ink mt-1.5">Rest day</div>
-          <p className="text-[15px] text-muted mt-2">{nextT ? `Next up is ${nextT.name}, ${td.next!.dayLabel === 'Tomorrow' ? 'tomorrow' : 'on ' + td.next!.dayLabel}.` : 'Recovery is when you actually get stronger.'}</p>
-          <RestPlan />
-          <Button kind="ghost" className="w-full mt-3" onClick={() => setSwap(true)}>
-            Train anyway
-          </Button>
-          <p className="text-[12px] text-dim mt-1 text-center">Your streak is safe today.</p>
-        </Card>
-      ) : (
-        <Card className="p-4">
-          <div className="display text-[24px] text-ink">{templates.length ? 'What are you training?' : 'Let’s set you up'}</div>
-          <p className="text-[15px] text-muted mt-2 leading-snug">{templates.length ? 'Nothing is planned for today. Pick a workout, or just start and add exercises as you go.' : 'Make your workouts once, then start them with one tap. Or just start and add exercises as you go.'}</p>
-          <div className="mt-5 flex flex-col gap-2.5">
-            {templates.length > 0 ? (
-              <Button kind="primary" size="lg" onClick={() => setSwap(true)}>
-                <Play size={17} fill="currentColor" /> Choose a workout
-              </Button>
-            ) : (
-              <Button kind="primary" size="lg" onClick={() => setUI({ splitWizard: true })}>
-                <CalendarDays size={18} /> Plan my week
-              </Button>
-            )}
-            <Button size="lg" onClick={() => beginWorkout(null, 'Workout')}>
-              <Plus size={20} strokeWidth={2.5} /> Start empty workout
+      <div data-tour="today">
+        {s.active ? (
+          <ActiveHero />
+        ) : td.kind === 'train' && todayT ? (
+          <TodayHero t={todayT} doneToday={td.doneToday} onSwap={() => setSwap(true)} />
+        ) : td.kind === 'rest' ? (
+          <Card className="p-4">
+            <span className="text-[14px] font-semibold text-muted">Today</span>
+            <div className="display text-[26px] text-ink mt-1.5">Rest day</div>
+            <p className="text-[15px] text-muted mt-2">{nextT ? `Next up is ${nextT.name}, ${td.next!.dayLabel === 'Tomorrow' ? 'tomorrow' : 'on ' + td.next!.dayLabel}.` : 'Recovery is when you actually get stronger.'}</p>
+            <RestPlan />
+            <Button kind="ghost" className="w-full mt-3" onClick={() => setSwap(true)}>
+              Train anyway
             </Button>
-          </div>
-        </Card>
-      )}
+            <p className="text-[12px] text-dim mt-1 text-center">Your streak is safe today.</p>
+          </Card>
+        ) : (
+          <Card className="p-4">
+            <div className="display text-[24px] text-ink">{templates.length ? 'What are you training?' : 'Let’s set you up'}</div>
+            <p className="text-[15px] text-muted mt-2 leading-snug">{templates.length ? 'Nothing is planned for today. Pick a workout, or just start and add exercises as you go.' : 'Make your workouts once, then start them with one tap. Or just start and add exercises as you go.'}</p>
+            <div className="mt-5 flex flex-col gap-2.5">
+              {templates.length > 0 ? (
+                <Button kind="primary" size="lg" onClick={() => setSwap(true)}>
+                  <Play size={17} fill="currentColor" /> Choose a workout
+                </Button>
+              ) : (
+                <Button kind="primary" size="lg" onClick={() => setUI({ splitWizard: true })}>
+                  <CalendarDays size={18} /> Plan my week
+                </Button>
+              )}
+              <Button size="lg" onClick={() => beginWorkout(null, 'Workout')}>
+                <Plus size={20} strokeWidth={2.5} /> Start empty workout
+              </Button>
+            </div>
+          </Card>
+        )}
+      </div>
 
       <CoolDownNudge />
-      <ToolsCard />
+      <div data-tour="tools">
+        <ToolsCard />
+      </div>
       <ThisWeek />
       <MyWorkouts templates={templates} todayId={todayT?.id ?? null} />
       <StreakSheet />
@@ -236,7 +240,7 @@ function ThisWeek() {
   const todayIdx = mondayIndex(now);
   const target = s.settings.weeklyTarget;
   return (
-    <section className="mt-8">
+    <section className="mt-8" data-tour="week">
       <H2 right={streak > 1 ? <span className="text-[14px] font-semibold text-accent-ink num">{streak} weeks in a row</span> : undefined}>This week</H2>
       <Card className="p-4">
         <div className="flex items-center gap-4">

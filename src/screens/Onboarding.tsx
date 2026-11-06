@@ -9,6 +9,7 @@ import { DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, getState, putDoc, saveProfile, sa
 import { firebaseConfigured, isProfileReady, onAuth, onProfileReady, signInGoogle, authErrorText, type AuthUser } from '../store/sync';
 import { Button, cx, Segmented, TextInput } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
+import { setTourState } from '../ui/spotrLive';
 import { openLayer, resetLayers, back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { setUI } from '../ui/uiState';
@@ -451,6 +452,7 @@ function PlanStep() {
     }
     play('triad', { force: true });
     resetLayers();
+    setTourState('pending'); // Spotr shows them around once they're in
     saveProfile({ onboarded: true });
     // "build my own" goes straight into building the week
     if (pick === 'own') setTimeout(() => setUI({ splitWizard: true }), 350);

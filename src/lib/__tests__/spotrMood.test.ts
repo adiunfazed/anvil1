@@ -67,3 +67,11 @@ describe('conversation ideas', () => {
     expect(all(14, { train: null, done: false, rest: false }).some((a) => a.includes('breakfast'))).toBe(false);
   });
 });
+
+import { wantsTour } from '../spotrMood';
+describe('asking for a tour', () => {
+  it('recognises it', () => {
+    for (const t of ['Show me around', 'how does this app work?', 'Give me an app overview', 'what can you do', 'walk me through the features of the app', 'take a tour']) expect(wantsTour(t), t).toBe(true);
+    for (const t of ['how does my bench look', 'what should I eat', 'how do I work my calves']) expect(wantsTour(t), t).toBe(false);
+  });
+});
