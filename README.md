@@ -1,0 +1,334 @@
+# ANVIL
+
+ANVIL is a gym training app that does one job. You run your session, log every set, and watch your numbers go up.
+
+It is a PWA built with React, TypeScript, Vite and Tailwind. It works local-first and offline. Firebase sync is optional.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # 70 unit tests
+npm run build      # tsc --noEmit + production build + service worker
+```
+
+## Deploy on Render (with Firebase for sign-in and sync)
+
+Render hosts the app files. Firebase provides sign-in and the database. The project includes `render.yaml`, so Render reads every setting from it.
+
+1. **Firebase:** register a Web app, enable Google and Email/Password sign-in, and create Firestore in Production mode (`asia-south1`).
+2. **Rules:** open Firestore → Rules, paste the whole of `firestore.rules`, then Publish.
+3. **GitHub:** push this folder to a GitHub repo.
+4. **Render:** New → Blueprint → choose the repo, then fill the six `VITE_FIREBASE_*` values from your Firebase web config.
+5. **Authorized domains:** in Firebase → Authentication → Settings → Authorized domains, add your `*.onrender.com` address.
+6. **Make Google sign-in run on your own address** (without this, phones come back from the Google screen signed out):
+   - Render → your site → **Redirects/Rewrites**. Add these two rules **above** the `/*` rule, with your Firebase project ID:
+     - Rewrite `/__/auth/*` → `https://YOUR-PROJECT-ID.firebaseapp.com/__/auth/*`
+     - Rewrite `/__/firebase/*` → `https://YOUR-PROJECT-ID.firebaseapp.com/__/firebase/*`
+   - Render → **Environment**: set `VITE_FIREBASE_AUTH_DOMAIN` to your Render address with no `https://`, e.g. `anvil-abcd.onrender.com`.
+   - Google Cloud console → APIs & Services → Credentials → OAuth 2.0 Client IDs → **Web client (auto created by Google Service)** → Authorized redirect URIs → add `https://anvil-abcd.onrender.com/__/auth/handler`. Save.
+   - Render → Manual Deploy → **Clear build cache & deploy**.
+
+## Connect Firebase (project: Anvil)
+
+1. **Register the web app.** Firebase console → your Anvil project → Project settings (gear icon) → Your apps → the `</>` (Web) icon. Name it `ANVIL web` and tick **Also set up Firebase Hosting**. Copy the `firebaseConfig` values.
+2. **Turn on sign-in.** Build → Authentication → Get started → Sign-in method. Enable **Google** (pick a support email) and **Email/Password**.
+3. **Create the database.** Build → Firestore Database → Create database → **Production mode** → region `asia-south1` (Mumbai). This cannot be changed later.
+4. **Add your keys.** Copy `.env.example` to `.env.local` and fill in the `VITE_FIREBASE_*` values from step 1.
+5. **Deploy from your computer:**
+   ```bash
+   npm install -g firebase-tools
+   firebase login
+   firebase use --add          # pick the Anvil project, alias "default"
+   npm run build
+   firebase deploy --only firestore:rules,hosting
+   ```
+   The app then lives at `https://<project-id>.web.app`. Open it on your phone and use "Add to Home screen".
+
+Without `.env.local` the app runs in guest mode only, with no sign-in buttons. It is still fully usable.
+
+### Test the security rules (optional, on your computer)
+
+```bash
+cd rules-test && npm install && npm test
+```
+
+This runs 42 checks against the real Firestore emulator. It confirms that every document the app writes is accepted, that other users and signed-out visitors are blocked, that bad shapes are rejected, and that only the admin can manage plans (and still can't read training). It needs Java installed.
+
+**What syncs:** workouts (templates), sessions, custom exercises, profile and settings.
+
+**What doesn't sync:**
+- Body data, unless the user turns it on.
+- Progress photos, which never leave the phone.
+- PRs. These are recomputed from session history on the device, so nobody can write a fake one.
+
+## Workouts, split, streak and rank
+
+- **Workout:** a named list of exercises. Workouts → New. The name comes first, then the exercises. **Save, make another** lets you make several in a row.
+- **Split:** your week, with a workout or rest on each day. **Plan my week** builds it in one go: pick your days, name them (the same name on two days means the same workout), add exercises to each, then save. Tap any day in Workouts → My split to change it. The old "rotate in order" plans are converted into a week automatically.
+- **During a workout:** the ▲ ▼ buttons on each exercise card move it up or down. A superset moves as one block, ▲ ▼ inside a superset swaps its two exercises, and a single exercise steps over a whole superset rather than splitting it. "Superset with …" in the ⋮ menu always names the exercise now below it; **Take out of superset** undoes it.
+- **History:** Workouts → History opens with a month calendar: days you trained are filled, today is ringed, ‹ › change month. Tap a day to open that session (or pick one if you trained twice).
+- **Share a workout:** Workouts → ⋮ on a workout → **Share** sends a link (phone's share sheet, or copied). It carries the exercises, sets, reps, rest, supersets and notes, never weights, in the part after `#`, which isn't sent to any server. Whoever opens it in ANVIL gets a "Shared workout" sheet with **Add to my workouts** (fitted to their equipment; the name gets a number if they already have one like it). Bad or edited links are refused, and so is a link that would unpack to more than 64 KB. On iPhone, a link opens in Safari, which keeps its own data apart from the Home Screen app: signed-in users get it in both through sync. Code: `src/lib/shareWorkout.ts`, `src/screens/SharedWorkout.tsx`.
+- **Share a session:** the share button on any session's summary makes a 1080 × 1350 image (name, date, time, sets, volume, records, each exercise's best set) and opens the phone's share sheet for Instagram, WhatsApp and so on; where sharing files isn't supported it downloads the image.
+- **Workout editor:** editing a workout has **Save** in the top corner (it checks the name and that there's at least one exercise, then closes). Going back with unsaved changes asks **Save** or **Discard**; Discard puts the workout back exactly as it was. Start a workout from Train or the Start button on its card.
+- **Last time, per set:** under each set still to do: "Last time 60 kg × 8"; tap **Use** to fill it in. Matched by position among the working sets.
+- **Timed exercises** (plank, dead hang, side plank, neck holds…): the set's button is ▶. It counts 3 s to get set (with ticks), then the set's seconds, with Pause, and logs the set itself with the chime at the end. **Done** logs the seconds actually held if you stop early.
+- **Replace exercise** (⋮ menu, before the first set is logged): for when the machine is taken. Suggests 8 that work the same muscles, the same movement first (Bench Press → Dumbbell Bench Press, Smith Machine Bench Press…), never bodyweight for a loaded lift, never one already in the session; or search all. Sets and reps carry over, weights come from the last time you did the new exercise, and its superset place stays.
+- **Drop sets:** the **Drop set** button next to Add set on each weighted exercise adds one after the last set you've done (or the last set), or tap a set's number → **Add a drop set** / **Make this a drop set**. It goes straight after that set, about 20% lighter on your plate step, marked ↘. Ticking the set before it goes straight into it with no rest; the rest starts after the drop. Drop sets count as working sets, but a short drop set never blocks the "add weight" suggestion. Tap ↘ → **Make it a normal set** to undo.
+- **Empty workout:** opens the exercise picker straight away and shows your recent lifts as one-tap chips. **Cancel** sits next to Finish, and on the Train card while a session is running.
+- **Streak** (`src/lib/streak.ts`) is strict. A day counts when you finish a workout with at least 3 ticked sets. A skipped training day resets it to 0, unless you have a shield. Rest days in your split don't count and don't break it. Today is never a miss until it's over.
+- **Streak shields** (Train → streak chip): a shield covers one missed training day so the streak keeps going. You **earn** one for every perfect Monday–Sunday week (every planned training day trained; with no split, every day), and hold at most 2. While you hold fewer than 2 you can **buy** one for 150 XP: the sheet shows your XP, says what it will go down to (and if your rank drops) before you confirm, and the XP comes off at once everywhere it's shown. A double tap buys only one. A shield is used automatically on the next missed training day, only when there's a streak to protect, and the app says so once ("Shield used for Tuesday"). It's all worked out from the logs plus the purchase times (`settings.shieldBuys`, synced; a shield bought on any phone stays bought, also through backups), so every device agrees.
+- **Rank** (`src/lib/rank.ts`): XP is recomputed from your logs every time and never stored: training XP from workouts plus food XP (see XP and rank below). The ranks are Ore 0, Ingot 150, Wrought 500, Forged 1,200, Tempered 2,500, Damascus 5,000 and Meteoric 9,000. The emblems are drawn in `src/ui/ranks.tsx`.
+
+## Body tab: food, water, sleep, weight and photos
+
+Four tabs: Train, Workouts, Body, You. The old Progress tab is gone; its body log lives here and its charts were removed to keep the app simple (each exercise's records and chart are still on its page: tap an exercise's name).
+
+Body (`src/screens/BodyTab.tsx`) has two parts: **Today** (food, water, sleep) and **Weight & photos** (log bodyweight and measurements, the trend chart, progress photos with side-by-side compare, Spotr physique check, all entries).
+- **Food:** today's calories and protein against your targets, carbs and fat, and today's meals. **Details** opens the day view (any day, XP, protein streak, targets, remove a meal, ask Spotr what to eat). **Log food** opens one sheet with:
+  - **Search** about 75 common foods by name or everyday word (roti, dahi, chawal, paneer, whey…), using exactly the same reference table as the photo scanner (a unit test keeps them identical). Pick an amount in household servings (rotis, katoris, glasses, scoops…) or grams; calories and macros update as you change it.
+  - **Scan a photo** (signed in): the same food scanner as before.
+  - **Enter it yourself** from a label.
+  - **Saved**: tap ☆ on any meal (or in the amount sheet) to keep it for one-tap logging. **Recent**: your last meals, one tap to log again.
+- **Water:** one tap adds a glass (250 ml), a bottle (500 ml) or a litre; − takes back the last amount you added. The bar fills toward the target. Target: automatic (35 ml per kg of bodyweight, +500 ml on a training day, 2–5 L, `src/lib/daily.ts`) or your own: tap **Target** to set 1–6 L in 250 ml steps, or go back to automatic.
+- **Sleep:** **Log last night** opens ANVIL's sleep clock, a 24-hour ring with midnight at the top. Drag the moon to when you fell asleep; letting go moves on to the sun, which you drag to when you woke up. The night shows as an arc, and the hours asleep are worked out for you, across midnight, in 15-minute steps (arrow keys work too). Both times are saved, so editing starts from them. The last 7 nights show as bars, each under the day the night began (last night sits under yesterday), with a 7-night average; under 7 h shows lighter. (`src/ui/SleepClock.tsx`.)
+- **Spotr** reads both: short sleep last night, a low 7-night average, or little water by the evening become tips, and the chat sees them.
+- **Physique checks:** Body → Weight & photos → Photos → **Spotr check**.
+- Water, sleep and saved meals stay on the phone like the food log, are in the JSON backup, and move into your account on first sign-in.
+
+## Profile picture
+
+You → **Edit profile** → tap the picture (or **Add a picture**) to choose one from the phone; **Change picture** replaces it and **Remove** goes back to your initial. The picture is cropped to a square, scaled to 256 px and saved as a small JPEG (location and other metadata are dropped), with the profile, so it syncs to your other devices when you're signed in. `firestore.rules` now checks that it is a small image: **publish the updated rules** (Firebase → Firestore → Rules, paste `firestore.rules`, Publish).
+
+## Local photos on a shared phone
+
+Progress photos and photo scans live only on the phone (IndexedDB) and now belong to the account that took them, like every other log: another account signing in on the same phone doesn't see them, can't compare against them, and never uploads them. Photos saved before v5.0 go to the first account (or guest) that opens the app after updating; a guest's photos move into their account when they sign in. (`src/store/photos.ts`, `src/store/scans.ts`.)
+
+## Equipment
+
+New users are asked once, in onboarding, where they train: **Full gym**, **Dumbbells at home** or **Bodyweight only**. Everyone can change it in You → Settings → **Equipment**. Everything that suggests an exercise follows it (`src/lib/gear.ts`):
+- **Exercise picker:** only what you can do, with "N more need equipment you don't have · Show" at the end.
+- **Replace exercise:** suggestions you can do (searching still finds everything).
+- **Ready-made splits** (onboarding and Workouts → Ready-made): built with stand-ins, e.g. Bench Press → Dumbbell Bench Press → Push-Up, Squat → Goblet Squat → Bodyweight Squat, Deadlift → Dumbbell Romanian Deadlift → Single-Leg Hip Thrust. Hand-picked for the big lifts, closest muscle match for the rest; every split is unit-tested with every setting.
+- **Your saved workouts:** changing equipment swaps any exercise you can't do for the closest one you can (sets and reps kept, weights left for your first session). Each swap remembers the original, its weights and rest, so switching back puts them back exactly. If you changed a swapped exercise yourself, your choice stays.
+- **Detail work:** groups use exercises you can do; one with nothing you can do is hidden.
+- **Spotr** is told your equipment and only suggests what fits.
+
+## Home-screen shortcuts
+
+On Android (Chrome, Samsung Internet), long-press the installed ANVIL icon: **Start workout** (today's planned workout, or says it's a rest day), **Log food** (opens Log food for today) and **Add water** (adds a glass, says the day's total). They come from the web app manifest (`vite.config.ts`, icons in `public/shortcuts/`), so a phone that installed an older version picks them up when Chrome refreshes the app, usually within a day; reinstalling shows them at once. iPhone doesn't offer shortcuts for Home Screen web apps, so they don't appear there. The app acts on `?go=` only when it was opened as the installed app (so a link on some other web page can't log water or start a workout), reads it once at launch and cleans the address (`src/ui/incoming.ts`, `src/ui/shortcuts.ts`).
+
+## Rest days, rest timer and milestones
+
+- **Rest-day plan:** on a rest day Train shows a short plan: **Mobility · about 10 min** (a stretch routine aimed at what you trained in the last 3 days; it earns the day's recovery XP and shows "Mobility done") and **Easy walk · 20–30 min**. Train anyway is still there.
+- **Smart rest:** the timer starts from the exercise's own rest (big lifts longer), then adds 30 s after a heavy set (5 reps or fewer on a big lift) and 30 s after a very hard one (RPE 9+), adds 30 s to big lifts for a strength goal, takes 15 s off small ones for fat loss or fitness, and keeps warm-up sets to a minute. The reason shows under the timer ("heavy set"). A length you pick on the timer sticks for that exercise's next sets. The extra-time button is now **+30s**. (`smartRest` in `src/lib/session.ts`.)
+- **Milestones:** the 10th, 25th, 50th, 100th, 250th, 500th and 1,000th workout that counts get a sound and a line when you finish, and a **Milestone** card on the summary with a share image. A new rank also has a share button on the summary. (`src/lib/milestones.ts`, `src/ui/momentCard.ts`.)
+
+## Training reminder
+
+You → Settings → **Training reminder**: a notification at the time you pick (15-minute steps) on your split's training days (every day if you have no split). It names the day's workout ("Push Day today") and skips any day you've already trained.
+
+A web app can't wake itself up, so the reminder is a web push sent by the Spotr worker. One-time setup in Cloudflare:
+1. **KV namespace:** Workers & Pages → KV → Create → name it `anvil-reminders`. Then your worker → Settings → Bindings → Add → KV namespace, variable name **`REMINDERS`**, pick `anvil-reminders`.
+2. **Keys:** your worker → Settings → Variables and Secrets → add **`VAPID_PUBLIC_KEY`** and **`VAPID_PRIVATE_KEY`** (both type Secret) with a key pair. Make one with `npx web-push generate-vapid-keys` on any computer, or use the pair given with this release. Never put the private key in the app.
+3. **Cron:** your worker → Settings → Triggers → Cron Triggers → Add → `*/15 * * * *`.
+4. Redeploy `coach-worker/worker.js`.
+
+The app gets the public key from the worker (`GET /vapid`), so nothing changes on Render. Phones: Chrome on Android; on iPhone, iOS 16.4+ with ANVIL added to the Home Screen. Without the setup above the sheet says reminders aren't switched on. Code: `src/store/reminder.ts`, `public/push-sw.js`, and the reminder part of `coach-worker/worker.js` (unit-tested: timing per time zone, VAPID signing, dead subscriptions removed).
+
+## Admin panel
+
+Sign in with Google as **unfazed.adibiz@gmail.com**. An **Admin** card then appears in the You tab. Nobody else sees it, and the Firestore rules refuse everyone else even if they tamper with the app.
+
+- **Numbers:** users, new this week, opened and trained in the last 7 days, Premium, paused, sessions logged, and sign-ups per week.
+- **Users:** search by name or email, filter (Premium, Paused, away 30 days), and export the list as CSV.
+- **Per user:** joined, last opened, sessions, device, app version. You can give **Premium** (+30 days, +1 year, Lifetime) or remove it, **pause** or restore the account, and keep a private note.
+- **What you can't see:** anyone's sets, weights or body data. The rules block that for the admin too.
+- **Pausing** stops a user's cloud backup. Their app keeps working on their phone, nothing is deleted, and everything uploads when you restore them.
+- **Deleting an account completely** is done in Firebase → Authentication.
+
+Users appear in the panel after they open the new version while signed in. To change the admin, edit the email in `firestore.rules` (`isAdmin`) and in `src/store/account.ts` (`ADMIN_EMAIL`).
+
+Each cloud write now also checks the user's plan, which costs one extra Firestore read per write. This is well inside the free quota.
+
+In code, `usePlan()` (from `src/store/account.ts`) returns `{ plan, until, suspended, premium }`. Premium features will check `premium`.
+
+## Sounds
+
+Only three sounds play: a **tick** for ± buttons, adding a set and each counted rep, a **ding** when rest ends, and a **cheer** for a new personal record. Tab switches give a short vibration on Android. Both can be turned off in You → Settings. Every other sound is muted in one place: `play()` in `src/ui/sound.ts`.
+
+## Updates
+
+When a new version is deployed, open apps check for it every 30 minutes and whenever they come back to the screen. A small **Update available** card then appears at the bottom. **RELAUNCH** clears the old cached files and reloads into the new version.
+
+It never touches training data, photos, the sign-in session or unsent sync. A session in progress resumes where it was.
+
+## Spotr's face
+
+Spotr is a character: the avatar in `src/ui/freddy.json` (a rounded head, two round ears and a crown, two white eyes), drawn as SVG by `src/ui/SpotrFace.tsx` in ANVIL orange from the theme. Every expression and animation in the file plays as defined (holds, smooth transitions, blinks, head turns), and the two expressions with their own colours fade to them: red with dark eyes when furious, blue when uneasy. It lives in the floating button (there's no fixed Spotr button; the floating one does everything), and appears in the Spotr panel, the chat header and message avatars, and the workout menu.
+
+It's never still: it breathes, blinks and looks around ('roam': the file's calm expressions in turn). One shared clock drives every face on screen, faces scrolled out of view stop drawing, and with reduced motion the face holds still. When it reacts is decided in `src/lib/spotrMood.ts` (unit-tested):
+
+- **Floating Spotr:** picked up, it's surprised; set down, happy. **Shake it hard** (four fast changes of direction within about a second) and it turns red and furious, the phone buzzes, and after you let go it stays furious for a moment, then suspicious, then calms down. It can't be dragged off screen. Nothing touched for 45 seconds: bored. Midnight to 5 am: asleep.
+- **Live tips:** each new tip is said once, in a bubble above the floating Spotr for 8 seconds, with a face to match (excited about a PR or progress, proud of a session, drowsy about sleep or rest, suspicious about a missed session or slow week, curious otherwise). Tap it to open the tips; touching anything else or scrolling puts it away. Tips already said are remembered on this device (`anvil:spotr-said`).
+- **Ideas to ask:** once a day, when there's no new tip to say and you're signed in with chat available, Spotr suggests something to ask after you've been in the app for 25 seconds, picked for the time of day and today's plan (`ideaFor`): a warm-up for today's session, what to eat after training, a mobility routine on a rest day, a high-protein breakfast, dinner to close the protein gap, sleep tips at night, how the week is going, which lift is stalling. Its face is playful. Tap it and the chat opens with that question already asked. Not at night.
+- **Chat:** listening while you type. What you send gets a first reaction: furious if you're rude, laughing at a joke, happy at thanks, excited about a PR, worried about pain, drowsy if you're tired, sad if you're down. Then thinking while the answer is on its way (searching after 4 seconds), and a reaction to the answer: celebrating praise, worried about an injury, drowsy about rest and sleep, curious when it asks you something, happy otherwise, sad after being insulted, confused if the coach couldn't be reached, uneasy (blue) when you're offline.
+- **Panel:** happy when it has tips; sad when you tap Not now; curious when you ask why.
+- **Reactions elsewhere:** finishing a workout makes it proud (celebrating on a milestone or a new rank) the next time it's on screen; acting on a tip makes it happy.
+
+## Spotr's body language
+
+On top of the faces from `freddy.json`, Spotr moves its whole body to match the mood (`MOVES` in `src/ui/SpotrFace.tsx`). Every move eases in, turns pivot on the middle of the head, and squash and stretch sit on its bottom edge. With reduced motion none of it plays.
+
+| Mood | What Spotr does | When |
+|---|---|---|
+| **celebrate** | a little dance (sway, bounce on the beat, lean into each step) with orange and gold sparkles popping around it | a new record during a workout; the summary of a workout with a record; a milestone or new rank; finishing the tour |
+| **proud** | chest out, chin up, a crisp nod every couple of seconds, a gold glint | the last set of a workout; the summary of a finished workout; buying a shield |
+| **happy** | hops | a set ticked (one quick hop); 7+ hours of sleep logged; good answers in chat |
+| **excited** | quick hops | hitting the water target; PR talk in chat |
+| **laughing**, **playful** | bounce and wiggle | jokes in chat |
+| **surprised** | one jump | picked up |
+| **sad**, **shy**, **bored** | droop, shrink, slump | being insulted, Not now, nothing touched for a while |
+| **scared**, **uneasy** | tremble | pain or injury talk, offline |
+| **confused**, **curious**, **thinking**, **searching** | head tilts and drifts | in chat, while it waits |
+| **sleeping** | slow breathing, with z's floating up | midnight to 5 am; under 6 hours of sleep logged (drowsy) |
+| **furious** | red, puffed up, shaking | shaken hard, or insulted |
+
+The summary only shows Spotr for a workout you've just finished (within two minutes), not one opened later from History.
+
+## Spotr during a workout
+
+Inside a workout (warm-up, sets and cool-down), Spotr waits tucked half off the right edge of the screen (`src/screens/LiveSpotr.tsx`). The floating Spotr isn't shown there. It reacts as you go: proud when you tick a set, celebrating a new record, happy when every set is done. Drag it up or down to move it out of the way (remembered); tap it or pull it out to open it.
+
+- **It starts from where you are** (`src/lib/liveSession.ts`, unit-tested): the exercise and set you're on, what it's planned at, what you did on it last time, your rest (with a live countdown in the card) and what's next. Its opening line and the quick questions fit that moment:
+  - before an exercise, warm-up sets and form cues
+  - mid-rest, "How did that one feel?" with Felt easy / Felt hard
+  - a set later, the weight for this set
+  - warm-up and cool-down, their own lines
+  - when every set is done, how today went
+
+  An unanswered opening line is replaced by the next one, so the card never fills up with stale updates.
+- **Ask it anything:** questions go to the coach with a live block first (`LIVE WORKOUT IN PROGRESS`: the stage, the current exercise and set, today's sets with RPE, last session on it, the rest elapsed and left, every exercise's progress), so answers are about this exact set, in 1-3 sentences. Quick questions show a short label but send the full question. It uses the same server, sign-in and daily limit as the chat.
+- **Nudges, rarely:** on its own it speaks up only when it helps, each once per workout and at most one every two minutes: when a rest has run well past 2.5 minutes with no set ticked, at halfway (workouts of 8+ sets), and when every set is done. A nudge shows for 7 seconds; touching anything else puts it away, and tapping it opens Spotr on that moment.
+- The conversation is kept for the workout on this device (it survives a reload) and starts fresh with the next one. The phone's back button, tapping outside and ✕ close it.
+- The worker's rules have one extra paragraph for in-workout answers. Redeploying the worker is optional: the live block already carries the same instructions.
+
+## The tour
+
+Spotr walks you through ANVIL in 12 short steps (`src/ui/Tour.tsx`): the four tabs, today's session, the streak and shields, XP and ranks, Hands-free / Stretch / Detail work, the week, workouts and split, food, water and sleep, settings, and Spotr itself. Each step opens the right tab, scrolls the part into view and lights it up with an orange outline while the rest of the screen dims; Spotr's card sits on the roomier side of it with a face to match. The light glides from one part to the next and follows scrolling. Back, Next, Skip, the arrow keys, Escape and the phone's back button all work; with reduced motion nothing glides. Parts are marked in the screens with `data-tour="…"`.
+
+- **New users** get it automatically right after setting up (once anything that opened after setup, like the split wizard, is closed).
+- **Everyone else** is offered it once by the floating Spotr ("New here, or curious what ANVIL can do?").
+- **Any time:** Spotr panel → **Show me around**, You → Settings → **Take the tour**, or ask in chat ("show me around", "how does this app work", "app overview"). Chat answers that itself, without the coach server, with a **Start the tour** button.
+- Finishing it makes Spotr celebrate. Taken or skipped, it's remembered on this device (`anvil:tour`).
+
+## Spotr chat (free: Groq + Cloudflare Worker)
+
+The tips in Spotr work offline and need no setup. They read your training, food log, water, sleep, plan and the time of day (`src/lib/coach.ts`), and Spotr shows up to three at once, one each about training, food, recovery and your body, under a greeting by name: e.g. nothing logged since Tuesday ("What have you eaten so far?"), 36 of 135 g protein at 7 pm with real foods to close the gap, today's planned session still to do, a review of a session you finished today against the last one, behind on the weekly target, a muscle group with too few sets this week, small muscles that never get Detail work, and rest-day recovery. ⓘ shows what each is based on. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users with a verified email can chat or scan (each request carries a Firebase sign-in token the worker checks; Google accounts are verified already, email accounts get a link on sign-up and a **Resend** button in You → Account). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 60 chats and scans a day combined.
+
+1. **Groq key:** console.groq.com → sign up (free, no card) → API Keys → Create. Copy the key.
+2. **Cloudflare Worker:** dash.cloudflare.com → sign up (free) → Workers & Pages → Create → Create Worker → name it `anvil-coach` → Deploy → **Edit code**. Delete everything, paste all of `coach-worker/worker.js`, then **Deploy**.
+3. **Worker settings → Variables and Secrets:**
+   - `GROQ_API_KEY`: type **Secret**, your Groq key.
+   - `FIREBASE_PROJECT_ID`: type Text, your Firebase project id.
+   - `ALLOWED_ORIGINS`: type Text, your app address, e.g. `https://anvil-abcd.onrender.com`.
+4. Copy the worker address (`https://anvil-coach.<you>.workers.dev`).
+5. **Render → Environment:** add `VITE_COACH_ENDPOINT` = that address, then **Clear build cache & deploy**.
+
+**The chat is a conversation, one message at a time** (`src/lib/chat.ts`): Spotr opens with a greeting, the one thing that matters most today and a single question ("Good evening, Aditya. There's no food logged for today yet. What have you eaten so far?"), with at most two short replies to tap, which disappear once you answer. Long answers arrive as a few short messages with a typing indicator, lists kept whole. The worker's rules ask for short replies and at most one question each time. **New chat** starts over. The chat is told what the tips found, plus water and sleep. **v4.6 changed the worker (chat rules and reminders): redeploy `coach-worker/worker.js`.**
+
+The model is `openai/gpt-oss-120b` with `reasoning_effort: medium` on Groq's free plan, which allows about 1,000 requests a day for the whole app. Spotr sees the user's training log and food log (today's meals, targets and the last 7 days), so it can say exactly what to eat to close the gap. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
+
+## Security (v4.8)
+
+A security audit was run on v4.7 and its fixes are in this version. **Redeploy `coach-worker/worker.js`** to get the worker part.
+
+- **Verified email:** the worker refuses chat, scans and reminders from email accounts that haven't opened their verification link, so throwaway sign-ups can't drain the shared Groq quota. For testing only, a Text variable `ALLOW_UNVERIFIED` = `true` turns this off.
+- **Limits:** 60 chats and scans and 20 reminder saves per user a day, and a reminder save that changes nothing doesn't write to KV. These counters live in each worker instance, so they are a soft cap.
+- **Hard cap per address (recommended, free):** your worker → Settings → Bindings → Add → **Rate limiting**, variable name **`RATE_LIMITER`**, e.g. 30 requests per 60 seconds. The worker uses it automatically when it's there (one bucket per IP address, checked before anything else).
+- **Request size:** the worker refuses anything over 3.2 MB (the largest real request is a compare scan with two photos) before reading it.
+- **Local testing:** the worker no longer accepts `http://localhost` unless you add a Text variable `ALLOW_LOCALHOST` = `true`. Leave it off in production.
+- **Firestore App Check:** the rules already keep every user to their own data; App Check also stops scripts outside the app from writing to your project. In this order:
+  1. Google Cloud console (same project) → **Security → reCAPTCHA** (Fraud Defense) → **Create key** → type **Website**, domains: your Render address (e.g. `anvil-abcd.onrender.com`) and `localhost` if you test locally. Leave "Use checkbox challenge" off. Copy the key ID.
+  2. Firebase → App Check → Apps → anvil → **Fraud Defense (reCAPTCHA Enterprise)** → paste the key ID, TTL 1 day → Save.
+  3. Render → Environment → add **`VITE_APPCHECK_SITE_KEY`** = the same key ID → **Clear build cache & deploy**.
+  4. Wait a day or two, then Firebase → App Check → **APIs → Cloud Firestore**: check that most requests are *verified*, then press **Enforce**. Do not enforce before step 3 is live, or sync stops for everyone (anyone still on an old version syncs again after the update).
+  Also set a budget alert in Google Cloud → Billing.
+- **Hosting headers:** `render.yaml` and `firebase.json` now send `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy` (camera for this site only). On Render, a Blueprint sync applies them; or add them by hand under the service's **Headers**.
+- **CSV export:** names and emails that start with `=`, `+`, `-` or `@` are written as text, so a spreadsheet can't run them as formulas.
+- **Sign out** now turns off this phone's training reminder first, so the next person on the phone doesn't get it.
+
+## Spotr scanner (food and physique)
+
+Body → **Log food** → **Scan a photo** for food; Body → Weight & photos → **Spotr check** for a physique photo. The same worker handles it, so there's nothing new to set up: just redeploy `coach-worker/worker.js`. The vision model is `qwen/qwen3.8-27b` on Groq. To change it, add a `GROQ_VISION_MODEL` variable.
+
+- **What it does:** the model decides whether the photo is food or a physique photo. If it can't tell, it says so. Photos of children are skipped entirely.
+- **Food accuracy:** the model only identifies each item and estimates its weight from cues in the photo (plate size, katori, roti count…). For about 75 common foods the nutrition numbers come from a reference table in the worker (USDA FoodData Central; IFCT-style values for Indian staples). Other dishes use the model's per-100 g values, which the worker checks: macros can't add up to more than the food's weight, and calories must agree with the macros. Weights are never shown, only household portions. Every result is labelled as an estimate.
+- **Thinking mode:** scans run with reasoning switched on (`reasoning_effort: medium`, reasoning hidden). If Groq rejects that or returns unusable JSON, the worker retries once in plain mode.
+- **Food:** you can edit the portion (×0.5 to ×2) and log the meal to the day view. The day shows totals against targets, what's left, XP and a protein streak. **Add food** logs a meal by hand, **Log again** re-logs one with a tap, and **What to eat** asks Spotr chat what to eat for the rest of the day. Targets are estimated from the profile (Mifflin-St Jeor plus training days) or set by hand. Each day keeps the targets it was logged with.
+- **Physique:** shows up to 3 observations and changes since the latest earlier photo in the same pose, plus muscles that look under-worked compared with the training log (this part needs at least 4 sessions in 4 weeks). It never gives body fat, weight, ratings or appearance comments; the worker filters those out as a second line of defence. Save to my photos adds it to Body → Weight & photos with its date and pose, where any two photos can be compared side by side.
+- **No scan history:** a scan is deleted, photo included, as soon as its result is closed. Spotr only lists scans still waiting, failed, or finished but not opened yet. Version 4.2's saved scans are removed on first launch.
+- **Privacy:** the photo is redrawn on a canvas, which strips EXIF and location, and resized to 1024 px. Only the worker sees it, and it isn't stored there. The food log and progress photos stay on the phone; the JSON backup (You → Backup) includes the food log.
+- **Offline:** a scan taken offline is analysed automatically when the phone is back online.
+- **Midnight:** "Food today" rolls over at 12 AM local time on its own, and again checks the date whenever the app comes back to the foreground.
+- **Limits:** Groq's free plan is shared by the whole app (about 1,000 requests a day), so it isn't truly unlimited. Code: `src/store/scans.ts`, `src/store/food.ts`, `src/screens/Scan.tsx`, `src/lib/nutrition.ts`.
+
+## XP and rank
+
+Rank comes from XP, recomputed from your logs every time (`src/store/xp.ts`).
+- **Training:** 10 per finished workout with 3+ sets, 1 per set (up to 40), 5 per beaten record (up to 5).
+- **Food, per day:** 5 for hitting the protein target (90%+), 5 for calories within 10% of target, 2 for logging 2+ meals. Logging a meal says which goals it hit and the XP it earned (or cost, if it takes calories past the target). Food XP is counted on this phone.
+- **Recovery:** 3 a day for finishing a cool-down stretch, also counted on this phone.
+
+## Warm-up, cool-down and Detail work
+
+**Every session is warm-up → sets → cool-down** (`src/store/sessionFlow.ts`).
+- **Warm-up (mandatory):** starting any full workout (a plan, an empty workout or hands-free) opens a 3–4 minute bodyweight warm-up first. The sets open only once it's done. You can minimise and come back; Train shows "warm-up first". Sessions that already have ticked sets (from before this update) skip it.
+- **Smart, per session:** the warm-up and cool-down read the session's own exercises, not just muscle groups. Each exercise is matched to a movement pattern (horizontal/vertical push, horizontal/vertical pull, squat, hinge, biceps, triceps, calves, core, neck), the first lifts count most, and the day is named ("push day", "leg day", "full-body day"…). Moves are scored by how much of the session they prepare or stretch, and once a pattern is covered its weight halves, so a squat + bench day gets some of both. A squat day warms up with high knees, squats and lunges; a deadlift day with leg swings, hip hinges, cat-cow and glute bridges; a pull day with wall slides, cat-cow and T-spine rotations. Each move says what it's for ("Preps your Bench Press", "After your Overhead Press"). An empty session uses today's planned workout. 18 warm-up moves in all.
+- **Cool-down (mandatory after every full workout):** Finish → Cool down. The workout is saved only when the cool-down is done; "Back to workout" returns to the sets. Hands-free sessions end the same way.
+- **What counts:** a warm-up or cool-down counts once at least 60% of its time was actually done (and at least a minute). Skip too much and it asks you to go again. Every finished cool-down also earns 3 recovery XP a day.
+- **Guided screen** (`src/screens/CoolDown.tsx`, clock in `src/lib/cooldownTimer.ts`): the move's name, a posture diagram, the timer under it, and 3 form cues. Warm-up diagrams animate between the two positions of the move. Pause, skip and back; the screen stays on; the end of each move plays the "timer over" chime. The clock runs on timestamps, so a phone that sleeps catches up correctly.
+- **Hold choice:** each stretch is held **30 s, 1 min or 3 min**, chosen before starting and changeable on any stretch (applies from that stretch on, remembered on the phone).
+- **Routines** (`src/lib/stretches.ts`): 13 standard static stretches ordered standing → floor, then **Kegels**, then **cobra and child's pose: every cool-down ends with these two**. Quick = the 4 stretches that matter most after that session + Kegels, cobra, child's pose; Full body = all 14.
+- **Kegels:** 10 guided reps, each a squeeze then a relax of the same length, with a big countdown for every squeeze and relax ("4 · Squeeze · rep 2 of 10"), a bar that fills with each one, a tick and a buzz as each squeeze starts and a buzz as each relax starts. Squeeze length **3 s, 5 s or 10 s**, chosen on the Kegels screen (remembered; changing it mid-set restarts the set at rep 1).
+- **Posture diagrams** (`src/lib/poses.ts`, drawn by `src/ui/Figure.tsx`): original stick-figure drawings on a 120×100 grid, with the stretched or working part in the accent colour, plus simple props (bench, step, bar, dumbbells, cable) where the exercise needs them. Every stretch, warm-up move and Detail work exercise has one (unit-tested).
+- **Also on its own:** Train → Stretch runs the cool-down any time.
+- **Detail work** (`src/lib/detailWork.ts`, `src/screens/DetailWork.tsx`): 5 groups most programs skip: Neck, Forearms & grip, Calves & shins, Rear delts & rotator cuff, Obliques & serratus. Each has why it matters, safety notes (neck: start with no weight, slow, stop with pain, tingling or dizziness), sets × reps and when you last trained it. **Start as a finisher** opens a short session straight to the sets, with no warm-up or cool-down (it's a few accessory exercises, not a full workout), and Finish saves it at once; during a workout it says **Add to current workout**, and that workout keeps its cool-down.
+- **How to do them:** tap any Detail work exercise for a large animated diagram and numbered how-to steps; the same diagram shows on the exercise's page.
+- **New exercises:** a **Neck** muscle group (Neck Isometric Hold, Neck Flexion, Neck Extension, Lateral Neck Flexion) and Push-Up Plus (serratus), also in the exercise picker.
+
+## Hands-free (camera rep counter)
+
+Train → **Hands-free**. Bodyweight reps only: push-ups, squats, lunges, glute bridges, calf raises, sit-ups, dips and pull-ups.
+
+- **Flow:** pick an exercise, set reps, sets and rest, then go to the full-screen camera. Each set logs itself at the target, rest runs, and the next set starts on its own. The only controls are an X to leave and Finish once a set is saved.
+- **Logging:** a set logs exactly like a ticked set: same session, history, PR rules, sounds and rest timer.
+- **Privacy:** MediaPipe Pose runs on the phone. No video is uploaded or saved.
+- **Camera counter pack (~22 MB):** served from this app, not a third-party CDN. The pose model is in `public/pose/`, and the WebAssembly runtime is copied from `node_modules` by `scripts/copy-pose.mjs` before every build. `src/lib/poseLoader.ts` downloads it once with a real progress bar, keeps it in Cache Storage so it works offline afterwards, and falls back from GPU to CPU on phones where the GPU path fails.
+- **Front or side:** push-ups and squats count with the phone facing you or to your side. Facing the camera, the elbow or knee points at the lens, so its on-screen angle barely changes; there the counter switches on its own to how far your body drops (shoulders toward hands, hips toward ankles), calibrated to your own top position. The counting line matches the side view: shoulders down to 55% of their top height above the hands, hips down to 78% of standing height (≈ a 105° knee). Glitch frames (a hand thrown elsewhere, shoulders suddenly narrower) are dropped, and if tracking drops for up to 2.5 s at the bottom of a deep push-up (your face at the lens), the rep still counts once you're seen coming back up.
+- **Phone orientation:** the gravity sensor tells the form checks which way is up, so the phone can stand upright or lie on its side.
+- **Form checks:** `postureOf` in `src/lib/poseSignals.ts` checks the whole body, not just the counted joint. Examples: a straight horizontal body for push-ups, chest up for squats, hands on the bar for pull-ups, straight knees for calf raises. A rep with 3 or more bad-form frames is not counted, and the reason shows on screen as it happens.
+- **Skeleton:** `src/ui/skeleton.ts` draws the tracked body over the camera. The counted joints are orange, the lines turn red while form is wrong and gold while tracking is unsure.
+- **Engine:** `src/lib/repEngine.ts`. It handles arming, median-of-3 smoothing, adaptive anchoring, side locking, minimum duration, pause and travel, target lock, explained rejections, and pausing on low confidence.
+- **Tests:** `src/lib/__tests__/repEngine.test.ts` simulates landmark frames through the engine. It covers 50 noisy sets across all 8 movements, shallow reps, alternating lunges, wide-stance squats, side-on and front-on push-ups, front-on squats, and a real phone recording of front-on push-ups (`fixtures/pushup-front-video.json`).
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `src/index.css` | The only place colours exist. The "Tempered" palette: true black (dark) or system grey (light) surfaces, monochrome selections and small controls, ANVIL orange for the main button on each screen and for progress (rings, the streak flame, worked muscles in diagrams, charts), and one colour each for food (green), water (blue) and sleep (indigo) on their icon and meter. No gradients or glows. Type is the phone's own (SF Pro on iPhone, Roboto on Android), so there is no font download. |
+| `src/lib/` | Pure logic with no UI. Covers the rep engine, PR maths, progression, programs and scheduling, the coach rules, validation and the 242-exercise catalogue. |
+| `src/lib/__tests__/` | Unit tests. Includes 50 simulated camera sets with noise, 40° spikes, tracking dropouts, half reps and fast reps. |
+| `src/store/` | Local-first store, rest timer (timestamp-based), Firebase sync, and photos (IndexedDB). |
+| `src/ui/nav.ts` | Back-button stack. Every sheet and screen closes on back, and back on Train asks before exiting. |
+| `src/screens/` | Every screen. |
+| `firestore.rules` | Ownership and shape validation. |
+
+## Rules the code keeps
+
+- **Weights are stored in kg.** The main unit is shown big and the other unit is shown faded underneath. Switching units never changes history.
+- **Unticked sets are not saved when a session finishes.** The log records only what actually happened.
+- **No set shows a guessed weight.** Weights come from your plan, then from the same set last time, then 0 for bodyweight exercises. Otherwise the cell stays empty and you're asked for it.
+- **Your first time on a lift sets a baseline.** Records are celebrated only when you beat a previous best. Matching your best doesn't count.
+- **Renaming a custom exercise starts a new record.** An exercise's identity is its name.

@@ -1,0 +1,286 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import type { Unit } from '../lib/types';
+import { fmtWeight, other } from '../lib/units';
+import { useLayer, back } from './nav';
+import { play } from './sound';
+
+export function cx(...c: (string | false | null | undefined)[]) {
+  return c.filter(Boolean).join(' ');
+}
+
+type BtnKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
+type BtnSize = 'sm' | 'md' | 'lg';
+const KIND: Record<BtnKind, string> = {
+  primary: 'btn-primary font-semibold',
+  secondary: 'bg-sunk text-ink font-semibold border border-rule active:bg-rule',
+  ghost: 'text-muted font-semibold active:text-ink',
+  danger: 'bg-danger/12 text-danger font-semibold',
+  gold: 'bg-gold text-on-gold font-semibold',
+};
+const SIZE: Record<BtnSize, string> = {
+  sm: 'h-9 px-3.5 text-[13px] rounded-[10px]',
+  md: 'h-11 px-4 text-[14px] rounded-[12px]',
+  lg: 'h-12 px-5 text-[15px] rounded-[14px]',
+};
+
+export function Button({ kind = 'secondary', size = 'md', className, children, onClick, disabled, type = 'button', sound = true, ...rest }: { kind?: BtnKind; size?: BtnSize; className?: string; children: ReactNode; onClick?: () => void; disabled?: boolean; type?: 'button' | 'submit'; sound?: boolean; 'aria-label'?: string }) {
+  return (
+    <button
+      type={type}
+      disabled={disabled}
+      onClick={() => {
+        if (sound) play('select');
+        onClick?.();
+      }}
+      className={cx('btn inline-flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-40', KIND[kind], SIZE[size], className)}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function IconButton({ label, onClick, children, className, filled }: { label: string; onClick: () => void; children: ReactNode; className?: string; filled?: boolean }) {
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        play('select');
+        onClick();
+      }}
+      className={cx('btn w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0', filled ? 'bg-sunk text-ink border border-rule' : 'text-muted active:text-ink active:bg-sunk', className)}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Card({ children, className, onClick, tone = 'surface' }: { children: ReactNode; className?: string; onClick?: () => void; tone?: 'surface' | 'sunk' }) {
+  const C = onClick ? 'button' : 'div';
+  return (
+    <C onClick={onClick} className={cx('block w-full text-left rounded-card border', tone === 'sunk' ? 'bg-sunk border-transparent' : 'bg-surface border-rule', onClick && 'btn', className)}>
+      {children}
+    </C>
+  );
+}
+
+/** Small section label. Sentence case, quiet. */
+export function Label({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cx('text-[13px] font-semibold text-muted', className)}>{children}</div>;
+}
+
+/** Section heading: bold display cut. */
+export function H2({ children, right, className }: { children: ReactNode; right?: ReactNode; className?: string }) {
+  return (
+    <div className={cx('flex items-end justify-between gap-3 mb-2.5', className)}>
+      <h2 className="display text-[17px] text-ink">{children}</h2>
+      {right}
+    </div>
+  );
+}
+
+/** Weight in the primary unit, the other unit faded and smaller underneath. */
+export function W({ kg, unit, size = 'md', align = 'center', suffix = true }: { kg: number | null; unit: Unit; size?: 'sm' | 'md' | 'lg' | 'xl'; align?: 'left' | 'center' | 'right'; suffix?: boolean }) {
+  const big = { sm: 'text-[14px]', md: 'text-[16px]', lg: 'text-[22px]', xl: 'text-[36px]' }[size];
+  const small = { sm: 'text-[9px]', md: 'text-[10px]', lg: 'text-[11px]', xl: 'text-[13px]' }[size];
+  const o = other(unit);
+  return (
+    <span className={cx('inline-flex flex-col leading-none num', align === 'left' ? 'items-start' : align === 'right' ? 'items-end' : 'items-center')}>
+      <span className={cx(big, 'display', kg === null ? 'text-dim !text-[12px] font-semibold' : 'text-ink')}>
+        {kg === null ? unit : fmtWeight(kg, unit)}
+        {suffix && kg !== null && <span className="text-[0.62em] font-semibold text-muted ml-0.5">{unit}</span>}
+      </span>
+      {kg !== null && kg > 0 && (
+        <span className={cx(small, 'text-dim mt-0.5 font-medium')}>
+          {fmtWeight(kg, o)} {o}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** "100 kg × 5" inline, with the other unit faded after it when `alt` is set. */
+export function Lift({ kg, reps, unit, mode = 'reps', className, alt = false }: { kg: number; reps: number; unit: Unit; mode?: 'reps' | 'time'; className?: string; alt?: boolean }) {
+  const o = other(unit);
+  if (kg <= 0) return <span className={cx('num', className)}>{mode === 'time' ? `${reps} s` : `${reps} reps`}</span>;
+  return (
+    <span className={cx('num', className)}>
+      {fmtWeight(kg, unit)} {unit} × {reps}
+      {mode === 'time' ? ' s' : ''}
+      {alt && (
+        <span className="text-dim text-[0.8em] font-medium ml-1.5">
+          {fmtWeight(kg, o)} {o}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function Chip({ active, children, onClick }: { active: boolean; children: ReactNode; onClick: () => void }) {
+  return (
+    <button
+      onClick={() => {
+        play('select');
+        onClick();
+      }}
+      aria-pressed={active}
+      className={cx('btn shrink-0 h-8 px-3.5 rounded-full text-[13px] font-semibold transition-colors border', active ? 'bg-ink text-ground border-ink' : 'bg-transparent text-muted border-rule')}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange, className }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string }) {
+  return (
+    <div className={cx('flex p-[3px] rounded-[12px] bg-sunk', className)} role="radiogroup">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          role="radio"
+          aria-checked={o.value === value}
+          onClick={() => {
+            if (o.value !== value) play('select');
+            onChange(o.value);
+          }}
+          className={cx('flex-1 h-8 rounded-[9px] text-[13px] font-semibold transition-colors', o.value === value ? 'seg-on text-ink' : 'text-muted')}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Toggle({ on, onChange, label, detail }: { on: boolean; onChange: (v: boolean) => void; label: string; detail?: string }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      onClick={() => {
+        play(on ? 'toggleOff' : 'toggleOn');
+        onChange(!on);
+      }}
+      className="w-full flex items-center justify-between gap-4 min-h-[52px] py-2 text-left"
+    >
+      <span>
+        <span className="block text-[15px] font-medium text-ink">{label}</span>
+        {detail && <span className="block text-[13px] text-dim mt-0.5">{detail}</span>}
+      </span>
+      <span className={cx('shrink-0 w-11 h-[26px] rounded-full p-[3px] transition-colors', on ? 'bg-heat' : 'bg-rule-strong')}>
+        <span className={cx('block w-5 h-5 rounded-full bg-white shadow transition-transform', on && 'translate-x-[18px]')} />
+      </span>
+    </button>
+  );
+}
+
+/** Bottom sheet. Pushes a back-stack layer; back button closes it. */
+export function Sheet({ open, onOpenChange, title, children, footer, tall }: { open: boolean; onOpenChange: (v: boolean) => void; title?: ReactNode; children: ReactNode; footer?: ReactNode; tall?: boolean }) {
+  const close = useLayer(open, onOpenChange);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true">
+      <div className="absolute inset-0 bg-black/60 fade-in" onClick={close} />
+      <div className={cx('sheet-in relative bg-surface border-t border-rule rounded-t-[24px] max-w-[560px] w-full mx-auto flex flex-col pb-safe', tall ? 'h-[92dvh]' : 'max-h-[88dvh]')}>
+        <div className="mx-auto mt-2.5 w-10 h-1 rounded-full bg-rule-strong" aria-hidden />
+        <div className="flex items-center justify-between pl-5 pr-3 pt-1.5 pb-1 min-h-[52px]">
+          <div className="display text-[18px] text-ink truncate">{title}</div>
+          <IconButton label="Close" onClick={close} filled>
+            <X size={18} strokeWidth={2.4} />
+          </IconButton>
+        </div>
+        <div className="overflow-y-auto overscroll-contain px-5 pb-5 pt-1 flex-1 min-h-0">{children}</div>
+        {footer && <div className="px-5 pb-5 pt-3">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** Full-screen layer (runner, builder). */
+export function Screen({ open, onOpenChange, children, z = 40 }: { open: boolean; onOpenChange: (v: boolean) => void; children: (close: () => void) => ReactNode; z?: number }) {
+  const close = useLayer(open, onOpenChange);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 bg-ground flex flex-col fade-in" style={{ zIndex: z }}>
+      <div className="flex flex-col flex-1 min-h-0 w-full max-w-[560px] mx-auto">{children(close)}</div>
+    </div>
+  );
+}
+
+export function Confirm({ open, onOpenChange, title, body, confirm, danger, onConfirm, cancel = 'Cancel' }: { open: boolean; onOpenChange: (v: boolean) => void; title: string; body?: string; confirm: string; danger?: boolean; onConfirm: () => void; cancel?: string }) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title={title}>
+      {body && <p className="text-[15px] text-muted mb-5 leading-snug">{body}</p>}
+      <div className="flex gap-3">
+        <Button size="lg" className="flex-1" onClick={() => back()}>
+          {cancel}
+        </Button>
+        <Button
+          size="lg"
+          kind={danger ? 'danger' : 'primary'}
+          className="flex-1"
+          onClick={() => {
+            onConfirm();
+            back();
+          }}
+        >
+          {confirm}
+        </Button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------- toast ----------
+let toastFn: ((t: string) => void) | null = null;
+export function toast(t: string) {
+  toastFn?.(t);
+}
+export function Toaster() {
+  const [msg, setMsg] = useState<{ t: string; k: number } | null>(null);
+  useEffect(() => {
+    toastFn = (t) => setMsg({ t, k: Date.now() });
+    return () => {
+      toastFn = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!msg) return;
+    const id = setTimeout(() => setMsg(null), 2200);
+    return () => clearTimeout(id);
+  }, [msg]);
+  if (!msg) return null;
+  return (
+    <div key={msg.k} className="fixed left-1/2 -translate-x-1/2 bottom-[96px] z-[90] px-4 py-2.5 rounded-full bg-ink text-ground text-[14px] font-semibold sheet-in shadow-xl max-w-[90vw] text-center" role="status">
+      {msg.t}
+    </div>
+  );
+}
+
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="text-center py-12 px-6">
+      <div className="display text-[18px] text-ink">{title}</div>
+      {children && <div className="text-[14px] text-muted mt-1.5 max-w-[300px] mx-auto">{children}</div>}
+      {action && <div className="mt-6 flex justify-center">{action}</div>}
+    </div>
+  );
+}
+
+export function TextInput({ value, onChange, placeholder, autoFocus, type = 'text', inputMode, className, onEnter, label }: { value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean; type?: string; inputMode?: 'text' | 'decimal' | 'numeric' | 'email'; className?: string; onEnter?: () => void; label?: string }) {
+  return (
+    <input
+      aria-label={label ?? placeholder}
+      type={type}
+      inputMode={inputMode}
+      autoFocus={autoFocus}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => e.key === 'Enter' && onEnter?.()}
+      className={cx('w-full h-12 px-4 rounded-[12px] bg-sunk border border-rule text-[15px] font-medium text-ink placeholder:text-dim outline-none focus:border-accent', className)}
+    />
+  );
+}
