@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { Unit } from '../lib/types';
 import { fmtWeight, other } from '../lib/units';
 import { useLayer, back } from './nav';
-import { play } from './sound';
+import { play, tapHaptic } from './sound';
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(' ');
@@ -75,7 +75,7 @@ export function Label({ children, className }: { children: ReactNode; className?
 export function H2({ children, right, className }: { children: ReactNode; right?: ReactNode; className?: string }) {
   return (
     <div className={cx('flex items-end justify-between gap-3 mb-2.5', className)}>
-      <h2 className="display text-[17px] text-ink">{children}</h2>
+      <h2 className="strong text-[20px] text-ink">{children}</h2>
       {right}
     </div>
   );
@@ -88,7 +88,7 @@ export function W({ kg, unit, size = 'md', align = 'center', suffix = true }: { 
   const o = other(unit);
   return (
     <span className={cx('inline-flex flex-col leading-none num', align === 'left' ? 'items-start' : align === 'right' ? 'items-end' : 'items-center')}>
-      <span className={cx(big, 'display', kg === null ? 'text-dim !text-[12px] font-semibold' : 'text-ink')}>
+      <span className={cx(big, size === 'xl' ? 'display-num' : 'strong', kg === null ? 'text-dim !text-[12px] font-semibold' : 'text-ink')}>
         {kg === null ? unit : fmtWeight(kg, unit)}
         {suffix && kg !== null && <span className="text-[0.62em] font-semibold text-muted ml-0.5">{unit}</span>}
       </span>
@@ -161,6 +161,7 @@ export function Toggle({ on, onChange, label, detail }: { on: boolean; onChange:
       aria-checked={on}
       onClick={() => {
         play(on ? 'toggleOff' : 'toggleOn');
+        tapHaptic();
         onChange(!on);
       }}
       className="w-full flex items-center justify-between gap-4 min-h-[52px] py-2 text-left"
@@ -176,17 +177,52 @@ export function Toggle({ on, onChange, label, detail }: { on: boolean; onChange:
   );
 }
 
-/** Bottom sheet. Pushes a back-stack layer; back button closes it. */
+/** A placeholder shape while real data is loading. Size and round it with classes. */
+export function Skeleton({ className }: { className?: string }) {
+  return <span aria-hidden className={cx('skeleton', className)} />;
+}
+
+/**
+ * True once `on` has stayed true for `ms`: a loading state that finishes quickly never flashes a
+ * skeleton.
+ */
+export function useDelayed(on: boolean, ms = 180): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!on) return setLate(false);
+    const id = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(id);
+  }, [on, ms]);
+  return on && late;
+}
+
+/** Keeps something on screen a moment after it closes, so it can animate out. */
+function useExit(open: boolean, ms = 220): boolean {
+  const [shown, setShown] = useState(open);
+  useEffect(() => {
+    if (open) return setShown(true);
+    const id = setTimeout(() => setShown(false), ms);
+    return () => clearTimeout(id);
+  }, [open, ms]);
+  return open || shown;
+}
+
+/** Bottom sheet. Pushes a back-stack layer; back button closes it. It slides down when closed. */
 export function Sheet({ open, onOpenChange, title, children, footer, tall }: { open: boolean; onOpenChange: (v: boolean) => void; title?: ReactNode; children: ReactNode; footer?: ReactNode; tall?: boolean }) {
   const close = useLayer(open, onOpenChange);
-  if (!open) return null;
+  const shown = useExit(open);
+  // what it showed last, so it doesn't go blank while sliding away
+  const last = useRef<{ title?: ReactNode; children: ReactNode; footer?: ReactNode }>({ title, children, footer });
+  if (open) last.current = { title, children, footer };
+  if (!shown) return null;
+  if (!open) ({ title, children, footer } = last.current);
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-black/60 fade-in" onClick={close} />
-      <div className={cx('sheet-in relative bg-surface border-t border-rule rounded-t-[24px] max-w-[560px] w-full mx-auto flex flex-col pb-safe', tall ? 'h-[92dvh]' : 'max-h-[88dvh]')}>
+    <div className={cx('fixed inset-0 z-50 flex flex-col justify-end', !open && 'pointer-events-none')} role="dialog" aria-modal="true" aria-hidden={!open || undefined}>
+      <div className={cx('absolute inset-0 bg-black/60', open ? 'fade-in' : 'fade-out')} onClick={close} />
+      <div className={cx(open ? 'sheet-in' : 'sheet-out', 'relative bg-surface border-t border-rule rounded-t-[24px] max-w-[560px] w-full mx-auto flex flex-col pb-safe', tall ? 'h-[92dvh]' : 'max-h-[88dvh]')}>
         <div className="mx-auto mt-2.5 w-10 h-1 rounded-full bg-rule-strong" aria-hidden />
         <div className="flex items-center justify-between pl-5 pr-3 pt-1.5 pb-1 min-h-[52px]">
-          <div className="display text-[18px] text-ink truncate">{title}</div>
+          <div className="strong text-[18px] text-ink truncate">{title}</div>
           <IconButton label="Close" onClick={close} filled>
             <X size={18} strokeWidth={2.4} />
           </IconButton>
@@ -203,7 +239,7 @@ export function Screen({ open, onOpenChange, children, z = 40 }: { open: boolean
   const close = useLayer(open, onOpenChange);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 bg-ground flex flex-col fade-in" style={{ zIndex: z }}>
+    <div className="fixed inset-0 bg-ground flex flex-col enter" style={{ zIndex: z }}>
       <div className="flex flex-col flex-1 min-h-0 w-full max-w-[560px] mx-auto">{children(close)}</div>
     </div>
   );
@@ -262,7 +298,7 @@ export function Toaster() {
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="text-center py-12 px-6">
-      <div className="display text-[18px] text-ink">{title}</div>
+      <div className="strong text-[18px] text-ink">{title}</div>
       {children && <div className="text-[14px] text-muted mt-1.5 max-w-[300px] mx-auto">{children}</div>}
       {action && <div className="mt-6 flex justify-center">{action}</div>}
     </div>

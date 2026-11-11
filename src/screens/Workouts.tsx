@@ -19,7 +19,7 @@ const DAY_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 export function PageTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <header className="pt-6 pb-5 flex items-end justify-between gap-3">
-      <h1 className="display text-[26px] text-ink">{children}</h1>
+      <h1 className="display text-[28px] text-ink">{children}</h1>
       {action}
     </header>
   );
@@ -101,7 +101,7 @@ function TemplateList() {
               <Card key={t.id} className="relative">
                 <button className="btn block w-full text-left p-4 pr-14" onClick={() => (play('select'), setUI({ builderId: t.id, builderNew: false, builderDay: null }))} aria-label={`Edit ${t.name}`}>
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="display text-[19px] text-ink truncate">{t.name}</span>
+                    <span className="strong text-[19px] text-ink truncate">{t.name}</span>
                     {on && <span className="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full bg-accent/12 text-accent-ink">{on}</span>}
                   </div>
                   <div className="text-[14px] text-muted mt-2 line-clamp-2 leading-snug">{t.items.map((i) => lookupExercise(i.exerciseId)?.name ?? i.exerciseId).join(', ') || 'No exercises yet'}</div>
@@ -232,7 +232,7 @@ function SplitEditor() {
     <>
       <div className="flex items-end justify-between px-1 mb-2.5">
         <div>
-          <div className="display text-[18px] text-ink">{sch.programName ?? 'My split'}</div>
+          <div className="strong text-[18px] text-ink">{sch.programName ?? 'My split'}</div>
           <div className="text-[13px] text-muted mt-0.5">
             {trainDays} training {trainDays === 1 ? 'day' : 'days'}, {7 - trainDays} rest
           </div>
@@ -271,7 +271,7 @@ function DayList({ week, onPick }: { week: (Template | null)[]; onPick: (i: numb
     <Card className="p-1.5">
       {week.map((t, i) => (
         <button key={i} className="btn w-full flex items-center gap-3 px-3 min-h-[56px] rounded-[12px] text-left active:bg-sunk" onClick={() => (play('select'), onPick(i))} aria-label={`${DAY_LONG[i]}: ${t ? t.name : 'rest'}`}>
-          <span className={cx('w-11 display text-[15px]', i === todayIdx ? 'text-accent-ink' : 'text-muted')}>{DAY_SHORT[i]}</span>
+          <span className={cx('w-11 strong text-[15px]', i === todayIdx ? 'text-accent-ink' : 'text-muted')}>{DAY_SHORT[i]}</span>
           {t ? (
             <span className="flex-1 min-w-0">
               <span className="block text-[15px] font-bold text-ink truncate">{t.name}</span>
@@ -354,7 +354,7 @@ function HistoryCalendar({ ws }: { ws: Workout[] }) {
     <Card className="p-4">
       <div className="flex items-center gap-1">
         <div className="flex-1 min-w-0">
-          <div className="display text-[17px] text-ink">{first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div>
+          <div className="strong text-[17px] text-ink">{first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</div>
           <div className="text-[13px] text-muted mt-0.5 num">
             {inMonth.length ? `${inMonth.length} session${inMonth.length === 1 ? '' : 's'} on ${trainedDays} day${trainedDays === 1 ? '' : 's'}` : 'No sessions'}
           </div>
@@ -443,7 +443,7 @@ function HistoryList() {
               return (
                 <Card key={w.id} className="p-4 flex items-center gap-4" onClick={() => setUI({ summaryId: w.id })}>
                   <span className="w-10 h-10 rounded-[14px] bg-sunk flex flex-col items-center justify-center shrink-0">
-                    <span className="display text-[15px] text-ink num">{d.getDate()}</span>
+                    <span className="strong text-[15px] text-ink num">{d.getDate()}</span>
                     <span className="text-[10px] font-semibold text-muted -mt-0.5">{d.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
                   </span>
                   <span className="flex-1 min-w-0">
@@ -451,7 +451,7 @@ function HistoryList() {
                     <span className="block text-[14px] text-muted num">{fmtDuration((w.endedAt ?? w.startedAt) - w.startedAt)}</span>
                   </span>
                   <span className="text-right num shrink-0">
-                    <span className="block display text-[15px] text-ink">
+                    <span className="block strong text-[15px] text-ink">
                       {n} <span className="text-[13px] text-muted">{n === 1 ? 'set' : 'sets'}</span>
                     </span>
                     <span className="block text-[12px] text-dim mt-0.5">

@@ -53,7 +53,7 @@ export function LineChart({ points, height = 180, fmt = (v: number) => String(Ma
   return (
     <div>
       <div className="flex items-baseline justify-between mb-1 min-h-[22px]">
-        <span className="display text-[16px] text-ink num">{s.label}</span>
+        <span className="strong text-[16px] text-ink num">{s.label}</span>
         <span className="text-[13px] font-medium text-dim num">{date(s.x)}</span>
       </div>
       <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full touch-none" onPointerDown={(e) => pick(e.clientX)} onPointerMove={(e) => e.buttons && pick(e.clientX)} role="img" aria-label={`Chart of ${data.length} sessions`}>
@@ -97,7 +97,7 @@ export function TargetBars({ rows, target }: { rows: { label: string; value: num
               <div className={cx('absolute inset-y-0 left-0 rounded-full', hit ? 'bg-accent' : 'bg-rule-strong')} style={{ width: `${(Math.min(r.value, max) / max) * 100}%`, minWidth: r.value ? 14 : 0 }} />
               <div className="absolute -top-1 -bottom-1 w-[2px] rounded-full bg-ink/50" style={{ left: `${(target / max) * 100}%` }} aria-hidden />
             </div>
-            <span className={cx('display text-[15px] num text-right', hit ? 'text-accent-ink' : r.value ? 'text-ink' : 'text-dim')}>{r.value}</span>
+            <span className={cx('strong text-[15px] num text-right', hit ? 'text-accent-ink' : r.value ? 'text-ink' : 'text-dim')}>{r.value}</span>
           </div>
         );
       })}

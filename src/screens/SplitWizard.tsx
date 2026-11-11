@@ -180,7 +180,7 @@ function Wizard({ close }: { close: () => void }) {
                 const saved = k && templates.find((t) => norm(t.name) === k);
                 return (
                   <Card key={d} className="p-3 flex items-center gap-3">
-                    <span className="w-11 shrink-0 display text-[15px] text-muted">{DAY_SHORT[d]}</span>
+                    <span className="w-11 shrink-0 strong text-[15px] text-muted">{DAY_SHORT[d]}</span>
                     <div className="flex-1 min-w-0">
                       <input
                         aria-label={`${DAY_LONG[d]} workout name`}
@@ -289,7 +289,7 @@ function Step({ label, value, min, max, step = 1, onChange }: { label: string; v
         <Minus size={16} strokeWidth={2.6} />
       </button>
       <span className="flex-1 text-center leading-none">
-        <span className="display text-[16px] text-ink num">{value}</span>
+        <span className="strong text-[16px] text-ink num">{value}</span>
         <span className="block text-[10px] font-semibold text-dim mt-0.5">{label}</span>
       </span>
       <button aria-label={`More ${label}`} disabled={value >= max} onClick={() => set(value + step)} className="w-10 h-11 flex items-center justify-center text-ink disabled:opacity-30">

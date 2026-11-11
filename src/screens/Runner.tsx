@@ -168,7 +168,7 @@ export function Celebration() {
           <Trophy size={18} strokeWidth={2.6} /> New record
         </div>
         <div className="text-[15px] font-semibold mt-2">{e.name}</div>
-        <div className="display text-[28px] mt-1 num">{e.weight > 0 ? `${fmtWeight(e.weight, unit)} ${unit} × ${e.reps}${isTime ? ' s' : ''}` : `${e.reps} ${isTime ? 'sec' : 'reps'}`}</div>
+        <div className="display-num text-[28px] mt-1">{e.weight > 0 ? `${fmtWeight(e.weight, unit)} ${unit} × ${e.reps}${isTime ? ' s' : ''}` : `${e.reps} ${isTime ? 'sec' : 'reps'}`}</div>
         {ev.prev && (
           <div className="text-[15px] font-semibold opacity-75 mt-1.5 num">
             Up from {ev.prev.weight > 0 ? `${fmtWeight(ev.prev.weight, unit)} ${unit} × ${ev.prev.reps}` : `${ev.prev.reps} ${isTime ? 'sec' : 'reps'}`}
@@ -397,7 +397,7 @@ function EmptyStart({ onPick }: { onPick: () => void }) {
         <span className="w-12 h-12 rounded-full btn-primary flex items-center justify-center">
           <Plus size={24} strokeWidth={2.6} />
         </span>
-        <span className="display text-[18px] text-ink">Add your first exercise</span>
+        <span className="strong text-[18px] text-ink">Add your first exercise</span>
         <span className="text-[14px] text-muted px-8">Search 240+ lifts or type your own. Add as many as you want.</span>
       </button>
       {recent.length > 0 && (
@@ -857,7 +857,7 @@ function SetTimer({ seconds, onDone, onCancel }: { seconds: number; onDone: (sec
     <div className="mt-1.5 mb-1 rounded-[14px] bg-sunk border border-rule p-3 fade-in" role="timer" aria-live="off" aria-label={ready ? `Get set, ${secs}` : `${secs} seconds left`}>
       <div className="flex items-center gap-3">
         <span className="flex-1 min-w-0">
-          <span className={cx('display num leading-none', ready ? 'text-[34px] text-muted' : 'text-[40px] text-ink')}>{clock}</span>
+          <span className={cx('display-num num leading-none', ready ? 'text-[34px] text-muted' : 'text-[40px] text-ink')}>{clock}</span>
           <span className="ml-2 text-[13px] font-semibold text-muted">{paused !== null ? 'paused' : ready ? 'get set' : 'hold'}</span>
         </span>
         {!ready && (
@@ -1103,7 +1103,7 @@ function RestPanel() {
   return (
     <div className="mt-1.5 mb-1 rounded-[12px] bg-sunk border border-rule p-2.5 flex items-center gap-3 fade-in" role="timer" aria-live="off" aria-label={over ? 'Rest over' : `${left} seconds of rest left`}>
       <SquareRing frac={over ? 1 : leftMs / (rest.total * 1000)} size={108} stroke={7} radius={26} track="rgb(var(--rule-strong))">
-        <span className={cx('display num', over ? 'text-[24px] text-accent-ink' : 'text-[28px] text-ink')}>{over ? 'Go' : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : left}</span>
+        <span className={cx('strong num', over ? 'text-[24px] text-accent-ink' : 'text-[28px] text-ink')}>{over ? 'Go' : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : left}</span>
         <span className="text-[11px] font-semibold text-muted text-center leading-tight px-1">{over ? 'next set' : rest.why ?? 'rest'}</span>
       </SquareRing>
       <div className="flex-1 flex flex-col gap-1.5 min-w-0">
@@ -1226,11 +1226,11 @@ function Keypad({ target, onClose, unit, it, ex, prior, openPlates }: { target: 
       </div>
 
       <div className="mt-4 flex items-center gap-2">
-        <button onClick={() => step(-1)} aria-label="Decrease" className="btn w-10 h-10 rounded-full bg-sunk display text-[22px] text-ink">
+        <button onClick={() => step(-1)} aria-label="Decrease" className="btn w-10 h-10 rounded-full bg-sunk strong text-[22px] text-ink">
           −
         </button>
         <div className="flex-1 text-center">
-          <div className="display text-[44px] text-ink num">
+          <div className="display-num text-[44px] text-ink num">
             {disp}
             {field === 'weight' && val !== '' && <span className="text-[26px] text-muted ml-1">{unit}</span>}
           </div>
@@ -1238,7 +1238,7 @@ function Keypad({ target, onClose, unit, it, ex, prior, openPlates }: { target: 
             {asKg !== null && asKg > 0 ? `${fmtWeight(asKg, o)} ${o}` : field === 'rpe' ? '10 = nothing left · 8 = two reps left' : field === 'weight' && ex?.equipment === 'bodyweight' ? '0 = bodyweight, or type the added load' : ''}
           </div>
         </div>
-        <button onClick={() => step(1)} aria-label="Increase" className="btn w-10 h-10 rounded-full bg-sunk display text-[22px] text-ink">
+        <button onClick={() => step(1)} aria-label="Increase" className="btn w-10 h-10 rounded-full bg-sunk strong text-[22px] text-ink">
           +
         </button>
       </div>
@@ -1250,7 +1250,7 @@ function Keypad({ target, onClose, unit, it, ex, prior, openPlates }: { target: 
             onClick={() => press(k)}
             disabled={k === '.' && field === 'reps'}
             aria-label={k === 'del' ? 'Delete' : k}
-            className="btn h-12 rounded-[12px] bg-sunk display text-[19px] text-ink num active:bg-rule disabled:opacity-30 flex items-center justify-center"
+            className="btn h-12 rounded-[12px] bg-sunk strong text-[19px] text-ink num active:bg-rule disabled:opacity-30 flex items-center justify-center"
           >
             {k === 'del' ? <Delete size={24} /> : k}
           </button>
@@ -1300,13 +1300,13 @@ function PlateSheet({ open, onOpenChange, kg, unit }: { open: boolean; onOpenCha
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Plate calculator">
       <div className="flex items-center gap-2">
-        <button onClick={() => setTarget((t) => Math.max(st.barKg, t - fromDisplay(increment(unit), unit)))} className="btn w-10 h-10 rounded-full bg-sunk display text-[20px] text-ink" aria-label="Lighter">
+        <button onClick={() => setTarget((t) => Math.max(st.barKg, t - fromDisplay(increment(unit), unit)))} className="btn w-10 h-10 rounded-full bg-sunk strong text-[20px] text-ink" aria-label="Lighter">
           −
         </button>
         <div className="flex-1 text-center">
           <W kg={target} unit={unit} size="xl" />
         </div>
-        <button onClick={() => setTarget((t) => t + fromDisplay(increment(unit), unit))} className="btn w-10 h-10 rounded-full bg-sunk display text-[20px] text-ink" aria-label="Heavier">
+        <button onClick={() => setTarget((t) => t + fromDisplay(increment(unit), unit))} className="btn w-10 h-10 rounded-full bg-sunk strong text-[20px] text-ink" aria-label="Heavier">
           +
         </button>
       </div>
@@ -1398,6 +1398,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
 export function finishWorkout() {
   const w = getState().active;
   if (!w) return;
+  haptic('exerciseDone'); // the success pulse
   const record: Workout = {
     ...w,
     endedAt: Date.now(),

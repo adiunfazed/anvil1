@@ -136,7 +136,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
               {beaten.map((e) => (
                 <div key={e.entry.exerciseId + e.entry.dim}>
                   <div className="text-[15px] font-semibold opacity-80">{e.entry.name}</div>
-                  <Lift kg={e.entry.weight} reps={e.entry.reps} unit={unit} mode={isTime(e.entry.dim) ? 'time' : 'reps'} className="display text-[20px] block mt-1" />
+                  <Lift kg={e.entry.weight} reps={e.entry.reps} unit={unit} mode={isTime(e.entry.dim) ? 'time' : 'reps'} className="strong text-[20px] block mt-1" />
                   <div className="text-[14px] font-semibold opacity-70 num mt-1">
                     Up from <Lift kg={e.prev!.weight} reps={e.prev!.reps} unit={unit} mode={isTime(e.entry.dim) ? 'time' : 'reps'} />
                   </div>
@@ -169,7 +169,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
             return (
               <Card key={it.uid} className="p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="display text-[17px] text-ink">{it.name}</div>
+                  <div className="strong text-[17px] text-ink">{it.name}</div>
                   {v > 0 && (
                     <div className="text-right text-[13px] num shrink-0 pt-1">
                       <div className="text-muted font-semibold">
@@ -186,7 +186,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
                     const pr = prSets.has(s.uid);
                     return (
                       <div key={s.uid} className={cx('flex items-center gap-3 h-11 px-3 rounded-[12px]', pr ? 'bg-gold/15' : 'bg-sunk')}>
-                        <span className={cx('w-5 display text-[14px] num', s.warmup ? 'text-info' : s.drop ? 'text-heat' : 'text-dim')} aria-label={s.drop ? 'Drop set' : undefined}>{n}</span>
+                        <span className={cx('w-5 strong text-[14px] num', s.warmup ? 'text-info' : s.drop ? 'text-heat' : 'text-dim')} aria-label={s.drop ? 'Drop set' : undefined}>{n}</span>
                         <span className={cx('flex-1 text-[15px] font-semibold num', pr ? 'text-gold font-bold' : 'text-ink')}>
                           {s.weight && s.weight > 0 ? (
                             <>
@@ -265,11 +265,11 @@ function MilestoneCard({ w, all }: { w: Workout; all: Workout[] }) {
   return (
     <Card className="mt-4 p-4 border-accent/50 flex items-center gap-4">
       <span className="w-16 h-16 rounded-[18px] btn-primary flex items-center justify-center shrink-0">
-        <span className="display text-[26px] num">{m.n}</span>
+        <span className="display-num text-[26px]">{m.n}</span>
       </span>
       <div className="flex-1 min-w-0">
         <div className="text-[13px] font-bold text-accent-ink">Milestone</div>
-        <div className="display text-[20px] text-ink">{ordinal(m.n)} workout</div>
+        <div className="strong text-[20px] text-ink">{ordinal(m.n)} workout</div>
         <div className="text-[13px] text-muted mt-0.5 leading-snug">{m.line}</div>
       </div>
       <IconButton
@@ -316,7 +316,7 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
         {up ? (
           <>
             <div className="text-[13px] font-bold text-accent-ink">New rank</div>
-            <div className="display text-[22px]" style={{ color: rankText(info.to.rank.key) }}>
+            <div className="strong text-[22px]" style={{ color: rankText(info.to.rank.key) }}>
               {info.to.rank.name}
             </div>
           </>
@@ -326,7 +326,7 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
             {info.to.next ? `, ${info.to.toNext} to ${info.to.next.name}` : ''}
           </div>
         )}
-        <div className="display text-[18px] text-ink num mt-0.5">
+        <div className="strong text-[18px] text-ink num mt-0.5">
           +{info.mine.total} <span className="text-[13px] text-muted">XP</span>
         </div>
       </div>
@@ -338,7 +338,7 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
       {sameDay && streak > 0 && (
         <div className="flex flex-col items-center shrink-0">
           <Flame size={28} />
-          <span className="display text-[16px] text-ink num">{streak}</span>
+          <span className="strong text-[16px] text-ink num">{streak}</span>
           <span className="text-[10px] font-semibold text-muted">day streak</span>
         </div>
       )}
@@ -349,7 +349,7 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <Card className="p-4">
-      <div className="display text-[20px] text-ink num">{value}</div>
+      <div className="strong text-[20px] text-ink num">{value}</div>
       <div className="text-[13px] font-medium text-muted mt-1.5">{label}</div>
       {sub && <div className="text-[11px] text-dim num mt-0.5">{sub}</div>}
     </Card>

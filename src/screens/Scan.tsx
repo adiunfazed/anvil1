@@ -6,7 +6,7 @@ import { dayKey } from '../lib/streak';
 import { removeFood, setTargetOverride, useFood, useTargets } from '../store/food';
 import { closeScan, deleteScan, markSeen, POSE_LABEL, retryScan, saveToProgress, useScans, type ScanRecord } from '../store/scans';
 import { useStore } from '../store/store';
-import { Button, Card, Confirm, cx, IconButton, Screen, Sheet, TextInput, toast } from '../ui/kit';
+import { Button, Card, Confirm, cx, IconButton, Screen, Sheet, Skeleton, TextInput, toast } from '../ui/kit';
 import { back } from '../ui/nav';
 import { Flame } from '../ui/ranks';
 import { logFood } from '../ui/reward';
@@ -78,9 +78,15 @@ function ScanBody({ id, close }: { id: string; close: () => void }) {
         {img && <img src={img} alt="Scanned photo" className="w-full max-h-[38vh] object-cover rounded-[18px] bg-sunk" />}
         <div className="mt-4">
           {r.status === 'working' && (
-            <div className="flex items-center gap-3 py-4">
-              <span className="w-6 h-6 rounded-full border-[3px] border-rule-strong border-t-accent animate-spin" />
-              <span className="text-[15px] font-semibold text-ink">Looking at your photo…</span>
+            <div role="status">
+              <div className="text-[15px] font-semibold text-ink py-1">Looking at your photo…</div>
+              {/* the shape of the answer that's on its way */}
+              <Card className="p-4 mt-3" aria-hidden>
+                <Skeleton className="h-6 w-40 rounded-[8px]" />
+                <Skeleton className="h-3.5 w-full rounded-full mt-4" />
+                <Skeleton className="h-3.5 w-11/12 rounded-full mt-2.5" />
+                <Skeleton className="h-3.5 w-2/3 rounded-full mt-2.5" />
+              </Card>
             </div>
           )}
           {r.status === 'queued' && (
@@ -111,7 +117,7 @@ function ScanBody({ id, close }: { id: string; close: () => void }) {
 function Num({ v, unit, label, big }: { v: number; unit: string; label: string; big?: boolean }) {
   return (
     <div>
-      <div className={cx('display text-ink num', big ? 'text-[34px] leading-none' : 'text-[20px]')}>
+      <div className={cx('strong text-ink num', big ? 'text-[34px] leading-none' : 'text-[20px]')}>
         {v.toLocaleString('en-IN')}
         <span className={cx('text-muted ml-0.5', big ? 'text-[15px]' : 'text-[12px]')}>{unit}</span>
       </div>
@@ -130,7 +136,7 @@ function FoodResult({ r, close }: { r: ScanRecord; close: () => void }) {
     <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="display text-[22px] text-ink leading-tight">{f.dish}</div>
+          <div className="strong text-[22px] text-ink leading-tight">{f.dish}</div>
           <div className="text-[14px] text-muted mt-1">
             {f.portion}
             {factor !== 1 && <b className="text-ink"> × {factor}</b>}
@@ -344,7 +350,7 @@ export function FoodDay() {
         <div className="mt-3">
           <div className="flex items-baseline justify-between px-1 mb-1.5">
             <span className="text-[13px] font-semibold text-muted">{today ? 'XP today' : 'XP that day'}</span>
-            <span className="display text-[15px] text-ink num">+{xp.total} XP</span>
+            <span className="strong text-[15px] text-ink num">+{xp.total} XP</span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             <XPChip on={!!xp.protein} label="Protein" xp={FOOD_XP.protein} />
@@ -424,7 +430,7 @@ function Bar({ label, v, target, unit, band }: { label: string; v: number; targe
       <div className="flex items-baseline justify-between">
         <span className="text-[14px] text-muted">{label}</span>
         <span className="num">
-          <b className="display text-[18px] text-ink">{v.toLocaleString('en-IN')}</b>
+          <b className="strong text-[18px] text-ink">{v.toLocaleString('en-IN')}</b>
           <span className="text-[13px] text-muted">
             {target ? ` / ${target.toLocaleString('en-IN')}` : ''} {unit}
           </span>

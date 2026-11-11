@@ -53,7 +53,7 @@ export function TrainTab() {
         <div className="min-w-0">
           <div className="text-[14px] font-medium text-muted">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
           <div className="mt-1 flex items-center gap-2 min-w-0">
-            <span className="display text-[22px] text-ink truncate">{s.profile.name ? `Hey ${s.profile.name}` : 'Hey'}</span>
+            <span className="display text-[28px] text-ink truncate">{s.profile.name ? `Hey ${s.profile.name}` : 'Hey'}</span>
             <StreakChip />
           </div>
         </div>
@@ -157,7 +157,7 @@ function Row({ done, onClick, children }: { done: boolean; onClick: () => void; 
 function Stat({ n, label }: { n: string | number; label: string }) {
   return (
     <span className="flex items-baseline gap-1.5">
-      <span className="display text-[16px] text-ink num">{n}</span>
+      <span className="strong text-[16px] text-ink num">{n}</span>
       <span className="text-[14px] text-muted">{label}</span>
     </span>
   );
@@ -243,16 +243,16 @@ function ThisWeek() {
       <Card className="p-4">
         <div className="flex items-center gap-4">
           <SquareRing frac={week.length / target} size={96} stroke={9} radius={24}>
-            <span className="display text-[22px] text-ink num">{week.length}</span>
+            <span className="strong text-[22px] text-ink num">{week.length}</span>
             <span className="text-[12px] font-semibold text-muted -mt-0.5">of {target}</span>
           </SquareRing>
           <div className="flex-1 grid grid-cols-2 gap-3">
             <div>
-              <div className="display text-[20px] text-ink num">{sets}</div>
+              <div className="strong text-[20px] text-ink num">{sets}</div>
               <div className="text-[13px] text-muted mt-1">sets</div>
             </div>
             <div>
-              <div className="display text-[20px] text-ink num">
+              <div className="strong text-[20px] text-ink num">
                 {fmtVolume(vol, unit)}
                 <span className="text-[15px] text-muted ml-0.5">{unit}</span>
               </div>
@@ -358,7 +358,7 @@ function SwapSheet({ open, onOpenChange, templates, currentId }: { open: boolean
               className={cx('btn w-full flex items-center gap-4 p-4 rounded-[14px] text-left', t.id === currentId ? 'bg-accent/12' : 'bg-sunk')}
             >
               <span className="flex-1 min-w-0">
-                <span className="display block text-[17px] text-ink truncate">{t.name}</span>
+                <span className="strong block text-[17px] text-ink truncate">{t.name}</span>
                 <span className="block text-[14px] text-muted mt-1">
                   {t.items.length} exercises, {sum.sets} sets
                 </span>

@@ -7,7 +7,7 @@ import { addPhoto, deletePhoto, listPhotos, shrink, type Photo } from '../store/
 import { POSE_LABEL, startScan, type Pose } from '../store/scans';
 import { onAuth, type AuthUser } from '../store/sync';
 import { alive, deleteDoc, getState, putDoc, saveProfile, useStore } from '../store/store';
-import { Button, Card, Confirm, Empty, H2, Label, Sheet, TextInput, toast } from '../ui/kit';
+import { Button, Card, Confirm, Empty, H2, Label, Sheet, Skeleton, TextInput, toast, useDelayed } from '../ui/kit';
 import { LineChart } from '../ui/Chart';
 import { back } from '../ui/nav';
 import { setUI, useUI } from '../ui/uiState';
@@ -47,15 +47,15 @@ export function BodyPanel() {
             <>
               <div className="flex items-end justify-between gap-3">
                 <div>
-                  <span className="display text-[34px] text-ink num">{fmtBody(latest.weightKg!, unit)}</span>
-                  <span className="display text-[16px] text-muted ml-1">{unit}</span>
+                  <span className="display-num text-[34px] text-ink">{fmtBody(latest.weightKg!, unit)}</span>
+                  <span className="strong text-[16px] text-muted ml-1">{unit}</span>
                   <div className="text-[13px] text-dim num mt-1">
                     {fmtBody(latest.weightKg!, o)} {o}
                   </div>
                 </div>
                 {weights[1] && (
                   <div className="text-right pb-5">
-                    <div className="display text-[16px] text-ink num">
+                    <div className="strong text-[16px] text-ink num">
                       {latest.weightKg! - weights[1].weightKg! >= 0 ? '+' : '−'}
                       {fmtBody(Math.abs(latest.weightKg! - weights[1].weightKg!), unit)}
                     </div>
@@ -80,7 +80,7 @@ export function BodyPanel() {
             return (
               <Card key={m.key} className="p-4">
                 <Label>{m.label}</Label>
-                <div className="mt-1.5 display text-[20px] text-ink num">
+                <div className="mt-1.5 strong text-[20px] text-ink num">
                   {e ? r1(toLen(e[m.key]!, unit)) : '–'}
                   {e && <span className="text-[12px] text-muted ml-0.5">{lenUnit(unit)}</span>}
                 </div>
@@ -101,7 +101,7 @@ export function BodyPanel() {
             {body.slice(0, 40).map((b) => (
               <button key={b.id} className="btn w-full px-3 py-3 rounded-[14px] flex items-center justify-between text-left active:bg-sunk" onClick={() => setEdit(b)}>
                 <span className="text-[14px] text-muted">{new Date(b.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                <span className="display text-[15px] text-ink num">{b.weightKg ? `${fmtBody(b.weightKg, unit)} ${unit}` : MEAS.filter((m) => b[m.key]).map((m) => m.label).join(', ')}</span>
+                <span className="strong text-[15px] text-ink num">{b.weightKg ? `${fmtBody(b.weightKg, unit)} ${unit}` : MEAS.filter((m) => b[m.key]).map((m) => m.label).join(', ')}</span>
               </button>
             ))}
           </Card>
@@ -168,7 +168,7 @@ function EntryEditor({ open, onOpenChange, entry, date, canDelete }: { open: boo
       >
         <Label className="mb-2">Bodyweight</Label>
         <div className="relative">
-          <TextInput value={w} onChange={setW} inputMode="decimal" placeholder={unit === 'kg' ? '72.5' : '160'} autoFocus label="Bodyweight" className="h-12 display text-[20px] font-semibold num" />
+          <TextInput value={w} onChange={setW} inputMode="decimal" placeholder={unit === 'kg' ? '72.5' : '160'} autoFocus label="Bodyweight" className="h-12 strong text-[20px] font-semibold num" />
           <span className="absolute right-4 top-1/2 -translate-y-1/2 text-muted">{unit}</span>
         </div>
         {w && Number(w) > 0 && (
@@ -194,6 +194,8 @@ function EntryEditor({ open, onOpenChange, entry, date, canDelete }: { open: boo
 
 function Photos() {
   const [photos, setPhotos] = useState<Photo[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const loading = useDelayed(!loaded);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [view, setView] = useState<Photo | null>(null);
   const [del, setDel] = useState(false);
@@ -216,6 +218,7 @@ function Photos() {
         return Object.fromEntries(p.map((x) => [x.id, URL.createObjectURL(x.blob)]));
       });
     } catch {}
+    setLoaded(true);
   };
   useEffect(() => {
     void refresh();
@@ -227,7 +230,7 @@ function Photos() {
     <section>
       <div className="flex items-end justify-between mb-3">
         <div>
-          <h2 className="display text-[17px] text-ink">Photos</h2>
+          <h2 className="strong text-[20px] text-ink">Photos</h2>
           <span className="text-[12px] text-dim flex items-center gap-1 mt-0.5">
             <Lock size={11} /> this phone only
           </span>
@@ -261,6 +264,8 @@ function Photos() {
         <button onClick={() => input.current?.click()} className="btn aspect-[3/4] rounded-[12px] bg-surface text-ink font-semibold flex flex-col items-center justify-center gap-1.5 text-muted text-[13px]">
           <Camera size={20} /> Add
         </button>
+        {/* photos still coming off the phone's storage */}
+        {loading && [0, 1].map((i) => <Skeleton key={i} className="aspect-[3/4] rounded-[12px] fade-in" />)}
         {photos.map((p) => (
           <button key={p.id} onClick={() => setView(p)} className="aspect-[3/4] rounded-[12px] overflow-hidden bg-sunk relative">
             {urls[p.id] && <img src={urls[p.id]} alt={`Progress photo ${p.date}`} className="w-full h-full object-cover" />}

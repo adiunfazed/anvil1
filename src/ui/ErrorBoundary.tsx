@@ -16,7 +16,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (!this.state.error) return this.props.children;
     return (
       <div className="h-[100dvh] flex flex-col items-center justify-center text-center px-8 bg-ground">
-        <div className="display text-[22px] text-ink">Something went wrong</div>
+        <div className="strong text-[22px] text-ink">Something went wrong</div>
         <p className="text-[15px] text-muted mt-2 max-w-[300px]">Your training is saved. Reload to carry on.</p>
         <button onClick={() => location.reload()} className="btn btn-primary mt-6 h-12 px-6 rounded-[14px] font-semibold">
           Reload

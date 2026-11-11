@@ -98,7 +98,7 @@ export function SharedWorkoutSheet() {
               <Link2 size={21} />
             </span>
             <span className="min-w-0">
-              <span className="display block text-[22px] text-ink truncate">{view.t.name}</span>
+              <span className="strong block text-[22px] text-ink truncate">{view.t.name}</span>
               <span className="block text-[14px] text-muted num">
                 {view.t.items.length} exercises · {view.sum.sets} sets · ~{view.sum.minutes} min
               </span>

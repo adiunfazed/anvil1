@@ -50,7 +50,7 @@ export function YouTab() {
         <div className="flex items-center gap-4">
           <Avatar size={44} />
           <div className="flex-1 min-w-0">
-            <div className="display text-[20px] text-ink truncate">{p.name || 'Lifter'}</div>
+            <div className="strong text-[20px] text-ink truncate">{p.name || 'Lifter'}</div>
             <div className="text-[15px] text-muted mt-1 truncate">{[goal, p.daysPerWeek ? `${p.daysPerWeek} days a week` : null].filter(Boolean).join(', ') || 'Add your goal'}</div>
           </div>
         </div>
@@ -175,7 +175,7 @@ export function YouTab() {
 function Mini({ label, value, unit }: { label: string; value: string; unit: string }) {
   return (
     <div className="text-center">
-      <div className="display text-[18px] text-ink num">
+      <div className="strong text-[18px] text-ink num">
         {value}
         {unit && <span className="text-[13px] text-muted ml-0.5">{unit}</span>}
       </div>
@@ -371,7 +371,7 @@ function Settings() {
           <ChevronRight size={20} className="text-dim" />
         </button>
         <Toggle on={st.sound} onChange={(v) => saveSettings({ sound: v })} label="Sounds" detail="Ticks on ± buttons, a ding when rest ends, a cheer on a new record" />
-        <Toggle on={st.haptics} onChange={(v) => saveSettings({ haptics: v })} label="Vibration" detail="Tab switches and rest over. Android only" />
+        <Toggle on={st.haptics} onChange={(v) => saveSettings({ haptics: v })} label="Vibration" detail="Switches, rest over and finished exercises. Android only" />
       </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
@@ -388,7 +388,7 @@ function Settings() {
               <span className="block text-[15px] font-medium text-ink">Sessions a week</span>
               <span className="block text-[13px] text-dim mt-0.5">Set by your split</span>
             </span>
-            <span className="w-12 text-center display text-[16px] text-ink num">{st.schedule.week.filter(Boolean).length}</span>
+            <span className="w-12 text-center strong text-[16px] text-ink num">{st.schedule.week.filter(Boolean).length}</span>
           </div>
         ) : (
           <Stepper label="Sessions a week" value={st.weeklyTarget} min={1} max={7} onChange={(v) => saveSettings({ weeklyTarget: v })} />
@@ -564,11 +564,11 @@ function Stepper({ label, detail, value, min, max, step = 1, fmt = String, onCha
         {detail && <span className="block text-[13px] text-dim mt-0.5">{detail}</span>}
       </span>
       <span className="flex items-center gap-1 shrink-0">
-        <button aria-label={`Less ${label}`} onClick={() => set(value - step)} className="btn w-10 h-10 rounded-full bg-sunk display text-[17px] text-ink disabled:opacity-30" disabled={value <= min}>
+        <button aria-label={`Less ${label}`} onClick={() => set(value - step)} className="btn w-10 h-10 rounded-full bg-sunk strong text-[17px] text-ink disabled:opacity-30" disabled={value <= min}>
           −
         </button>
-        <span className="w-12 text-center display text-[16px] text-ink num">{fmt(value)}</span>
-        <button aria-label={`More ${label}`} onClick={() => set(value + step)} className="btn w-10 h-10 rounded-full bg-sunk display text-[17px] text-ink disabled:opacity-30" disabled={value >= max}>
+        <span className="w-12 text-center strong text-[16px] text-ink num">{fmt(value)}</span>
+        <button aria-label={`More ${label}`} onClick={() => set(value + step)} className="btn w-10 h-10 rounded-full bg-sunk strong text-[17px] text-ink disabled:opacity-30" disabled={value >= max}>
           +
         </button>
       </span>

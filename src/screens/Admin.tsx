@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Ban, Copy, Crown, Download, RefreshCw, Search, ShieldCheck, Smartphone, Monitor } from 'lucide-react';
 import { accountsCsv, adminStats, extendUntil, fmtDate, isPremium, loadAccounts, planText, writeEntitlement, writeNote, ADMIN_EMAIL, type AccountRow, type Entitlement } from '../store/account';
-import { Button, Card, Confirm, cx, IconButton, Label, Screen, Segmented, Sheet, TextInput, toast } from '../ui/kit';
+import { Button, Card, Confirm, cx, IconButton, Label, Screen, Segmented, Sheet, Skeleton, TextInput, toast, useDelayed } from '../ui/kit';
 import { play } from '../ui/sound';
 
 type Filter = 'all' | 'premium' | 'suspended' | 'quiet';
@@ -85,7 +85,7 @@ function Panel({ close }: { close: () => void }) {
           <ArrowLeft size={22} />
         </IconButton>
         <div className="flex-1 min-w-0">
-          <div className="display text-[19px] text-ink flex items-center gap-2">
+          <div className="strong text-[19px] text-ink flex items-center gap-2">
             <ShieldCheck size={18} className="text-accent" /> Admin
           </div>
         </div>
@@ -105,7 +105,7 @@ function Panel({ close }: { close: () => void }) {
             </Button>
           </Card>
         )}
-        {!rows && !err && <div className="py-16 text-center text-[14px] text-dim">Loading users…</div>}
+        {!rows && !err && <UsersLoading />}
 
         {stats && rows && (
           <>
@@ -119,11 +119,11 @@ function Panel({ close }: { close: () => void }) {
             </div>
             <Card className="mt-2 p-4 grid grid-cols-2 gap-3">
               <div>
-                <div className="display text-[20px] text-ink num">{stats.sessions.toLocaleString('en-IN')}</div>
+                <div className="strong text-[20px] text-ink num">{stats.sessions.toLocaleString('en-IN')}</div>
                 <div className="text-[12px] text-muted mt-0.5">Sessions logged, all users</div>
               </div>
               <div>
-                <div className="display text-[20px] text-ink num">{stats.perTrained ?? '—'}</div>
+                <div className="strong text-[20px] text-ink num">{stats.perTrained ?? '—'}</div>
                 <div className="text-[12px] text-muted mt-0.5">Sessions a week, per user who trained</div>
               </div>
             </Card>
@@ -184,10 +184,40 @@ function Panel({ close }: { close: () => void }) {
   );
 }
 
+/** The shape of the stats and the user list while they load. */
+function UsersLoading() {
+  const late = useDelayed(true);
+  return (
+    <div role="status" aria-label="Loading users">
+      <span className="sr-only">Loading users…</span>
+      {late && (
+        <div className="fade-in" aria-hidden>
+          <div className="grid grid-cols-3 gap-2">
+            {[0, 1, 2].map((i) => (
+              <Card key={i} className="px-3 py-3">
+                <Skeleton className="h-6 w-12 rounded-[8px]" />
+                <Skeleton className="h-3 w-16 rounded-full mt-2" />
+              </Card>
+            ))}
+          </div>
+          <Card className="mt-3 px-4">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className={cx('py-3.5', i > 0 && 'border-t border-rule')}>
+                <Skeleton className="h-4 w-40 rounded-full" />
+                <Skeleton className="h-3 w-56 rounded-full mt-2" />
+              </div>
+            ))}
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Stat({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
   return (
     <Card className="px-3 py-3">
-      <div className={cx('display text-[22px] num', accent ? 'text-accent' : 'text-ink')}>{value.toLocaleString('en-IN')}</div>
+      <div className={cx('strong text-[22px] num', accent ? 'text-accent' : 'text-ink')}>{value.toLocaleString('en-IN')}</div>
       <div className="text-[12px] text-muted mt-0.5 leading-tight">{label}</div>
     </Card>
   );

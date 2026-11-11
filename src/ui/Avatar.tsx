@@ -12,7 +12,7 @@ export function Avatar({ size = 40, photo, name, className }: { size?: number; p
   if (src && broken !== src)
     return <img src={src} alt="" width={size} height={size} onError={() => setBroken(src)} className={cx('object-cover shrink-0 bg-sunk', className)} style={style} />;
   return (
-    <span className={cx('btn-primary display flex items-center justify-center shrink-0', className)} style={{ ...style, fontSize: Math.round(size * 0.5) }} aria-hidden>
+    <span className={cx('btn-primary strong flex items-center justify-center shrink-0', className)} style={{ ...style, fontSize: Math.round(size * 0.5) }} aria-hidden>
       {letter}
     </span>
   );

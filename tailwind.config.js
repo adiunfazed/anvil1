@@ -11,7 +11,7 @@ export default {
         accent: t('accent'), 'accent-ink': t('accent-ink'), 'on-accent': t('on-accent'), heat: t('heat'), 'on-heat': t('on-heat'), food: t('food'), water: t('water'), sleep: t('sleep'),
         gold: t('pr-gold'), 'on-gold': t('on-gold'), info: t('info'), danger: t('danger'),
       },
-      fontFamily: { sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', 'sans-serif'] },
+      fontFamily: { sans: ['"Geist Variable"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'] },
       borderRadius: { card: '18px', ctl: '12px' },
       // tints used across the app (Tailwind's default scale has no 8/12/35/45/65)
       opacity: { 8: '0.08', 12: '0.12', 35: '0.35', 45: '0.45', 65: '0.65' },

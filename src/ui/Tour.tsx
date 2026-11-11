@@ -141,10 +141,13 @@ function Spotlight({ i, end }: { i: number; end: (completed: boolean) => void })
       el.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
       settle = window.setTimeout(measure, SETTLE);
     } else measure();
+    // and once more after the screen's own entrance animation has settled
+    const again = window.setTimeout(measure, 460);
     addEventListener('resize', measure);
     addEventListener('scroll', measure, true);
     return () => {
       clearTimeout(settle);
+      clearTimeout(again);
       removeEventListener('resize', measure);
       removeEventListener('scroll', measure, true);
     };

@@ -7,7 +7,7 @@ import type { Experience, Gear, Goal, Theme, Unit } from '../lib/types';
 import { fromDisplay, LB_PER_KG } from '../lib/units';
 import { DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, getState, putDoc, saveProfile, saveSettings, useStore } from '../store/store';
 import { firebaseConfigured, isProfileReady, onAuth, onProfileReady, signInGoogle, authErrorText, type AuthUser } from '../store/sync';
-import { Button, cx, Segmented, TextInput } from '../ui/kit';
+import { Button, cx, Segmented, Skeleton, TextInput, useDelayed } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
 import { setTourState } from '../ui/spotrLive';
 import { openLayer, resetLayers, back } from '../ui/nav';
@@ -47,16 +47,7 @@ export function Onboarding() {
   const next = () => go(ORDER[ORDER.indexOf(step) + 1]);
   const idx = ORDER.indexOf(step);
 
-  if (user && !ready) {
-    return (
-      <Frame>
-        <div className="flex-1 flex flex-col items-center justify-center text-center">
-          <AnvilGlyph size={56} className="text-accent" />
-          <p className="mt-4 text-muted text-[15px] font-medium">Loading your account…</p>
-        </div>
-      </Frame>
-    );
-  }
+  if (user && !ready) return <AccountLoading />;
 
   return (
     <Frame>
@@ -184,6 +175,50 @@ function autoNext(next: () => void) {
   setTimeout(next, 220); // long enough to see the selection land
 }
 
+/**
+ * Signed in and the account is on its way from the server: the shape of the Train screen it opens
+ * on. A load that finishes quickly shows nothing at all, so it never flashes.
+ */
+export function AccountLoading() {
+  const late = useDelayed(true, 250);
+  return (
+    <div className="min-h-[100dvh] max-w-[560px] mx-auto px-4 pt-safe" role="status" aria-label="Loading your account">
+      <span className="sr-only">Loading your account…</span>
+      {late && (
+        <div className="fade-in" aria-hidden>
+          <div className="pt-5 flex items-start justify-between">
+            <div>
+              <Skeleton className="h-3.5 w-36 rounded-full" />
+              <div className="flex items-center gap-2.5 mt-3">
+                <Skeleton className="h-7 w-44 rounded-[10px]" />
+                <Skeleton className="h-8 w-14 rounded-full" />
+              </div>
+            </div>
+            <Skeleton className="h-12 w-11 rounded-[14px]" />
+          </div>
+          <div className="mt-6 rounded-card bg-surface border border-rule p-4">
+            <Skeleton className="h-3.5 w-14 rounded-full" />
+            <Skeleton className="h-7 w-48 rounded-[10px] mt-3" />
+            <Skeleton className="h-3.5 w-56 rounded-full mt-3" />
+            <Skeleton className="h-12 w-full rounded-[14px] mt-5" />
+          </div>
+          <div className="mt-3 rounded-card bg-surface border border-rule px-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className={cx('flex items-center gap-3 py-3.5', i > 0 && 'border-t border-rule')}>
+                <Skeleton className="w-11 h-11 rounded-[12px] shrink-0" />
+                <div className="flex-1">
+                  <Skeleton className="h-4 w-28 rounded-full" />
+                  <Skeleton className="h-3 w-44 rounded-full mt-2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Frame({ children }: { children: React.ReactNode }) {
   return <div className="min-h-[100dvh] max-w-[480px] mx-auto px-4 flex flex-col pt-safe pb-safe">{children}</div>;
 }
@@ -227,7 +262,7 @@ function UnitSample({ unit }: { unit: Unit }) {
   const fmt = (u: Unit) => (u === 'kg' ? '100' : '220.5');
   return (
     <span className="flex flex-col items-end leading-none num mr-1">
-      <span className="display text-[17px] text-ink">
+      <span className="strong text-[17px] text-ink">
         {fmt(unit)}
         <span className="text-[11px] text-muted ml-0.5">{unit}</span>
       </span>
@@ -280,7 +315,7 @@ function DaysStep({ initial, onDone }: { initial: number | null; onDone: (d: num
             aria-pressed={d === n}
             className={cx('btn h-[72px] rounded-[12px] flex flex-col items-center justify-center', d === n ? 'btn-primary' : 'bg-surface text-ink')}
           >
-            <span className="display text-[24px] num">{n}</span>
+            <span className="display-num text-[24px] num">{n}</span>
             <span className={cx('text-[13px] font-semibold mt-1', d === n ? 'text-on-accent/80' : 'text-dim')}>days</span>
           </button>
         ))}
@@ -417,7 +452,7 @@ export function ThemePreview({ theme, selected, onPick }: { theme: Theme; select
       className={cx('btn rounded-[12px] p-3 text-left bg-ground border-2 transition-colors', selected ? 'border-accent' : 'border-rule')}
     >
       <div className="rounded-[14px] bg-surface p-2.5">
-        <div className="display text-[13px] text-ink">Bench Press</div>
+        <div className="strong text-[13px] text-ink">Bench Press</div>
         {[1, 2].map((n) => (
           <div key={n} className="mt-1.5 flex items-center gap-1.5 rounded-[8px] bg-sunk px-1.5 py-1">
             <span className="text-[10px] text-dim w-3 num">{n}</span>
@@ -496,7 +531,7 @@ export function ProgramCard({ p, selected, badge, onPick, inSheet }: { p: Progra
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="display text-[18px] text-ink">{p.name}</span>
+            <span className="strong text-[18px] text-ink">{p.name}</span>
             {badge && <span className="text-[12px] font-bold px-2 py-0.5 rounded-full bg-accent text-on-accent">{badge}</span>}
           </div>
           <div className="text-[15px] text-muted mt-1">{p.blurb}</div>

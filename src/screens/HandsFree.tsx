@@ -243,7 +243,7 @@ function Header({ title, onBack }: { title: string; onBack: () => void }) {
         <button aria-label="Back" onClick={() => (play('select'), onBack())} className="btn w-10 h-10 rounded-full bg-sunk border border-rule text-ink flex items-center justify-center">
           <ArrowLeft size={22} />
         </button>
-        <h1 className="display text-[22px] text-ink px-1">{title}</h1>
+        <h1 className="strong text-[22px] text-ink px-1">{title}</h1>
       </div>
     </div>
   );
@@ -269,7 +269,7 @@ function Stepper({ label, value, min, max, step = 1, fmt = String, onChange }: {
         <button aria-label={`Less ${label}`} disabled={value <= min} onClick={() => set(value - step)} className="btn w-10 h-10 rounded-full bg-sunk text-ink flex items-center justify-center disabled:opacity-30">
           <Minus size={17} strokeWidth={2.6} />
         </button>
-        <span className="w-16 text-center display text-[18px] text-ink num">{fmt(value)}</span>
+        <span className="w-16 text-center strong text-[18px] text-ink num">{fmt(value)}</span>
         <button aria-label={`More ${label}`} disabled={value >= max} onClick={() => set(value + step)} className="btn w-10 h-10 rounded-full bg-sunk text-ink flex items-center justify-center disabled:opacity-30">
           <Plus size={17} strokeWidth={2.6} />
         </button>
@@ -544,7 +544,7 @@ function CameraSets({ plan, owns, onLeave, onClose }: { plan: Plan; owns: boolea
         {status.kind === 'live' && !allDone && resting && rest && (
           <>
             <SquareRing frac={(rest.endsAt - now) / (rest.total * 1000)} size={240} stroke={16} radius={56} track="rgb(255 255 255 / 0.2)">
-              <span className="display text-[64px] text-white num">{left}</span>
+              <span className="display-num text-[64px] text-white num">{left}</span>
               <span className="text-[14px] text-white/80 mt-1">rest</span>
             </SquareRing>
             <div className="mt-5 text-[16px] text-white/90">Set {banked + 1} starts by itself</div>
@@ -558,7 +558,7 @@ function CameraSets({ plan, owns, onLeave, onClose }: { plan: Plan; owns: boolea
         )}
         {status.kind === 'live' && !allDone && !resting && (
           <>
-            <div className="display text-[168px] leading-none text-white num drop-shadow-[0_4px_30px_rgb(0_0_0/0.6)]" aria-live="polite">
+            <div className="display-num text-[168px] leading-none text-white num drop-shadow-[0_4px_30px_rgb(0_0_0/0.6)]" aria-live="polite">
               {value}
             </div>
             <div className="text-[18px] text-white/75 num mt-2">

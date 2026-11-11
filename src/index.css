@@ -1,3 +1,8 @@
+/* Self-hosted variable fonts (bundled and precached, so they work offline). Geist is the text
+   face; Mona Sans is the display face, kept to page titles, big numbers and hero words. */
+@import '@fontsource-variable/geist/wght.css';
+@import '@fontsource-variable/mona-sans/wdth.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -66,39 +71,118 @@
   color-scheme: light;
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
-body {
-  background: rgb(var(--ground));
-  color: rgb(var(--ink));
-  /* the phone's own type: SF Pro on iPhone, Roboto on Android */
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-font-smoothing: antialiased;
-  overscroll-behavior: none;
-  overflow-x: hidden;
-}
-* {
-  -webkit-user-select: none;
-  user-select: none;
-}
-input,
-textarea {
-  -webkit-user-select: text;
-  user-select: text;
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: rgb(var(--ground));
+    color: rgb(var(--ink));
+    font-family: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior: none;
+    overflow-x: hidden;
+  }
+  * {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button,
+  [role='button'] {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+    letter-spacing: -0.01em;
+    position: relative;
+  }
+  /* every tap target is at least 44 × 44: a small control gets an invisible larger hit area,
+     never a larger visible size (larger controls are untouched) */
+  button::after,
+  [role='button']::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2));
+  }
+  /* keyboard focus stays visible (not on text inputs) */
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
 }
 
-/* Headings and the important numbers: same family, heavier and tighter. */
-.display {
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
-}
-.num {
-  font-variant-numeric: tabular-nums;
+@layer components {
+  /* Placeholder shapes while something real is loading: the shape of what's coming, with a slow
+     sheen passing over it. Only shown while data is actually on its way (see useDelayed). */
+  .skeleton {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    background-color: rgb(var(--surface-sunk));
+    border-radius: 8px;
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(var(--ink) / 0.06), transparent);
+    animation: sheen 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  /* Page titles and hero words (rank names, the app's name). Mona Sans, wide and tight. */
+  .display {
+    font-family: 'Mona Sans Variable', 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-stretch: 112%;
+    font-weight: 760;
+    letter-spacing: -0.035em;
+    line-height: 1.04;
+  }
+  /* Big numbers: the rest clock, today's calories, a weight, a rank's XP. */
+  .display-num {
+    font-family: 'Mona Sans Variable', 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-stretch: 105%;
+    font-weight: 620;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    font-variant-numeric: normal; /* Mona Sans' own figures, even inside a tabular row (see below) */
+  }
+  /* A big number that ticks or steps (a timer, a stepper) needs tabular figures so it doesn't
+     jitter. Mona Sans draws its tabular zero with a slash, which reads as "Ø", so these use
+     Geist's tabular figures at the same size and weight. */
+  .display-num.num {
+    font-family: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Section titles, row titles and small figures: Geist, bold and a little tight. */
+  .strong {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* The selected segment of a segmented control: lifted off its track, as on the phone itself. */
@@ -107,20 +191,42 @@ textarea {
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
 }
 
+/* Press feedback: every tappable thing gives a little under the finger and springs back. Uses
+   the `scale` property, so it never fights a control's own transform. */
+.press,
+.btn,
+button,
+[role='button'] {
+  transition: scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 120ms ease, color 120ms ease, background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 200ms ease;
+}
+.press:active:not(:disabled),
+.btn:active:not(:disabled),
+button:active:not(:disabled),
+[role='button']:active {
+  scale: 0.965;
+}
 /* Buttons: flat. The primary one is solid orange, nothing glows. */
-.btn {
-  transition: transform 120ms ease, opacity 120ms ease, background-color 120ms ease;
-}
-.btn:active:not(:disabled) {
-  transform: scale(0.97);
-}
 .btn-primary {
   background-color: rgb(var(--heat));
   color: rgb(var(--on-heat));
 }
 
 .fade-in {
-  animation: fade 160ms ease-out;
+  animation: fade 260ms ease-out;
+}
+/* content entering a screen: fades and rises 8px, once */
+.enter {
+  animation: enter 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 /* a chat message arriving */
 .msg-in {
@@ -145,27 +251,50 @@ textarea {
   }
 }
 .sheet-in {
-  animation: sheet 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: sheet 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* closing: the sheet slides back down and its backdrop fades, quicker than it came */
+.sheet-out {
+  animation: sheet-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+.fade-out {
+  animation: fade-out 220ms ease-in forwards;
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sheen {
+  to {
+    transform: translateX(100%);
+  }
 }
 @keyframes sheet {
   from {
-    transform: translateY(24px);
-    opacity: 0;
+    transform: translateY(100%);
   }
   to {
     transform: none;
-    opacity: 1;
   }
 }
-/* A logged set's tick lands with a short pop — it answers the tap. */
+/* A tick or a finished state pops in: 0.6 → 1.08 → 1 on a spring. */
 .pop {
-  animation: pop 220ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  animation: pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 @keyframes pop {
-  from {
-    transform: scale(0.8);
+  0% {
+    transform: scale(0.6);
   }
-  to {
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
     transform: scale(1);
   }
 }
@@ -181,22 +310,13 @@ textarea {
 .no-scrollbar {
   scrollbar-width: none;
 }
-:focus-visible {
-  outline: 2px solid rgb(var(--accent));
-  outline-offset: 2px;
-}
-input:focus-visible,
-textarea:focus-visible {
-  outline: none;
-}
 @media (prefers-reduced-motion: reduce) {
-  .fade-in,
-  .sheet-in,
-  .msg-in,
-  .pop {
-    animation: none;
-  }
-  .btn:active:not(:disabled) {
-    transform: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }

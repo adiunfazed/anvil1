@@ -166,7 +166,7 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
             onChange={(e) => setName(e.target.value)}
             onBlur={commitName}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            className="display mt-1.5 w-full h-12 px-3.5 rounded-[12px] bg-sunk border-2 border-transparent focus:border-accent text-[20px] text-ink outline-none placeholder:text-dim placeholder:font-semibold"
+            className="strong mt-1.5 w-full h-12 px-3.5 rounded-[12px] bg-sunk border-2 border-transparent focus:border-accent text-[20px] text-ink outline-none placeholder:text-dim placeholder:font-semibold"
           />
           {isNew && !name.trim() && (
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -180,7 +180,7 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
         </Card>
 
         <div className="mt-6 mb-2.5 px-1 flex items-baseline justify-between">
-          <span className="display text-[17px] text-ink">Exercises</span>
+          <span className="strong text-[17px] text-ink">Exercises</span>
           {t.items.length > 0 && (
             <span className="text-[13px] text-muted num">
               {t.items.length} · {sum.sets} sets · ~{sum.minutes} min
@@ -209,7 +209,7 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
               <Card className="p-4 rounded-[14px]">
                 <div className="flex items-start gap-1">
                   <div className="flex-1 min-w-0">
-                    <div className="display text-[17px] text-ink">{ex?.name ?? it.exerciseId}</div>
+                    <div className="strong text-[17px] text-ink">{ex?.name ?? it.exerciseId}</div>
                     <div className="text-[13px] text-dim truncate mt-1">{ex?.muscles.slice(0, 3).join(', ')}</div>
                   </div>
                   <IconButton label="Move up" onClick={() => idx > 0 && setItems((xs) => ([xs[idx - 1], xs[idx]] = [xs[idx], xs[idx - 1]], xs))} className={idx === 0 ? 'opacity-30' : ''}>
@@ -392,7 +392,7 @@ function PlanRow({ n, s, unit, onChange, onRemove }: { n: number; s: PlanSet; un
   const o = other(unit);
   return (
     <div className="mt-2 grid grid-cols-[44px_1fr_1fr_40px] gap-2 items-center">
-      <span className="h-11 display text-[15px] text-dim flex items-center justify-center num">{n}</span>
+      <span className="h-11 strong text-[15px] text-dim flex items-center justify-center num">{n}</span>
       <div className="relative">
         <input
           aria-label={`Set ${n} weight in ${unit}`}
@@ -401,7 +401,7 @@ function PlanRow({ n, s, unit, onChange, onRemove }: { n: number; s: PlanSet; un
           placeholder="–"
           onChange={(e) => setW(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))}
           onBlur={() => onChange({ weight: w === '' ? null : fromDisplay(Number(w), unit) })}
-          className="display w-full h-11 rounded-[14px] bg-sunk border-2 border-transparent focus:border-accent text-center text-[16px] text-ink num outline-none placeholder:text-dim"
+          className="strong w-full h-11 rounded-[14px] bg-sunk border-2 border-transparent focus:border-accent text-center text-[16px] text-ink num outline-none placeholder:text-dim"
         />
         {s.weight !== null && s.weight > 0 && <span className="absolute bottom-1 inset-x-0 text-center text-[10px] font-medium text-dim num pointer-events-none">{fmtWeight(s.weight, o)} {o}</span>}
       </div>
@@ -412,7 +412,7 @@ function PlanRow({ n, s, unit, onChange, onRemove }: { n: number; s: PlanSet; un
         placeholder="–"
         onChange={(e) => setR(e.target.value.replace(/\D/g, '').slice(0, 4))}
         onBlur={() => onChange({ reps: r === '' ? null : Number(r) })}
-        className="display w-full h-11 rounded-[14px] bg-sunk border-2 border-transparent focus:border-accent text-center text-[16px] text-ink num outline-none placeholder:text-dim"
+        className="strong w-full h-11 rounded-[14px] bg-sunk border-2 border-transparent focus:border-accent text-center text-[16px] text-ink num outline-none placeholder:text-dim"
       />
       {onRemove ? (
         <button aria-label={`Remove set ${n}`} onClick={onRemove} className="w-10 h-11 flex items-center justify-center text-dim active:text-danger">
@@ -430,7 +430,7 @@ export function RestSheet({ open, onOpenChange, value, onPick }: { open: boolean
     <Sheet open={open} onOpenChange={onOpenChange} title="Rest between sets">
       <div className="grid grid-cols-3 gap-2">
         {REST_PRESETS.map((r) => (
-          <button key={r} onClick={() => onPick(r)} className={cx('btn h-12 rounded-[12px] display text-[16px] num', r === value ? 'btn-primary' : 'bg-sunk text-ink border-rule')}>
+          <button key={r} onClick={() => onPick(r)} className={cx('btn h-12 rounded-[12px] strong text-[16px] num', r === value ? 'btn-primary' : 'bg-sunk text-ink border-rule')}>
             {fmtSecs(r)}
           </button>
         ))}

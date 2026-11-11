@@ -78,7 +78,7 @@ export function ExerciseSheet() {
                 <Card tone="sunk" key={d} className="p-4 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-[13px] text-muted">{DIM_LABEL[d]}</div>
-                    <Lift kg={e.weight} reps={e.reps} unit={unit} mode={d === 'hold' || d === 'loadedHold' ? 'time' : 'reps'} className="display text-[18px] font-bold text-gold" />
+                    <Lift kg={e.weight} reps={e.reps} unit={unit} mode={d === 'hold' || d === 'loadedHold' ? 'time' : 'reps'} className="strong text-[18px] font-bold text-gold" />
                     {d === 'loaded' && (
                       <div className="text-[12px] text-dim num">
                         est. 1RM {fmtWeight(e.value, unit)} {unit}

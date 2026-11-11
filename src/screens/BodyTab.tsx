@@ -76,7 +76,7 @@ function FoodCard({ today }: { today: string }) {
         </span>
       </button>
       <div className="mt-2 flex items-baseline gap-1.5 num">
-        <span className="display text-[34px] leading-none text-ink">{en(t.kcal)}</span>
+        <span className="display-num text-[34px] leading-none text-ink">{en(t.kcal)}</span>
         <span className="text-[14px] text-muted">{goal.kcal ? `/ ${en(goal.kcal)} kcal` : 'kcal'}</span>
       </div>
       {goal.kcal ? <Track frac={t.kcal / goal.kcal} tone={over ? 'danger' : 'food'} className="mt-3" /> : null}
@@ -213,7 +213,7 @@ function WaterCard({ today }: { today: string }) {
         </button>
       </div>
       <div className="mt-2 flex items-baseline gap-1.5 num">
-        <span className="display text-[34px] leading-none text-ink">{fmtWater(ml)}</span>
+        <span className="display-num text-[34px] leading-none text-ink">{fmtWater(ml)}</span>
         <span className="text-[14px] text-muted">of {fmtWater(target)}</span>
       </div>
       <div className="mt-3 flex gap-1" aria-hidden>
@@ -269,7 +269,7 @@ function WaterGoalSheet({ open, onOpenChange, today }: { open: boolean; onOpenCh
         <button aria-label="250 ml less" onClick={() => step(-250)} className="btn w-14 h-14 rounded-full bg-sunk border border-rule text-ink flex items-center justify-center">
           <Minus size={22} strokeWidth={2.4} />
         </button>
-        <div className="display text-[40px] leading-none text-ink num" aria-live="polite">
+        <div className="display-num text-[40px] leading-none text-ink num" aria-live="polite">
           {fmtWater(v)}
         </div>
         <button aria-label="250 ml more" onClick={() => step(250)} className="btn w-14 h-14 rounded-full bg-sunk border border-rule text-ink flex items-center justify-center">
@@ -299,7 +299,7 @@ function SleepCard({ today }: { today: string }) {
         <span className="text-[13px] text-dim">{sum.avg !== null ? `7-night average ${fmtSleep(sum.avg)}` : 'Aim for 7–9 h'}</span>
       </div>
       <div className="mt-2 flex items-baseline gap-1.5 num">
-        <span className="display text-[34px] leading-none text-ink">{sum.lastNight !== null ? fmtSleep(sum.lastNight) : '—'}</span>
+        <span className="display-num text-[34px] leading-none text-ink">{sum.lastNight !== null ? fmtSleep(sum.lastNight) : '—'}</span>
         <span className="text-[14px] text-muted">last night</span>
       </div>
       {sum.logged > 0 && (
@@ -394,7 +394,7 @@ function SleepSheet({ open, onOpenChange, date, current, fallback }: { open: boo
             <span className="flex items-center gap-1.5 text-[12px] font-semibold text-muted">
               {k === 'bed' ? <Moon size={13} className="text-sleep" /> : <Sun size={13} className="text-sleep" />} {label}
             </span>
-            <span className="block display text-[19px] text-ink num mt-0.5">{fmtClock(t)}</span>
+            <span className="block strong text-[19px] text-ink num mt-0.5">{fmtClock(t)}</span>
           </button>
         ))}
       </div>
@@ -409,7 +409,7 @@ function SleepSheet({ open, onOpenChange, date, current, fallback }: { open: boo
           onRelease={step === 'bed' ? toWake : undefined}
         />
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center" aria-live="polite">
-          <span className="display text-[30px] leading-none text-ink num">{fmtSleep(hours)}</span>
+          <span className="display-num text-[30px] leading-none text-ink num">{fmtSleep(hours)}</span>
           <span className={cx('text-[12px] mt-1.5 max-w-[140px]', ok && hours >= SLEEP_MIN && hours <= 9 ? 'text-muted' : 'text-dim')}>
             {!ok ? 'Check the two times' : hours < SLEEP_MIN ? 'Under 7 h: recovery suffers' : hours <= 9 ? 'In the 7–9 h range' : 'More than 9 h'}
           </span>
@@ -640,7 +640,7 @@ function AmountSheet({ food, onClose, onLog, saved }: { food: Food | null; onClo
           <Minus size={22} strokeWidth={2.4} />
         </button>
         <div className="text-center min-w-0" aria-live="polite">
-          <div className="display text-[30px] leading-tight text-ink num">{portion}</div>
+          <div className="display-num text-[30px] leading-tight text-ink num">{portion}</div>
           {mode === 'unit' && food.unit && <div className="text-[13px] text-muted mt-1 num">{Math.round(grams)} g</div>}
         </div>
         <button aria-label="More" onClick={() => step(1)} className="btn w-14 h-14 rounded-full bg-sunk border border-rule text-ink flex items-center justify-center">
@@ -655,7 +655,7 @@ function AmountSheet({ food, onClose, onLog, saved }: { food: Food | null; onClo
           ['fat', `${v.fat} g`],
         ].map(([l, x]) => (
           <div key={l as string}>
-            <div className={cx('display text-ink', l === 'kcal' ? 'text-[20px]' : 'text-[17px]')}>{typeof x === 'number' ? en(x) : x}</div>
+            <div className={cx('strong text-ink', l === 'kcal' ? 'text-[20px]' : 'text-[17px]')}>{typeof x === 'number' ? en(x) : x}</div>
             <div className="text-[11.5px] text-muted mt-0.5">{l}</div>
           </div>
         ))}

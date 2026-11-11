@@ -28,12 +28,7 @@ export function SleepClock({ value, onChange, onRelease, from, kind, label }: { 
     let a = Math.atan2(y, x) + Math.PI / 2; // 0 at top, clockwise
     if (a < 0) a += Math.PI * 2;
     const next = snap((a / (Math.PI * 2)) * 1440);
-    if (next !== value) {
-      onChange(next);
-      try {
-        navigator.vibrate?.(4);
-      } catch {}
-    }
+    if (next !== value) onChange(next);
   };
   const down = (e: PointerEvent) => {
     // only presses on or near the ring move the time; the middle and the corners do nothing

@@ -236,8 +236,8 @@ export function play(s: Sfx, opts: { force?: boolean } = {}) {
   } catch {}
 }
 
-/** A short buzz when switching between the four tabs (Android; iPhones have no vibration API). */
-export function navHaptic() {
+/** A light tap when a switch is flipped (Android; iPhones have no vibration API). */
+export function tapHaptic() {
   if (!getState().settings.haptics) return;
   try {
     navigator.vibrate?.(8);

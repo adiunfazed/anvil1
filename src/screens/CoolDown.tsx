@@ -422,7 +422,7 @@ function GuidedRun({
             <div className="flex items-baseline justify-center gap-2" aria-live="polite">
               {pulse ? (
                 <>
-                  <span className={cx('display text-[52px] leading-none num w-[1.3em] text-right', pulse.squeeze ? 'text-accent-ink' : 'text-muted')}>{pulse.secs}</span>
+                  <span className={cx('display-num text-[52px] leading-none num w-[1.3em] text-right', pulse.squeeze ? 'text-accent-ink' : 'text-muted')}>{pulse.secs}</span>
                   <span className="flex flex-col items-start leading-tight">
                     <span className={cx('text-[20px] font-bold', pulse.squeeze ? 'text-accent-ink' : 'text-muted')}>{pulse.squeeze ? 'Squeeze' : 'Relax'}</span>
                     <span className="text-[13px] font-semibold text-muted num">{t.paused ? 'paused' : `rep ${pulse.rep} of ${pulse.reps}`}</span>
@@ -430,7 +430,7 @@ function GuidedRun({
                 </>
               ) : (
                 <>
-                  <span className="display text-[52px] leading-none text-ink num">{clock}</span>
+                  <span className="display-num text-[52px] leading-none text-ink num">{clock}</span>
                   <span className="text-[13px] font-semibold text-muted">{t.paused ? 'paused' : holding ? (secs >= 60 ? 'min' : 'sec') : 'get set'}</span>
                 </>
               )}

@@ -6,7 +6,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { getState, useStore } from './store/store';
 import { Button, cx, toast, Toaster } from './ui/kit';
 import { installBack } from './ui/nav';
-import { navHaptic, play, unlockAudio } from './ui/sound';
+import { play, unlockAudio } from './ui/sound';
 import { getUI, setUI, useUI, type Tab } from './ui/uiState';
 import { Onboarding } from './screens/Onboarding';
 import { TrainTab } from './screens/Train';
@@ -108,7 +108,7 @@ function Shell() {
   return (
     <div className="h-[100dvh] flex flex-col max-w-[560px] mx-auto">
       <main ref={main} className="flex-1 overflow-y-auto overflow-x-hidden pt-safe">
-        <div key={tab} className="fade-in pb-24">
+        <div key={tab} className="enter pb-24">
           {tab === 'train' && <TrainTab />}
           {tab === 'workouts' && <WorkoutsTab />}
           {tab === 'body' && <BodyTab />}
@@ -171,7 +171,7 @@ function TabBar() {
               <span className="relative w-2.5 h-2.5 rounded-full bg-accent" />
             </span>
             <span className="flex-1 min-w-0 text-[15px] font-semibold text-ink truncate">{active.name}</span>
-            <span className="display text-[15px] text-muted num">{fmtDuration(now - active.startedAt)}</span>
+            <span className="strong text-[15px] text-muted num">{fmtDuration(now - active.startedAt)}</span>
             <span className="h-10 px-4 rounded-[12px] btn-primary text-[14px] font-bold flex items-center">Resume</span>
           </button>
         </div>
@@ -184,10 +184,7 @@ function TabBar() {
               key={key}
               data-tour={`tab-${key}`}
               aria-current={on ? 'page' : undefined}
-              onClick={() => {
-                if (!on) navHaptic();
-                setUI({ tab: key });
-              }}
+              onClick={() => setUI({ tab: key })}
               className={cx('flex flex-col items-center justify-center gap-1 text-[11px] transition-colors', on ? 'text-ink font-bold' : 'text-dim font-medium')}
             >
               <span className={on ? 'text-accent' : ''}>

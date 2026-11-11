@@ -48,7 +48,7 @@ export function StreakChip() {
       className={cx('btn h-8 pl-1.5 pr-2.5 rounded-full inline-flex items-center gap-1 border', streak.current ? 'border-accent/40 bg-accent/10' : 'border-rule bg-sunk')}
     >
       <Flame size={19} lit={lit || (streak.current > 0 && streak.today === 'rest')} className={lit ? '' : 'text-dim'} />
-      <span className={cx('display text-[15px] num', streak.current ? 'text-ink' : 'text-muted')}>{streak.current}</span>
+      <span className={cx('strong text-[15px] num', streak.current ? 'text-ink' : 'text-muted')}>{streak.current}</span>
     </button>
   );
 }
@@ -85,7 +85,7 @@ export function StreakSheet() {
       <div className="flex items-center gap-4">
         <Flame size={56} lit={streak.current > 0} className="text-dim shrink-0" />
         <div>
-          <div className="display text-[40px] leading-none text-ink num">
+          <div className="display-num text-[40px] leading-none text-ink">
             {streak.current}
             <span className="text-[16px] text-muted ml-1.5">{streak.current === 1 ? 'day' : 'days'}</span>
           </div>
@@ -209,7 +209,7 @@ export function RankSheet() {
           {rank.rank.name}
         </div>
         <p className="text-[14px] text-muted mt-1 max-w-[300px]">{rank.rank.line}</p>
-        <div className="display text-[18px] text-ink num mt-3">
+        <div className="strong text-[18px] text-ink num mt-3">
           {rank.points.toLocaleString('en-IN')} <span className="text-[13px] text-muted">XP</span>
         </div>
       </div>
@@ -273,7 +273,7 @@ export function RankSheet() {
               <span className="text-dim text-[12px]">
                 {p.session} + {p.sets} sets{p.records ? ` + ${p.records} records` : ''}
               </span>
-              <span className="display text-ink num">+{p.total}</span>
+              <span className="strong text-ink num">+{p.total}</span>
             </div>
           ))}
         </div>
