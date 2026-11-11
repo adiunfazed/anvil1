@@ -22,6 +22,9 @@
   --accent-ink: 255 255 255;
   --on-accent: 0 0 0;
   --heat: 255 99 36;
+  /* app tour: the dim around the lit control, and its ring */
+  --tour-dim: rgba(0, 0, 0, 0.8);
+  --tour-ring: rgba(255, 255, 255, 0.35);
   --on-heat: 255 255 255;
   --food: 48 209 88;
   --water: 10 132 255;
@@ -48,6 +51,8 @@
   --accent-ink: 0 0 0;
   --on-accent: 255 255 255;
   --heat: 232 76 18;
+  --tour-dim: rgba(12, 12, 14, 0.62);
+  --tour-ring: rgba(255, 255, 255, 0.9);
   --on-heat: 255 255 255;
   --food: 36 138 61;
   --water: 0 122 255;

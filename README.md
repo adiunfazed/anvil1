@@ -214,14 +214,23 @@ Inside a workout (warm-up, sets and cool-down), Spotr waits tucked half off the 
 - The conversation is kept for the workout on this device (it survives a reload) and starts fresh with the next one. The phone's back button, tapping outside and ✕ close it.
 - The worker's rules have one extra paragraph for in-workout answers. Redeploying the worker is optional: the live block already carries the same instructions.
 
-## The tour
+## The app tour
 
-Spotr walks you through ANVIL in 12 short steps (`src/ui/Tour.tsx`): the four tabs, today's session, the streak and shields, XP and ranks, Hands-free / Stretch / Detail work, the week, workouts and split, food, water and sleep, settings, and Spotr itself. Each step opens the right tab, scrolls the part into view and lights it up with an orange outline while the rest of the screen dims; Spotr's card sits on the roomier side of it with a face to match. The light glides from one part to the next and follows scrolling. Back, Next, Skip, the arrow keys, Escape and the phone's back button all work; with reduced motion nothing glides. Parts are marked in the screens with `data-tour="…"`.
+A spotlight tour (`src/ui/Tour.tsx`): the screen dims and one real control at a time stays lit, with Spotr beside it in a small card saying what it does.
 
-- **New users** get it automatically right after setting up (once anything that opened after setup, like the split wizard, is closed).
-- **Everyone else** is offered it once by the floating Spotr ("New here, or curious what ANVIL can do?").
-- **Any time:** Spotr panel → **Show me around**, You → Settings → **Take the tour**, or ask in chat ("show me around", "how does this app work", "app overview"). Chat answers that itself, without the coach server, with a **Start the tour** button.
-- Finishing it makes Spotr celebrate. Taken or skipped, it's remembered on this device (`anvil:tour`).
+- **Spotlight:** a single box over the control marked `data-tour="…"`, with 8px padding, the control's own corner radius plus 8 (never more than half its height, so pills stay pills), a 1.5px ring, and everything else dimmed by its `box-shadow: 0 0 0 200vmax`. The dim and ring colours are `--tour-dim` / `--tour-ring` in `index.css`: black at 80% with a 35% white ring in dark, `rgb(12 12 14 / 0.62)` with a 90% white ring in light. It glides to the next control in 500ms (ease-out); with reduced motion it jumps.
+- **While it's open** nothing underneath can be tapped (a transparent layer catches taps) and the page can't scroll. A control that isn't on screen is skipped; one that's off screen is scrolled into view first (never the tab bar) and measured after ~380ms, and again on scroll and resize.
+- **Card:** at most 420px wide, 16px from the edges, 14px below the control when there's room (230px), else 14px above; on a small phone where neither fits, it sits at the bottom. Spotr's face with a fitting mood, a title, one or two sentences, step dots (the current one wider), Skip, and Next ("Got it" on the last step).
+- **When:** once per device, about a second after the Train screen first opens after setup, when nothing else is open (`anvil:tour` in localStorage). Replay: You → Settings → **App tour** (it goes to Train first), Spotr's **Show me around**, or asking in chat. People who never had it are offered it once by the floating Spotr.
+- **Closing:** Skip, Got it, Escape and the phone's back button (through the app's back handling, so back closes the tour first). It's a `role="dialog"`, `aria-modal`, labelled "App tour"; focus moves onto the card and Tab stays inside it.
+
+| # | Control | Title | Text |
+|---|---|---|---|
+| 1 | Today card | Today's workout | Start workout opens today's workout from your split, set by set. On a rest day it suggests mobility, and you can still train. |
+| 2 | Streak chip | Your streak | Days in a row you've kept your plan. A workout counts with at least 3 working sets, and planned rest days don't break it. |
+| 3 | Rank | Your rank | Finished workouts, sets and new records earn XP, and so do logged food and stretching. Tap to see every rank. |
+| 4 | Body tab | Food, water and sleep | Log meals, water and last night's sleep in the Body tab. Your weight and progress photos are there too. |
+| 5 | Floating Spotr | That's me, Spotr | Tap me for tips on your training, food and recovery, or to chat. Drag me anywhere on the screen. |
 
 ## Spotr chat (free: Groq + Cloudflare Worker)
 

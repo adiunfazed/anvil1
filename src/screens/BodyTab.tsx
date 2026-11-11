@@ -40,14 +40,10 @@ export function BodyTab() {
         {seg === 'today' ? (
           <>
             <div className="flex flex-col gap-3">
-              <div data-tour="food">
-                <FoodCard today={today} />
-              </div>
+              <FoodCard today={today} />
               <Scans />
-              <div data-tour="water" className="flex flex-col gap-3">
-                <WaterCard today={today} />
-                <SleepCard today={today} />
-              </div>
+              <WaterCard today={today} />
+              <SleepCard today={today} />
             </div>
             <p className="text-[12px] text-dim mt-5 px-1 leading-snug">Food, water and sleep are kept on this phone and included in your backup. Photo values are estimates.</p>
           </>

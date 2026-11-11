@@ -40,9 +40,7 @@ export function WorkoutsTab() {
       >
         Workouts
       </PageTitle>
-      <div data-tour="workouts">
-        <Segmented value={seg} onChange={(v) => setUI({ workoutsSeg: v })} options={[{ value: 'workouts', label: 'My workouts' }, { value: 'plan', label: 'My split' }, { value: 'history', label: 'History' }]} />
-      </div>
+      <Segmented value={seg} onChange={(v) => setUI({ workoutsSeg: v })} options={[{ value: 'workouts', label: 'My workouts' }, { value: 'plan', label: 'My split' }, { value: 'history', label: 'History' }]} />
       <div className="mt-5">
         {seg === 'workouts' && <TemplateList />}
         {seg === 'plan' && <SplitEditor />}

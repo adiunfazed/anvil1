@@ -248,7 +248,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
       )}
       <button
         aria-label={insight ? 'Spotr, you have a tip' : 'Spotr'}
-        className="fixed z-[41] flex items-center justify-center touch-none select-none [filter:drop-shadow(0_8px_14px_rgb(0_0_0/0.35))]"
+        className="fixed z-[41] rounded-full flex items-center justify-center touch-none select-none [filter:drop-shadow(0_8px_14px_rgb(0_0_0/0.35))]"
         style={{ width: size, height: size, left, right, bottom: drag ? bottom : `calc(${bottom}px + env(safe-area-inset-bottom))`, transition: drag ? 'none' : 'left 200ms, right 200ms, bottom 200ms' }}
         onPointerDown={(e) => {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -368,7 +368,7 @@ function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-[15px] font-bold text-ink">Show me around</span>
-          <span className="block text-[12.5px] text-muted leading-tight">A one-minute tour of ANVIL’s main features</span>
+          <span className="block text-[12.5px] text-muted leading-tight">A short tour of the main controls</span>
         </span>
         <ChevronRight size={18} className="text-dim shrink-0" />
       </button>
@@ -533,7 +533,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
       setTyping(false);
       setPhase(null);
       setAfter([['excited', 2800]]);
-      setMsgs((m) => [...m, { role: 'assistant', text: 'Happy to. I’ll walk you through the main parts of ANVIL, one at a time. It takes about a minute.', replies: [TOUR_REPLY] }]);
+      setMsgs((m) => [...m, { role: 'assistant', text: 'Happy to. I’ll light up the main controls one at a time and say what each one does.', replies: [TOUR_REPLY] }]);
       play('tick');
       return;
     }

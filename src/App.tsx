@@ -162,7 +162,7 @@ function TabBar() {
   const active = useStore((s) => s.active);
   const now = useNow(!!active, 1000);
   return (
-    <nav className="shrink-0 bg-ground pb-safe" aria-label="Main" data-tour="tabs">
+    <nav className="shrink-0 bg-ground pb-safe" aria-label="Main">
       {active && tab !== 'train' && (
         <div className="px-3 pt-2">
           <button onClick={() => (play('select'), setUI({ runner: true }))} className="btn w-full h-11 pl-4 pr-2 rounded-[14px] bg-surface flex items-center gap-3 text-left">
@@ -182,6 +182,7 @@ function TabBar() {
           return (
             <button
               key={key}
+              data-tour={`tab-${key}`}
               aria-current={on ? 'page' : undefined}
               onClick={() => {
                 if (!on) navHaptic();

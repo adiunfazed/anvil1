@@ -101,9 +101,7 @@ export function TrainTab() {
       </div>
 
       <CoolDownNudge />
-      <div data-tour="tools">
-        <ToolsCard />
-      </div>
+      <ToolsCard />
       <ThisWeek />
       <MyWorkouts templates={templates} todayId={todayT?.id ?? null} />
       <StreakSheet />
@@ -240,7 +238,7 @@ function ThisWeek() {
   const todayIdx = mondayIndex(now);
   const target = s.settings.weeklyTarget;
   return (
-    <section className="mt-8" data-tour="week">
+    <section className="mt-8">
       <H2 right={streak > 1 ? <span className="text-[14px] font-semibold text-accent-ink num">{streak} weeks in a row</span> : undefined}>This week</H2>
       <Card className="p-4">
         <div className="flex items-center gap-4">

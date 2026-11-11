@@ -346,23 +346,21 @@ function Settings() {
   return (
     <section className="mt-8">
       <H2>Settings</H2>
-      <div data-tour="settings">
-        <Card className="p-4 flex flex-col gap-4">
-          <div>
-            <Label className="mb-2">Look</Label>
-            <Segmented value={st.theme} onChange={(t) => saveSettings({ theme: t })} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} />
-          </div>
-          <div>
-            <Label className="mb-2">Weights in</Label>
-            <Segmented
-              value={unit}
-              onChange={(u: Unit) => u !== unit && saveSettings({ unit: u, plates: u === 'kg' ? DEFAULT_PLATES_KG : DEFAULT_PLATES_LB, barKg: u === 'kg' ? 20 : 45 / LB_PER_KG })}
-              options={[{ value: 'kg', label: 'Kilograms' }, { value: 'lb', label: 'Pounds' }]}
-            />
-            <p className="text-[13px] text-dim mt-2">The other unit always shows smaller underneath.</p>
-          </div>
-        </Card>
-      </div>
+      <Card className="p-4 flex flex-col gap-4">
+        <div>
+          <Label className="mb-2">Look</Label>
+          <Segmented value={st.theme} onChange={(t) => saveSettings({ theme: t })} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} />
+        </div>
+        <div>
+          <Label className="mb-2">Weights in</Label>
+          <Segmented
+            value={unit}
+            onChange={(u: Unit) => u !== unit && saveSettings({ unit: u, plates: u === 'kg' ? DEFAULT_PLATES_KG : DEFAULT_PLATES_LB, barKg: u === 'kg' ? 20 : 45 / LB_PER_KG })}
+            options={[{ value: 'kg', label: 'Kilograms' }, { value: 'lb', label: 'Pounds' }]}
+          />
+          <p className="text-[13px] text-dim mt-2">The other unit always shows smaller underneath.</p>
+        </div>
+      </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
         <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), setRemind(true))}>
@@ -413,8 +411,8 @@ function Settings() {
         <button className="w-full flex items-center gap-3 min-h-[60px] py-2 text-left" onClick={() => (play('select'), startTour())}>
           <SpotrFace size={34} className="shrink-0 -ml-1" />
           <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-medium text-ink">Take the tour</span>
-            <span className="block text-[13px] text-dim mt-0.5">Spotr walks you through ANVIL’s main features</span>
+            <span className="block text-[15px] font-medium text-ink">App tour</span>
+            <span className="block text-[13px] text-dim mt-0.5">Spotr shows you the main controls</span>
           </span>
           <ChevronRight size={20} className="text-dim" />
         </button>
