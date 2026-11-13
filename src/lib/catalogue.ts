@@ -291,6 +291,70 @@ const ROWS: Row[] = [
   ['Wall Ball', 'Full body', 'Quads·Shoulders·Cardio', 'W', 75, 'wall balls', 'Squat deep, throw to the target.'],
   ['Devil Press', 'Full body', 'Full body', 'D', 90, 'devils press', 'Burpee on the dumbbells, swing them overhead.'],
   ['Medicine Ball Slam', 'Full body', 'Core·Lats·Shoulders', 'W', 60, 'ball slam,slam ball', 'Reach high, slam with the whole body.'],
+
+  // ---------- More of what people train (6.0) ----------
+  // Chest
+  ['Dumbbell Squeeze Press', 'Chest', 'Chest·Triceps', 'D', 90, 'squeeze press,crush press', 'Press the dumbbells together hard the whole rep.'],
+  ['Cable Chest Press', 'Chest', 'Chest·Triceps·Front delts', 'C', 90, 'standing cable press,cable press', 'Stagger the feet, press forward and slightly together.'],
+  ['Plate-Loaded Chest Press', 'Chest', 'Chest·Triceps·Front delts', 'M', 120, 'hammer strength chest press,plate loaded press', 'Handles at mid-chest, press without the shoulders rolling forward.'],
+  ['Dumbbell Floor Press', 'Chest', 'Chest·Triceps', 'D', 90, 'db floor press', 'Upper arms rest on the floor for a beat, then press.'],
+  ['Assisted Dip', 'Chest', 'Lower chest·Triceps·Front delts', 'M', 90, 'assisted dip machine,machine dip', 'More assistance weight makes it easier. Lower until the shoulders are level with the elbows.'],
+  // Back and lats
+  ['Snatch-Grip Deadlift', 'Back', 'Upper back·Lower back·Glutes·Hamstrings', 'B', 180, 'wide grip deadlift', 'Very wide grip, hips lower than a normal deadlift, chest up.'],
+  ['Deficit Deadlift', 'Back', 'Lower back·Glutes·Hamstrings·Quads', 'B', 180, 'deficit pull', 'Stand on a 2–5 cm plate. Same setup as a deadlift, longer pull.'],
+  ['Smith Machine Row', 'Back', 'Upper back·Lats·Rear delts·Biceps', 'M', 90, 'smith row', 'Hinge to about 45° and pull the bar to the belly button.'],
+  ['Cable Shrug', 'Back', 'Traps', 'C', 60, 'cable shrugs', 'Shoulders straight up to the ears, pause, lower slowly.'],
+  ['Machine Shrug', 'Back', 'Traps', 'M', 60, 'shrug machine', 'Straight up and down, no rolling the shoulders.'],
+  ['Reverse Hyperextension', 'Back', 'Lower back·Glutes·Hamstrings', 'M', 90, 'reverse hyper', 'Hips on the pad edge, swing the legs up to body level with the glutes.'],
+  ['Wide-Grip Pull-Up', 'Lats', 'Lats·Upper back·Biceps', 'W', 120, 'wide pull up,wide grip pullup', 'Hands well outside the shoulders, pull the chest toward the bar.'],
+  ['Machine Pullover', 'Lats', 'Lats·Chest', 'M', 75, 'pullover machine', 'Arms nearly straight, sweep the pad down to the stomach.'],
+  ['Scapular Pull-Up', 'Lats', 'Lats·Lower traps', 'W', 60, 'scap pull up,scapula pull', 'From a dead hang, pull the shoulder blades down without bending the arms.'],
+  // Shoulders
+  ['Cable Y-Raise', 'Shoulders', 'Side delts·Lower traps', 'C', 60, 'cable y raise', 'Cross the cables, raise the hands up and out into a Y.'],
+  ['Dumbbell Upright Row', 'Shoulders', 'Side delts·Traps', 'D', 75, 'db upright row', 'Pull the elbows up to shoulder height, not higher.'],
+  ['Band Pull-Apart', 'Shoulders', 'Rear delts·Upper back', 'W', 45, 'pull apart,band pull apart', 'Arms straight at shoulder height, pull the band to the chest.'],
+  // Arms
+  ['Cable Preacher Curl', 'Biceps', 'Biceps', 'C', 60, 'preacher cable curl', 'Upper arms flat on the pad, curl without lifting the elbows.'],
+  ['Machine Bicep Curl', 'Biceps', 'Biceps', 'M', 60, 'biceps curl machine,machine curl', 'Elbows on the pad’s pivot line, squeeze at the top.'],
+  ['Cross-Body Hammer Curl', 'Biceps', 'Brachialis·Biceps·Forearms', 'D', 60, 'cross body curl,pinwheel curl', 'Thumb up, curl toward the opposite shoulder.'],
+  ['Incline Hammer Curl', 'Biceps', 'Brachialis·Biceps', 'D', 60, 'incline neutral curl', 'Arms hang behind the body on the incline, thumbs up.'],
+  ['Single-Arm Cable Pushdown', 'Triceps', 'Triceps', 'C', 60, 'one arm pushdown,single arm pushdown', 'Elbow pinned to the side, straighten the arm fully.'],
+  ['Cable Skull Crusher', 'Triceps', 'Triceps', 'C', 60, 'cable lying extension', 'Lie facing away from the low pulley, bend only at the elbows.'],
+  // Legs and glutes
+  ['Smith Machine Split Squat', 'Legs', 'Quads·Glutes', 'M', 90, 'smith split squat', 'Front foot forward of the bar, drop the back knee straight down.'],
+  ['Curtsy Lunge', 'Glutes', 'Glutes·Quads·Adductors', 'D', 75, 'curtsey lunge', 'Step back and across behind the front leg, hips square.'],
+  ['Lateral Lunge', 'Legs', 'Adductors·Quads·Glutes', 'D', 75, 'side lunge', 'Step wide, sit back into one hip, the other leg stays straight.'],
+  ['Glute-Ham Raise', 'Legs', 'Hamstrings·Glutes·Calves', 'M', 120, 'ghr,glute ham raise', 'Knees on the pad, lower the body forward and pull back up with the hamstrings.'],
+  ['Zercher Squat', 'Legs', 'Quads·Glutes·Upper back·Core', 'B', 150, 'zercher', 'Bar in the crooks of the elbows, stay tall as you squat.'],
+  ['Overhead Squat', 'Legs', 'Quads·Glutes·Shoulders·Core', 'B', 150, 'ohs', 'Bar locked out overhead with a wide grip, squat keeping it over the midfoot.'],
+  ['Landmine Squat', 'Legs', 'Quads·Glutes', 'B', 90, 'landmine goblet squat', 'Hold the bar end at the chest, sit straight down.'],
+  ['Reverse Nordic', 'Legs', 'Quads', 'W', 75, 'reverse nordic curl', 'Kneel tall and lean back as one straight line from knees to head.'],
+  ['Smith Machine Romanian Deadlift', 'Legs', 'Hamstrings·Glutes', 'M', 120, 'smith rdl', 'Hips go straight back, bar slides down the thighs.'],
+  ['B-Stance Hip Thrust', 'Glutes', 'Glutes·Hamstrings', 'B', 90, 'b stance hip thrust,kickstand hip thrust', 'Most of the weight on the front leg, the back toes only balance.'],
+  ['Glute Kickback Machine', 'Glutes', 'Glutes', 'M', 60, 'kickback machine,glute kickback machine', 'Push the pad back with the heel, don’t arch the lower back.'],
+  ['Smith Machine Hip Thrust', 'Glutes', 'Glutes·Hamstrings', 'M', 90, 'smith hip thrust', 'Upper back on the bench, drive the hips up until the body is flat.'],
+  ['Clamshell', 'Glutes', 'Glutes', 'W', 45, 'clam,clams', 'Lie on your side, knees bent, open the top knee without rolling back.'],
+  ['Fire Hydrant', 'Glutes', 'Glutes', 'W', 45, 'fire hydrants', 'On hands and knees, lift one bent leg out to the side.'],
+  ['Seated Dumbbell Calf Raise', 'Calves', 'Calves', 'D', 60, 'seated db calf raise', 'Dumbbells on the knees, balls of the feet on a plate, full stretch.'],
+  // Core
+  ['Reverse Crunch', 'Core', 'Lower abs', 'W', 45, 'reverse crunches', 'Curl the hips off the floor toward the ribs, lower slowly.'],
+  ['Flutter Kick', 'Core', 'Lower abs·Hip flexors', 'W', 45, 'flutter kicks', 'Lower back pressed down, small fast kicks. Log the seconds.', 'time'],
+  ['Plank Shoulder Tap', 'Core', 'Core·Shoulders', 'W', 45, 'shoulder taps', 'High plank, tap the opposite shoulder without the hips rocking.'],
+  ['Hanging Windshield Wiper', 'Core', 'Obliques·Abs', 'W', 75, 'windshield wipers', 'Legs up to the bar, swing them side to side under control.'],
+  ['Landmine Rotation', 'Core', 'Obliques·Abs·Shoulders', 'B', 60, 'landmine twist,landmine rainbow', 'Arms long, rotate the bar from hip to hip with the hips turning.'],
+  ['Heel Tap', 'Core', 'Obliques', 'W', 45, 'heel taps,heel touch', 'Shoulders slightly off the floor, reach side to side to the heels.'],
+  // Forearms
+  ['Behind-the-Back Wrist Curl', 'Forearms', 'Forearms', 'B', 60, 'behind back wrist curl', 'Bar behind you, let it roll to the fingers, curl it back up.'],
+  ['Towel Hang', 'Forearms', 'Forearms·Grip', 'W', 60, 'towel grip hang', 'Hang from two towels over the bar. Log the seconds.', 'time'],
+  // Cardio and conditioning
+  ['Outdoor Run', 'Cardio', 'Cardio·Legs', 'W', 0, 'jog,jogging,running outside', 'Log minutes as seconds held.', 'time'],
+  ['Walking', 'Cardio', 'Cardio·Legs', 'W', 0, 'walk,steps', 'Log minutes as seconds held.', 'time'],
+  ['Swimming', 'Cardio', 'Cardio·Full body', 'W', 0, 'swim,laps', 'Log minutes as seconds held.', 'time'],
+  ['High Knees', 'Cardio', 'Cardio·Hip flexors·Calves', 'W', 30, 'high knee', 'Drive the knees to hip height, stay on the balls of the feet.', 'time'],
+  ['Shadow Boxing', 'Cardio', 'Cardio·Shoulders', 'W', 30, 'shadowboxing,boxing', 'Hands up, punch in combinations, keep moving the feet.', 'time'],
+  ['Ski Erg', 'Cardio', 'Cardio·Lats·Triceps·Core', 'M', 0, 'skierg,ski machine', 'Hinge and pull the handles down past the hips.', 'time'],
+  ['Dumbbell Snatch', 'Full body', 'Glutes·Hamstrings·Shoulders·Traps', 'D', 90, 'db snatch,single arm snatch', 'Dumbbell from between the feet to overhead in one fast move.'],
+  ['Kettlebell Thruster', 'Full body', 'Quads·Glutes·Shoulders', 'K', 90, 'kb thruster', 'Front squat and drive straight into a press.'],
 ];
 
 // Short how-to notes for the lifts people most often need help with.
@@ -389,6 +453,14 @@ function build(): Exercise[] {
 
 export const CATALOGUE: Exercise[] = build();
 export const CATALOGUE_BY_ID: Map<string, Exercise> = new Map(CATALOGUE.map((e) => [e.id, e]));
+
+/**
+ * Every exercise you can pick: the catalogue plus your own, without deleted ones and without a
+ * custom exercise that has since become a catalogue entry of the same name (no duplicates).
+ */
+export function exercisePool(custom: Exercise[]): Exercise[] {
+  return [...CATALOGUE, ...custom.filter((e) => !(e as { deleted?: boolean }).deleted && !CATALOGUE_BY_ID.has(e.id))];
+}
 
 export const SECTIONS = ['All', 'Chest', 'Back', 'Lats', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Neck', 'Legs', 'Glutes', 'Calves', 'Core', 'Cardio', 'Full body'] as const;
 

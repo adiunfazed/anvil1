@@ -269,3 +269,22 @@ describe('coach', () => {
     expect(allInsights(base(ws, now)).find((i) => i.id.startsWith('balance:'))!.text).toBe("You've done 18 push sets and 6 pull sets this week.");
   });
 });
+
+describe('catalogue names and aliases', () => {
+  it('no alias belongs to two exercises or repeats another exercise’s name', () => {
+    const owner = new Map<string, string>();
+    for (const e of CATALOGUE) owner.set(e.name.toLowerCase(), e.id);
+    for (const e of CATALOGUE)
+      for (const a of e.aliases) {
+        const k = a.toLowerCase();
+        expect(owner.get(k) === undefined || owner.get(k) === e.id, `${a} (${e.name} vs ${owner.get(k)})`).toBe(true);
+        owner.set(k, e.id);
+      }
+  });
+  it('the 6.0 additions are searchable', () => {
+    expect(searchExercises(CATALOGUE, 'ghr')[0].name).toBe('Glute-Ham Raise');
+    expect(searchExercises(CATALOGUE, 'skierg')[0].name).toBe('Ski Erg');
+    expect(CATALOGUE_BY_ID.get('outdoor-run')?.mode).toBe('time');
+    expect(CATALOGUE.length).toBeGreaterThanOrEqual(300);
+  });
+});

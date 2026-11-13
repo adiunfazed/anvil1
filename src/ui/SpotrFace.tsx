@@ -6,8 +6,12 @@
  * orange from the theme. The face is never still: it breathes, blinks and, when idle, looks around.
  * One shared clock drives every face on screen; faces scrolled out of view stop drawing. With
  * reduced motion a face holds the mood's first expression and never blinks.
+ *
+ * It's drawn on a <canvas>: a face redraws every frame, and on canvas that costs no style or layout
+ * work for the page around it (an animated SVG made the whole screen recalculate 60 times a second,
+ * which is what made taps feel stuck on slower phones).
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import def from './freddy.json';
 
 type Eye = { width: number; height: number; x: number; y: number; angle: number };
@@ -72,19 +76,22 @@ class Player {
   private t0: number;
   private nextBlink: number;
   private blinkAt = -1;
+  private poses: Pose[];
+  private cycle: number;
   constructor(private a: Anim, now: number) {
     this.t0 = now;
     this.nextBlink = now + a.blink.initialDelayMs;
+    this.poses = a.steps.map((s) => poseOf(s.expression));
+    this.cycle = a.steps.reduce((n, s) => n + s.transitionMs + s.holdMs, 0);
   }
-  private cycle = () => this.a.steps.reduce((n, s) => n + s.transitionMs + s.holdMs, 0);
   pose(now: number): Pose {
     const steps = this.a.steps;
-    let t = (now - this.t0) % this.cycle();
+    let t = (now - this.t0) % this.cycle;
     let p = NEUTRAL;
     for (let i = 0; i < steps.length; i++) {
       const s = steps[i];
-      const prev = poseOf(steps[(i - 1 + steps.length) % steps.length].expression);
-      const cur = poseOf(s.expression);
+      const prev = this.poses[(i - 1 + steps.length) % steps.length];
+      const cur = this.poses[i];
       if (t < s.transitionMs) {
         // the very first transition of a loop comes from the last step (it's a loop)
         p = mixPose(steps.length > 1 ? prev : cur, cur, ease(t / s.transitionMs));
@@ -210,8 +217,7 @@ const MOVES: Partial<Record<Mood, (t: number) => Move>> = {
 const mixMove = (a: Move, b: Move, k: number): Move => ({ x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), r: mix(a.r, b.r, k), sx: mix(a.sx, b.sx, k), sy: mix(a.sy, b.sy, k) });
 const FEET = BODY.height / 2; // the bottom edge of the head
 
-// sparkles for a record, a glint for pride, z's for sleep
-const STAR = 'M0,-1 L0.26,-0.26 L1,0 L0.26,0.26 L0,1 L-0.26,0.26 L-1,0 L-0.26,-0.26 Z';
+// sparkles for a record, a glint for pride, z's for sleep: [x, y, size]
 const SPARKS: [number, number, number][] = [
   [-112, -122, 22],
   [110, -132, 18],
@@ -222,104 +228,207 @@ const SPARKS: [number, number, number][] = [
 ];
 const GOLD = '#FFC23D';
 
+// ---------- theme colours, read once and again when the theme changes ----------
+
+let colours: { heat: string; dim: string } | null = null;
+const themeSubs = new Set<() => void>();
+function themeColours() {
+  if (!colours) {
+    const cs = getComputedStyle(document.documentElement);
+    const rgb = (v: string, fb: string) => `rgb(${cs.getPropertyValue(v).trim() || fb})`;
+    colours = { heat: rgb('--heat', '255 99 36'), dim: rgb('--ink-dim', '140 140 150') };
+  }
+  return colours;
+}
+if (typeof window !== 'undefined') {
+  const changed = () => {
+    colours = null;
+    for (const f of themeSubs) f();
+  };
+  new MutationObserver(changed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+  try {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', changed);
+  } catch {}
+}
+
 // ---------- drawing ----------
 
 const D2R = Math.PI / 180;
 const EYE_DEPTH = 50; // how far the eyes travel when the head turns
 const BACK_DEPTH = 16; // ears and crown sit behind the head and move the other way
+// The head spans about 246 × 188 units; the view is square, centred on it, with room to tilt.
+const VB = 306; // room for the dance and head turns without clipping
+const CY = -19;
+const radius = (w: number, h: number, roundness: number) => (Math.min(w, h) / 2) * Math.min(1, roundness);
 
-interface Parts {
-  head: SVGGElement | null;
-  back: SVGGElement | null;
-  eyeL: SVGRectElement | null;
-  eyeR: SVGRectElement | null;
-  eyes: SVGGElement | null;
-  tint: SVGGElement | null;
-  tintBack: SVGGElement | null;
-  move: SVGGElement | null;
-  sparks: (SVGPathElement | null)[];
-  glint: SVGPathElement | null;
-  zs: (SVGTextElement | null)[];
+function rrect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+function star(c: CanvasRenderingContext2D) {
+  c.beginPath();
+  const pts = [0, -1, 0.26, -0.26, 1, 0, 0.26, 0.26, 0, 1, -0.26, 0.26, -1, 0, -0.26, -0.26];
+  c.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]);
+  c.closePath();
 }
 
-function drawMove(parts: Parts, m: Move) {
-  // turns pivot on the middle of the head; squash and stretch sit on its bottom edge
-  parts.move?.setAttribute('transform', `translate(${m.x.toFixed(2)} ${m.y.toFixed(2)}) rotate(${m.r.toFixed(2)}) translate(0 ${FEET}) scale(${m.sx.toFixed(3)} ${m.sy.toFixed(3)}) translate(0 ${-FEET})`);
-}
-/** the little extras; `on` per kind fades them in and out with the mood */
-function drawFx(parts: Parts, mood: Mood, t: number, k: number) {
-  parts.sparks.forEach((el, i) => {
-    if (!el) return;
-    const [x, y, r] = SPARKS[i];
-    const f = (t + i * 0.29) % 1.5 / 0.6; // each pops for 0.6 s in a 1.5 s loop
-    const s = mood === 'celebrate' && f < 1 ? Math.sin(Math.PI * f) * k : 0;
-    el.setAttribute('transform', `translate(${x} ${y}) rotate(${(t * 90 + i * 30).toFixed(1)}) scale(${(r * s).toFixed(2)})`);
-    el.setAttribute('opacity', s ? '1' : '0');
-  });
-  if (parts.glint) {
-    const f = (t % 1.8) / 0.7;
-    const s = mood === 'proud' && t > 0.3 && f < 1 ? Math.sin(Math.PI * f) * k : 0;
-    parts.glint.setAttribute('transform', `translate(100 -118) rotate(${(f * 45).toFixed(1)}) scale(${(24 * s).toFixed(2)})`);
-    parts.glint.setAttribute('opacity', s ? '1' : '0');
-  }
-  parts.zs.forEach((el, i) => {
-    if (!el) return;
-    const f = ((t + i * 1.3) % 2.6) / 2.6;
-    const on = mood === 'sleeping' ? k : 0;
-    el.setAttribute('transform', `translate(${(92 + f * 18 + i * 8).toFixed(1)} ${(-104 - f * 36).toFixed(1)}) scale(${(0.7 + f * 0.6).toFixed(2)})`);
-    el.setAttribute('opacity', (on * Math.sin(Math.PI * f)).toFixed(2));
-  });
+/** What a frame shows; kept on the canvas element for tests (no DOM writes per frame). */
+export interface FaceDebug {
+  tint: number;
+  sparks: number;
+  eyeW: number;
 }
 
-function draw(parts: Parts, p: Pose, now: number, breath = 0) {
+function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number, t: number, k: number, breath: number) {
+  const c = cv.getContext('2d');
+  if (!c) return;
+  const px = cv.width;
+  const { heat, dim } = themeColours();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, px, px);
+  const u = px / VB;
+  c.setTransform(u, 0, 0, u, (VB / 2) * u, (VB / 2 - CY) * u);
+  const dbg: FaceDebug = { tint: p.tint, sparks: 0, eyeW: 0 };
+
+  // the whole body's move: turns pivot on the middle of the head, squash and stretch on its bottom edge
+  c.save();
+  c.translate(m.x, m.y);
+  c.rotate(m.r * D2R);
+  c.translate(0, FEET);
+  c.scale(m.sx, m.sy);
+  c.translate(0, -FEET);
+
   const sy = Math.sin(p.hy * D2R);
   const sx = Math.sin(p.hx * D2R);
   const shake = p.shakeBody ? Math.sin(now / 22) * 3 * p.shakeBody : 0;
   const drift = p.driftBody ? Math.sin(now / 900) * 4 * p.driftBody : 0;
   // always alive: a slow breath (deeper and slower asleep)
   const br = breath ? Math.sin(now / (breath > 1 ? 1500 : 1100)) * 2.2 * breath : 0;
-  parts.head?.setAttribute('transform', `translate(${(sy * 6 + shake).toFixed(2)} ${(-sx * 5 + drift + br).toFixed(2)}) rotate(${(-p.hz).toFixed(2)})`);
-  for (const t of [parts.tint, parts.tintBack]) {
-    t?.setAttribute('fill', p.tintColor);
-    t?.setAttribute('opacity', p.tint.toFixed(3));
+  c.translate(sy * 6 + shake, -sx * 5 + drift + br);
+  c.rotate(-p.hz * D2R);
+
+  // ears and crown, behind the head, moving the other way when it turns
+  c.save();
+  c.translate(-sy * BACK_DEPTH, sx * BACK_DEPTH * 0.7);
+  for (const n of NODES) {
+    const sf = n.surface;
+    const [x, y] = n.position;
+    rrect(c, x - sf.width / 2, y - sf.height / 2, sf.width, sf.height, radius(sf.width, sf.height, sf.roundness));
+    c.fillStyle = heat;
+    c.fill();
+    if (p.tint > 0.001) {
+      c.globalAlpha = p.tint;
+      c.fillStyle = p.tintColor;
+      c.fill();
+    }
+    c.globalAlpha = 0.16;
+    c.fillStyle = '#000';
+    c.fill();
+    c.globalAlpha = 1;
   }
-  parts.eyes?.setAttribute('fill', `rgb(${p.eye.map((c) => Math.round(c)).join(' ')})`);
-  parts.back?.setAttribute('transform', `translate(${(-sy * BACK_DEPTH).toFixed(2)} ${(sx * BACK_DEPTH * 0.7).toFixed(2)})`);
+  c.restore();
+
+  // the head, with its colour change and soft light from above
+  const w = BODY.width;
+  const h = BODY.height;
+  rrect(c, -w / 2, -h / 2, w, h, radius(w, h, BODY.roundness));
+  c.fillStyle = heat;
+  c.fill();
+  if (p.tint > 0.001) {
+    c.globalAlpha = p.tint;
+    c.fillStyle = p.tintColor;
+    c.fill();
+    c.globalAlpha = 1;
+  }
+  const g = c.createLinearGradient(0, -h / 2, 0, h / 2);
+  g.addColorStop(0, 'rgba(255,255,255,0.16)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.1)');
+  c.fillStyle = g;
+  c.fill();
+
   // eyes turn with the head; the near eye reads slightly wider than the far one
   const ex = sy * EYE_DEPTH + (p.shakeEyes ? Math.sin(now / 30) * 1.8 * p.shakeEyes : 0);
   const ey = -sx * EYE_DEPTH;
-  const eye = (el: SVGRectElement | null, e: Eye, side: -1 | 1) => {
-    if (!el) return;
-    const w = e.width * (1 + side * sy * 0.12);
-    const h = e.height;
-    const cx = side * (p.sp / 2) + e.x + ex;
-    const cy = e.y + ey;
-    el.setAttribute('x', (cx - w / 2).toFixed(2));
-    el.setAttribute('y', (cy - h / 2).toFixed(2));
-    el.setAttribute('width', w.toFixed(2));
-    el.setAttribute('height', h.toFixed(2));
-    el.setAttribute('rx', (Math.min(w, h) / 2).toFixed(2));
-    el.setAttribute('transform', `rotate(${e.angle.toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})`);
-  };
-  eye(parts.eyeL, p.l, -1);
-  eye(parts.eyeR, p.r, 1);
+  c.fillStyle = `rgb(${Math.round(p.eye[0])},${Math.round(p.eye[1])},${Math.round(p.eye[2])})`;
+  for (const [e, side] of [[p.l, -1], [p.r, 1]] as [Eye, -1 | 1][]) {
+    const ew = e.width * (1 + side * sy * 0.12);
+    const eh = e.height;
+    c.save();
+    c.translate(side * (p.sp / 2) + e.x + ex, e.y + ey);
+    c.rotate(e.angle * D2R);
+    rrect(c, -ew / 2, -eh / 2, ew, eh, Math.min(ew, eh) / 2);
+    c.fill();
+    c.restore();
+    if (side === -1) dbg.eyeW = ew;
+  }
+  c.restore();
+
+  // the extras: sparkles for a record, a glint for pride, z's for sleep
+  if (k > 0) {
+    if (mood === 'celebrate')
+      SPARKS.forEach(([x, y, r], i) => {
+        const f = ((t + i * 0.29) % 1.5) / 0.6; // each pops for 0.6 s in a 1.5 s loop
+        if (f >= 1) return;
+        const sc = Math.sin(Math.PI * f) * k * r;
+        c.save();
+        c.translate(x, y);
+        c.rotate((t * 90 + i * 30) * D2R);
+        c.scale(sc, sc);
+        star(c);
+        c.fillStyle = i % 2 ? GOLD : heat;
+        c.fill();
+        c.restore();
+        dbg.sparks++;
+      });
+    if (mood === 'proud') {
+      const f = (t % 1.8) / 0.7;
+      if (t > 0.3 && f < 1) {
+        const sc = Math.sin(Math.PI * f) * k * 24;
+        c.save();
+        c.translate(100, -118);
+        c.rotate(f * 45 * D2R);
+        c.scale(sc, sc);
+        star(c);
+        c.fillStyle = GOLD;
+        c.fill();
+        c.restore();
+        dbg.sparks++;
+      }
+    }
+    if (mood === 'sleeping') {
+      c.font = "800 40px 'Geist Variable', -apple-system, sans-serif";
+      c.textAlign = 'center';
+      c.fillStyle = dim;
+      for (let i = 0; i < 2; i++) {
+        const f = ((t + i * 1.3) % 2.6) / 2.6;
+        c.save();
+        c.globalAlpha = k * Math.sin(Math.PI * f);
+        c.translate(92 + f * 18 + i * 8, -104 - f * 36);
+        c.scale(0.7 + f * 0.6, 0.7 + f * 0.6);
+        c.fillText('z', 0, 0);
+        c.restore();
+      }
+    }
+  }
+  (cv as HTMLCanvasElement & { __face?: FaceDebug }).__face = dbg;
 }
 
-// The head spans about 246 × 188 units; the view is square, centred on it, with room to tilt.
-const VB = 306; // room for the dance and head turns without clipping
-const CY = -19;
-const radius = (w: number, h: number, roundness: number) => (Math.min(w, h) / 2) * Math.min(1, roundness);
-
 export function SpotrFace({ size = 28, mood = 'roam', animate = true, className, title }: { size?: number; mood?: Mood; animate?: boolean; className?: string; title?: string }) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const parts = useRef<Parts>({ head: null, back: null, eyeL: null, eyeR: null, eyes: null, tint: null, tintBack: null, move: null, sparks: [], glint: null, zs: [] });
+  const cv = useRef<HTMLCanvasElement>(null);
   const moved = useRef<Move>(STILL);
   const shown = useRef<Pose>(NEUTRAL);
-  const svg = useRef<SVGSVGElement>(null);
   // faces scrolled out of view (old chat messages) stop drawing until they're back
   const [seen, setSeen] = useState(true);
   useEffect(() => {
-    const el = svg.current;
+    const el = cv.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting));
     io.observe(el);
@@ -327,21 +436,27 @@ export function SpotrFace({ size = 28, mood = 'roam', animate = true, className,
   }, []);
   const live = animate && seen && !reduced();
   const breath = mood === 'sleeping' || mood === 'drowsy' ? 1.6 : mood === 'furious' ? 0 : 1;
+  // sharp on any screen, capped so a big face doesn't cost a huge canvas
+  const dpr = typeof window === 'undefined' ? 2 : Math.min(3, window.devicePixelRatio || 1);
+  const px = Math.round(size * dpr);
 
-  // layout effect: the eyes are placed before the first paint
+  // layout effect: the face is drawn before the first paint
   useLayoutEffect(() => {
+    const el = cv.current;
+    if (!el) return;
     if (!live) {
       const first = ANIM[mood]?.steps[0]?.expression;
       shown.current = animate && first ? poseOf(first) : NEUTRAL;
-      draw(parts.current, shown.current, 0);
-      drawMove(parts.current, (moved.current = STILL));
-      drawFx(parts.current, mood, 0, 0);
-      return;
+      moved.current = STILL;
+      const still = () => paint(el, shown.current, STILL, mood, 0, 0, 0, 0);
+      still();
+      themeSubs.add(still);
+      return () => void themeSubs.delete(still);
     }
     // ease from whatever is on screen into the new mood, then follow it
     const from = shown.current;
     const fromMove = moved.current;
-    draw(parts.current, from, performance.now());
+    paint(el, from, fromMove, mood, performance.now(), 0, 0, breath);
     let t0 = -1;
     return subscribe((now) => {
       if (t0 < 0) t0 = now;
@@ -349,63 +464,16 @@ export function SpotrFace({ size = 28, mood = 'roam', animate = true, className,
       const k = Math.min(1, (now - t0) / 500);
       const p = k < 1 ? mixPose(from, target, ease(k)) : target;
       shown.current = p;
-      draw(parts.current, p, now, breath);
       const t = (now - t0) / 1000;
       const want = MOVES[mood]?.(t) ?? STILL;
       const km = Math.min(1, (now - t0) / 350);
       const m = km < 1 ? mixMove(fromMove, want, ease(km)) : want;
       moved.current = m;
-      drawMove(parts.current, m);
-      drawFx(parts.current, mood, t, Math.min(1, t / 0.3));
+      paint(el, p, m, mood, now, t, Math.min(1, t / 0.3), breath);
     });
-  }, [mood, live, animate, breath]);
+  }, [mood, live, animate, breath, px]);
 
-  const w = BODY.width;
-  const h = BODY.height;
-  const shade = `sf${uid}`;
-  const back = NODES.map((n, i) => {
-    const s = n.surface;
-    const [x, y] = n.position;
-    return <rect key={i} x={x - s.width / 2} y={y - s.height / 2} width={s.width} height={s.height} rx={radius(s.width, s.height, s.roundness)} />;
-  });
-  return (
-    <svg ref={svg} width={size} height={size} viewBox={`${-VB / 2} ${CY - VB / 2} ${VB} ${VB}`} className={className} data-mood={live ? mood : undefined} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
-      <defs>
-        <linearGradient id={shade} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.16" />
-          <stop offset="0.45" stopColor="#fff" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.1" />
-        </linearGradient>
-      </defs>
-      <g ref={(el) => void (parts.current.move = el)}>
-      <g ref={(el) => void (parts.current.head = el)}>
-        <g ref={(el) => void (parts.current.back = el)}>
-          <g fill="rgb(var(--heat))">{back}</g>
-          <g ref={(el) => void (parts.current.tintBack = el)} opacity={0}>
-            {back}
-          </g>
-          <g fill="#000" opacity={0.16}>{back}</g>
-        </g>
-        <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={radius(w, h, BODY.roundness)} fill="rgb(var(--heat))" />
-        <g ref={(el) => void (parts.current.tint = el)} data-tint opacity={0}>
-          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={radius(w, h, BODY.roundness)} />
-        </g>
-        <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={radius(w, h, BODY.roundness)} fill={`url(#${shade})`} />
-        <g ref={(el) => void (parts.current.eyes = el)} fill={def.colors.eyes}>
-          <rect ref={(el) => void (parts.current.eyeL = el)} />
-          <rect ref={(el) => void (parts.current.eyeR = el)} />
-        </g>
-      </g>
-      </g>
-      {SPARKS.map((_, i) => (
-        <path key={i} ref={(el) => void (parts.current.sparks[i] = el)} d={STAR} fill={i % 2 ? GOLD : 'rgb(var(--heat))'} opacity={0} />
-      ))}
-      <path ref={(el) => void (parts.current.glint = el)} d={STAR} fill={GOLD} opacity={0} />
-      {[0, 1].map((i) => (
-        <text key={i} ref={(el) => void (parts.current.zs[i] = el)} fontSize={40} fontWeight={800} fill="rgb(var(--ink-dim))" opacity={0} textAnchor="middle">
-          z
-        </text>
-      ))}
-    </svg>
-  );
+  return <canvas ref={cv} width={px} height={px} style={{ width: size, height: size }} className={cx('block', className)} data-mood={live ? mood : undefined} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true} />;
 }
+
+const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');

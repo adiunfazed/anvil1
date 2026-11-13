@@ -404,7 +404,7 @@ function Settings() {
           </span>
           <ChevronRight size={20} className="text-dim" />
         </button>
-        <Toggle on={st.syncBody} onChange={(v) => saveSettings({ syncBody: v })} label="Back up body data" detail="Photos never leave this phone" />
+        <Toggle on={st.syncBody} onChange={(v) => saveSettings({ syncBody: v })} label="Back up body data" detail="Progress photos stay on this phone" />
       </Card>
 
       <Card className="px-5 py-1 mt-3">

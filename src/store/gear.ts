@@ -1,12 +1,12 @@
 /** Changing equipment: saves it and re-fits every saved workout (switching back restores them). */
-import { CATALOGUE } from '../lib/catalogue';
+import { exercisePool as poolOf } from '../lib/catalogue';
 import { fitTemplate, GEAR_TITLE } from '../lib/gear';
 import type { Exercise, Gear } from '../lib/types';
 import { alive, getState, lookupExercise, putDoc, saveSettings, useStore } from './store';
 
 /** Every exercise the app can suggest: the catalogue plus your own. */
 export function exercisePool(): Exercise[] {
-  return [...CATALOGUE, ...getState().exercises.filter((e) => !(e as { deleted?: boolean }).deleted)];
+  return poolOf(getState().exercises);
 }
 
 export function useGear(): Gear {

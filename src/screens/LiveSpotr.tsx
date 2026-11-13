@@ -208,7 +208,7 @@ function Tucked({ mood, peek, onOpen }: { mood: Mood; peek: string | null; onOpe
       <button
         aria-label="Spotr, your coach for this workout"
         data-peek
-        className="fixed z-[46] touch-none select-none [filter:drop-shadow(0_6px_12px_rgb(0_0_0/0.35))]"
+        className="fixed z-[46] touch-none select-none"
         style={{ top: t, right: -FACE * 0.36 + pull, width: FACE, height: FACE, transition: start.current ? 'none' : 'right 220ms cubic-bezier(0.2,0.9,0.3,1), top 200ms' }}
         onPointerDown={(e) => {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -219,7 +219,7 @@ function Tucked({ mood, peek, onOpen }: { mood: Mood; peek: string | null; onOpe
           if (!s) return;
           const dx = e.clientX - s.x;
           const dy = e.clientY - s.y;
-          if (s.mode === 'tap' && Math.hypot(dx, dy) > 8) s.mode = Math.abs(dy) > Math.abs(dx) ? 'move' : 'pull';
+          if (s.mode === 'tap' && Math.hypot(dx, dy) > 12) s.mode = Math.abs(dy) > Math.abs(dx) ? 'move' : 'pull';
           if (s.mode === 'pull') setPull(Math.max(0, Math.min(70, -dx)));
           if (s.mode === 'move') setDragY(Math.min(window.innerHeight - 150, Math.max(110, e.clientY - FACE / 2)));
         }}
@@ -246,7 +246,8 @@ function Tucked({ mood, peek, onOpen }: { mood: Mood; peek: string | null; onOpe
         }}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen())}
       >
-        <SpotrFace size={FACE} mood={dragY !== null || pull ? 'surprised' : mood} />
+        <span aria-hidden className="absolute left-1/2 bottom-0.5 w-[62%] h-2.5 -translate-x-1/2 rounded-full bg-black/35 blur-[6px] pointer-events-none" />
+        <SpotrFace size={FACE} mood={dragY !== null || pull ? 'surprised' : mood} className="relative" />
       </button>
     </>
   );

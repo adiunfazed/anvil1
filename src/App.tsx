@@ -108,7 +108,7 @@ function Shell() {
   return (
     <div className="h-[100dvh] flex flex-col max-w-[560px] mx-auto">
       <main ref={main} className="flex-1 overflow-y-auto overflow-x-hidden pt-safe">
-        <div key={tab} className="enter pb-24">
+        <div key={tab} className="rise pb-24">
           {tab === 'train' && <TrainTab />}
           {tab === 'workouts' && <WorkoutsTab />}
           {tab === 'body' && <BodyTab />}

@@ -214,6 +214,22 @@ button:active:not(:disabled),
 .fade-in {
   animation: fade 260ms ease-out;
 }
+/* a tab's content: fades and rises 8px, once. It moves with `top` (not a transform), so sheets
+   opened from inside the tab are never positioned against the moving content. */
+.rise {
+  position: relative;
+  animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    top: 8px;
+  }
+  to {
+    opacity: 1;
+    top: 0;
+  }
+}
 /* content entering a screen: fades and rises 8px, once */
 .enter {
   animation: enter 420ms cubic-bezier(0.22, 1, 0.36, 1);

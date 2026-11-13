@@ -1,7 +1,7 @@
 /** A workout someone shared by link: shown once the app is ready, added with one tap. */
 import { useEffect, useMemo, useState } from 'react';
 import { Link2 } from 'lucide-react';
-import { CATALOGUE, CATALOGUE_BY_ID } from '../lib/catalogue';
+import { CATALOGUE_BY_ID, exercisePool } from '../lib/catalogue';
 import { fitTemplate } from '../lib/gear';
 import { templateSummary } from '../lib/programs';
 import { decodeWorkout, workoutLink, type SharedWorkout } from '../lib/shareWorkout';
@@ -54,7 +54,7 @@ export function SharedWorkoutSheet() {
     if (!shared) return null;
     const own = new Map<string, Exercise>(shared.customs.map((c) => [c.id, c]));
     const look = (id: string) => lookupExercise(id) ?? own.get(id);
-    const pool = [...CATALOGUE, ...custom.filter((e) => !(e as { deleted?: boolean }).deleted), ...shared.customs];
+    const pool = [...exercisePool(custom), ...shared.customs.filter((c) => !CATALOGUE_BY_ID.has(c.id))];
     const fit = fitTemplate(shared.template, gear, look, pool);
     const t = fit?.t ?? shared.template;
     return { t, swapped: fit?.swapped ?? 0, look, sum: templateSummary(t, look) };

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
-import { CATALOGUE, customExercise, SECTIONS, searchExercises, slug } from '../lib/catalogue';
+import { exercisePool, customExercise, SECTIONS, searchExercises, slug } from '../lib/catalogue';
 import { gearAllows } from '../lib/gear';
 import type { Exercise, Section } from '../lib/types';
 import { putExercise, useStore } from '../store/store';
@@ -12,7 +12,7 @@ import { setUI } from '../ui/uiState';
 const EQUIP_LABEL: Record<string, string> = { barbell: 'Barbell', dumbbell: 'Dumbbell', machine: 'Machine', cable: 'Cable', bodyweight: 'Bodyweight', kettlebell: 'Kettlebell' };
 
 export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add exercises' }: { open: boolean; onOpenChange: (v: boolean) => void; counts: Map<string, number>; onAdd: (ex: Exercise) => void; title?: string }) {
-  const custom = useStore((s) => s.exercises).filter((e) => !(e as any).deleted);
+  const custom = useStore((s) => s.exercises);
   const [q, setQ] = useState('');
   const [sec, setSec] = useState<string>('All');
   const [added, setAdded] = useState(0);
@@ -24,12 +24,12 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
       setAnyGear(false);
     }
   }, [open]);
-  const all = useMemo(() => [...CATALOGUE, ...custom], [custom]);
+  const all = useMemo(() => exercisePool(custom), [custom]);
   const found = useMemo(() => searchExercises(all, q, sec), [all, q, sec]);
   // only what your equipment allows, unless you ask for the rest
   const fits = useMemo(() => (gear === 'gym' || anyGear ? found : found.filter((e) => gearAllows(e, gear))), [found, gear, anyGear]);
   const hidden = found.length - fits.length;
-  const results = fits.slice(0, 120);
+  const results = fits; // the whole list: every exercise can be found by browsing, not only by search
   const qn = q.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   // an exact name or alias match means the exercise exists — never offer to create a duplicate
   const exact = q.trim() && all.some((e) => e.id === slug(q) || e.aliases.some((a) => a.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === qn));
@@ -99,7 +99,7 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
         {results.map((e) => {
           const n = counts.get(e.id) ?? 0;
           return (
-            <li key={e.id} className="flex items-center gap-3 py-2.5">
+            <li key={e.id} className="flex items-center gap-3 py-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_64px]">
               <button className="flex-1 min-w-0 text-left" onClick={() => setUI({ exerciseId: e.id })} aria-label={`About ${e.name}`}>
                 <span className="block text-[15px] font-bold text-ink truncate">
                   {e.name}

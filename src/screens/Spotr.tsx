@@ -121,6 +121,8 @@ export function useReaction(): [Mood | null, (seq: [Mood, number][]) => void] {
 }
 
 const BORED_MS = 45e3;
+// how far a finger may wander and still count as a tap (a real tap jitters a few pixels)
+const TAP_SLOP = 12;
 
 /**
  * Floating Spotr. Drag it anywhere; it snaps to the nearest side and stays there. It's never still:
@@ -248,7 +250,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
       )}
       <button
         aria-label={insight ? 'Spotr, you have a tip' : 'Spotr'}
-        className="fixed z-[41] rounded-full flex items-center justify-center touch-none select-none [filter:drop-shadow(0_8px_14px_rgb(0_0_0/0.35))]"
+        className="fixed z-[41] rounded-full flex items-center justify-center touch-none select-none"
         style={{ width: size, height: size, left, right, bottom: drag ? bottom : `calc(${bottom}px + env(safe-area-inset-bottom))`, transition: drag ? 'none' : 'left 200ms, right 200ms, bottom 200ms' }}
         onPointerDown={(e) => {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -258,7 +260,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
         onPointerMove={(e) => {
           const st = start.current;
           if (!st) return;
-          if (!st.moved && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8) st.moved = true;
+          if (!st.moved && Math.hypot(e.clientX - st.x, e.clientY - st.y) > TAP_SLOP) st.moved = true;
           if (!st.moved) return;
           // stays fully on screen while carried
           setDrag({ x: Math.min(window.innerWidth - size / 2, Math.max(size / 2, e.clientX)), y: Math.min(window.innerHeight - size / 2, Math.max(size / 2, e.clientY)) });
@@ -291,7 +293,9 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
           setAngry(false);
         }}
       >
-        <SpotrFace size={size} mood={mood} />
+        {/* a soft shadow that doesn't redraw with the face */}
+        <span aria-hidden className="absolute left-1/2 bottom-0.5 w-[62%] h-2.5 -translate-x-1/2 rounded-full bg-black/35 blur-[6px] pointer-events-none" />
+        <SpotrFace size={size} mood={mood} className="relative" />
         {insight && !say && !touring && <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-ink ring-[3px] ring-ground" />}
       </button>
     </>

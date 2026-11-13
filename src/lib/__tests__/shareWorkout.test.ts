@@ -3,7 +3,7 @@ import { CATALOGUE_BY_ID } from '../catalogue';
 import { codeFromHash, decodeWorkout, encodeWorkout, workoutLink } from '../shareWorkout';
 import type { Exercise, Template } from '../types';
 
-const mine: Exercise = { id: 'band-pull-apart', name: 'Band Pull Apart', section: 'Shoulders', muscles: ['Shoulders'], equipment: 'bodyweight', rest: 60, mode: 'reps', aliases: [], custom: true };
+const mine: Exercise = { id: 'sandbag-shoulder', name: 'Sandbag Shoulder', section: 'Shoulders', muscles: ['Shoulders'], equipment: 'bodyweight', rest: 60, mode: 'reps', aliases: [], custom: true };
 const lookup = (id: string) => CATALOGUE_BY_ID.get(id) ?? (id === mine.id ? mine : undefined);
 const known = (id: string) => CATALOGUE_BY_ID.has(id);
 const t: Template = {
@@ -32,7 +32,7 @@ describe('share a workout', () => {
     expect(b.group).toBeTruthy();
     expect(b.group).toBe(c.group);
     expect(r.template.items[0].group).toBeNull();
-    expect(r.customs.map((x) => x.name)).toEqual(['Band Pull Apart']);
+    expect(r.customs.map((x) => x.name)).toEqual(['Sandbag Shoulder']);
   });
   it('makes a link whose hash reads back, and is short', async () => {
     const link = await workoutLink(t, lookup, 'https://anvil.app');

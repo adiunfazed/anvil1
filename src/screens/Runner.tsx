@@ -7,7 +7,7 @@ import type { Exercise, LoggedSet, SessionItem, Unit, Workout } from '../lib/typ
 import { cleanNum, fmtDuration, fmtSecs, fmtWeight, fromDisplay, increment, LIMITS, other, toDisplay, trim } from '../lib/units';
 import { clearRest, getRest, patchRest, startRest, setRestLength, addRest, useNow, useRest } from '../store/rest';
 import { getState, lookupExercise, putDoc, putExercise, setActive, useStore } from '../store/store';
-import { CATALOGUE, searchExercises, similarExercises } from '../lib/catalogue';
+import { exercisePool, searchExercises, similarExercises } from '../lib/catalogue';
 import { gearAllows } from '../lib/gear';
 import { Button, Card, Confirm, cx, IconButton, Lift, Screen, Sheet, TextInput, toast, W } from '../ui/kit';
 import { SquareRing } from '../ui/marks';
@@ -763,7 +763,7 @@ function ReplaceSheet({ open, onOpenChange, it, w }: { open: boolean; onOpenChan
     if (open) setQ('');
   }, [open]);
   const ex = lookupExercise(it.exerciseId);
-  const all = useMemo(() => [...CATALOGUE, ...custom.filter((e) => !(e as any).deleted)], [custom]);
+  const all = useMemo(() => exercisePool(custom), [custom]);
   const have = new Set(w.items.map((i) => i.exerciseId));
   const gear = useStore((s) => s.settings.gear);
   // suggestions follow your equipment; searching looks through everything
