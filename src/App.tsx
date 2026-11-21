@@ -5,6 +5,7 @@ import { fmtDuration } from './lib/units';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { getState, useStore } from './store/store';
 import { Button, cx, toast, Toaster } from './ui/kit';
+import { QuestWatcher } from './screens/Quests';
 import { installBack } from './ui/nav';
 import { play, unlockAudio } from './ui/sound';
 import { getUI, setUI, useUI, type Tab } from './ui/uiState';
@@ -133,6 +134,7 @@ function Shell() {
       <Celebration />
       <SharedWorkoutSheet />
       <Tour />
+      <QuestWatcher />
       <UpdateBanner />
       <Toaster />
     </div>

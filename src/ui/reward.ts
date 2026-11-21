@@ -17,6 +17,6 @@ export function logFood(e: Omit<FoodEntry, 'id' | 'tk' | 'tp'>): void {
   if (r.hits.length) msg += ` · ${r.hits.map((h) => HIT[h]).join(' · ')}`;
   if (r.overKcal) msg += ` · Now past ${today ? 'today’s' : 'that day’s'} calorie target`;
   if (r.gained) msg += ` · ${r.gained > 0 ? '+' : '−'}${Math.abs(r.gained)} XP`;
-  if (after.rank.key !== before.rank.key && after.points > before.points) msg += ` · New rank: ${after.rank.name}`;
+  if (after.rank.i !== before.rank.i && after.points > before.points) msg += ` · New rank: ${after.rank.name}`;
   toast(msg);
 }

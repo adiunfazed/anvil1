@@ -220,7 +220,7 @@ function ProfileSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
       const d = new Date();
       const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const ex = getState().body.find((b) => b.date === date && !b.deleted);
-      putDoc('body', { ...(ex ?? { id: 'bw-' + date, date, chestCm: null, armsCm: null, waistCm: null, thighsCm: null }), weightKg, updatedAt: Date.now() } as any);
+      putDoc('body', { ...(ex ?? { id: 'bw-' + date, date, chestCm: null, armsCm: null, waistCm: null, hipsCm: null, thighsCm: null }), weightKg, updatedAt: Date.now() } as any);
     }
     back();
     toast('Profile saved');

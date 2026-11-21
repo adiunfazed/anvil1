@@ -208,14 +208,14 @@ function useExit(open: boolean, ms = 220): boolean {
 }
 
 /** Bottom sheet. Pushes a back-stack layer; back button closes it. It slides down when closed. */
-export function Sheet({ open, onOpenChange, title, children, footer, tall }: { open: boolean; onOpenChange: (v: boolean) => void; title?: ReactNode; children: ReactNode; footer?: ReactNode; tall?: boolean }) {
+export function Sheet({ open, onOpenChange, title, children, footer, tall, action }: { open: boolean; onOpenChange: (v: boolean) => void; title?: ReactNode; children: ReactNode; footer?: ReactNode; tall?: boolean; /** one extra button beside Close */ action?: ReactNode }) {
   const close = useLayer(open, onOpenChange);
   const shown = useExit(open);
   // what it showed last, so it doesn't go blank while sliding away
-  const last = useRef<{ title?: ReactNode; children: ReactNode; footer?: ReactNode }>({ title, children, footer });
-  if (open) last.current = { title, children, footer };
+  const last = useRef<{ title?: ReactNode; children: ReactNode; footer?: ReactNode; action?: ReactNode }>({ title, children, footer, action });
+  if (open) last.current = { title, children, footer, action };
   if (!shown) return null;
-  if (!open) ({ title, children, footer } = last.current);
+  if (!open) ({ title, children, footer, action } = last.current);
   return (
     <div className={cx('fixed inset-0 z-50 flex flex-col justify-end', !open && 'pointer-events-none')} role="dialog" aria-modal="true" aria-hidden={!open || undefined}>
       <div className={cx('absolute inset-0 bg-black/60', open ? 'fade-in' : 'fade-out')} onClick={close} />
@@ -223,9 +223,12 @@ export function Sheet({ open, onOpenChange, title, children, footer, tall }: { o
         <div className="mx-auto mt-2.5 w-10 h-1 rounded-full bg-rule-strong" aria-hidden />
         <div className="flex items-center justify-between pl-5 pr-3 pt-1.5 pb-1 min-h-[52px]">
           <div className="strong text-[18px] text-ink truncate">{title}</div>
-          <IconButton label="Close" onClick={close} filled>
-            <X size={18} strokeWidth={2.4} />
-          </IconButton>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {action}
+            <IconButton label="Close" onClick={close} filled>
+              <X size={18} strokeWidth={2.4} />
+            </IconButton>
+          </div>
         </div>
         <div className="overflow-y-auto overscroll-contain px-5 pb-5 pt-1 flex-1 min-h-0">{children}</div>
         {footer && <div className="px-5 pb-5 pt-3">{footer}</div>}

@@ -1415,7 +1415,7 @@ export function finishWorkout() {
   const rankAfter = rankNow(getState().workouts).rank;
   const target = st.settings.weeklyTarget;
   const mile = milestoneOf(getState().workouts, record);
-  if (rankAfter.key !== rankBefore.key) {
+  if (rankAfter.i !== rankBefore.i) {
     setTimeout(() => toast(`New rank: ${rankAfter.name}`), 600);
   } else if (mile) {
     play('weekGoal');
@@ -1424,7 +1424,7 @@ export function finishWorkout() {
     play(before < target && before + 1 >= target ? 'weekGoal' : 'triad');
     if (before < target && before + 1 >= target) setTimeout(() => toast('Weekly target hit'), 600);
   }
-  cueSpotr(mile || rankAfter.key !== rankBefore.key ? 'celebrate' : 'proud');
+  cueSpotr(mile || rankAfter.i !== rankBefore.i ? 'celebrate' : 'proud');
   clearFlow();
   setUI({ runner: false, summaryId: record.id });
 }

@@ -1,16 +1,20 @@
 /** Streak and rank: the header chips on Train and the two sheets they open. */
-import { useEffect, useMemo, useState } from 'react';
-import { Check, Moon, Shield, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Moon, Share, Shield, ShieldCheck } from 'lucide-react';
 import { FOOD_XP, foodXP, KCAL_BAND, PROTEIN_HIT } from '../lib/nutrition';
-import { RANKS, POINTS, pointsBySession, rankFor } from '../lib/rank';
+import { POINTS, pointsBySession, rankFor } from '../lib/rank';
 import { dayKey, MIN_SETS, SHIELD_COST, SHIELD_MAX, shieldSpend, streakInfo } from '../lib/streak';
 import { useFood, useTargets } from '../store/food';
 import { stretchXP, useStretches } from '../store/recovery';
 import { STRETCH_XP } from '../lib/stretches';
 import { useStore } from '../store/store';
+import { useQuestInput } from '../store/quests';
+import { QUEST_XP, questXP } from '../lib/quests';
 import { buyShield } from '../store/xp';
 import { useToday } from '../ui/useToday';
-import { Button, Confirm, cx, Sheet, toast } from '../ui/kit';
+import { Button, Confirm, cx, IconButton, Sheet, toast } from '../ui/kit';
+import { shareMoment } from '../ui/momentCard';
+import { RankMap } from './RankMap';
 import { Flame, RANK_COLOR, RankEmblem, rankText } from '../ui/ranks';
 import { play } from '../ui/sound';
 import { cueSpotr } from '../ui/spotrLive';
@@ -24,6 +28,7 @@ export function useStanding() {
   const food = useFood();
   const stretches = useStretches();
   const t = useTargets(profile);
+  const qin = useQuestInput(profile);
   const day = useToday(); // rolls over at midnight on its own
   const tk = t.kcal;
   const tp = t.protein;
@@ -32,9 +37,10 @@ export function useStanding() {
     const workout = pts.reduce((a, p) => a + p.total, 0);
     const fx = foodXP(food, { kcal: tk, protein: tp });
     const sx = stretchXP(stretches);
+    const qx = questXP(qin);
     const spent = shieldSpend(buys);
-    return { streak: streakInfo(ws, schedule, Date.now(), buys), rank: rankFor(Math.max(0, workout + fx.total + sx.total - spent)), sessions: pts, workoutXP: workout, food: fx, stretch: sx, spent };
-  }, [ws, schedule, buys, day, food, stretches, tk, tp]);
+    return { streak: streakInfo(ws, schedule, Date.now(), buys), rank: rankFor(Math.max(0, workout + fx.total + sx.total + qx.total - spent)), sessions: pts, workoutXP: workout, food: fx, stretch: sx, quests: qx, spent };
+  }, [ws, schedule, buys, day, food, stretches, tk, tp, qin]);
 }
 
 export function StreakChip() {
@@ -57,7 +63,7 @@ export function RankButton() {
   const { rank } = useStanding();
   return (
     <button onClick={() => (play('select'), setUI({ rankSheet: true }))} data-tour="rank" aria-label={`Rank: ${rank.rank.name}`} className="btn flex flex-col items-center">
-      <RankEmblem rank={rank.rank.key} size={42} />
+      <RankEmblem rank={rank.rank.key} level={rank.rank.level} size={42} />
       <span className="text-[11px] font-semibold mt-0.5" style={{ color: rankText(rank.rank.key) }}>
         {rank.rank.name}
       </span>
@@ -133,7 +139,7 @@ export function StreakSheet() {
         open={buy}
         onOpenChange={setBuy}
         title={`Spend ${SHIELD_COST} XP on a shield?`}
-        body={`Your XP goes from ${rank.points.toLocaleString('en-IN')} to ${after.points.toLocaleString('en-IN')}${after.rank.key !== rank.rank.key ? `, and your rank goes back to ${after.rank.name}` : ''}. The shield covers your next missed training day${streak.shields ? ', after the one you already hold' : ''}.`}
+        body={`Your XP goes from ${rank.points.toLocaleString('en-IN')} to ${after.points.toLocaleString('en-IN')}${after.rank.i !== rank.rank.i ? `, and your rank goes back to ${after.rank.name}` : ''}. The shield covers your next missed training day${streak.shields ? ', after the one you already hold' : ''}.`}
         confirm="Buy shield"
         onConfirm={() => {
           const r = buyShield();
@@ -199,35 +205,46 @@ function DayCell({ state, date, label }: { state: string; date: number; label: b
 
 export function RankSheet() {
   const open = useUI((u) => u.rankSheet);
-  const { rank, sessions, workoutXP, food, stretch, spent } = useStanding();
+  const { rank, sessions, workoutXP, food, stretch, quests, spent } = useStanding();
+  const name = useStore((s) => s.profile.name);
   const recent = sessions.slice(-5).reverse();
+  const how = useRef<HTMLDivElement>(null);
+  // the button at the bottom takes you to how XP works, and back up to your rank once you're there
+  const [atHow, setAtHow] = useState(false);
+  useEffect(() => {
+    const el = how.current;
+    if (!open || !el) return;
+    const io = new IntersectionObserver(([e]) => setAtHow(e.isIntersecting), { threshold: 0.15 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [open]);
   return (
-    <Sheet open={open} onOpenChange={(v) => setUI({ rankSheet: v })} title="Rank" tall>
-      <div className="flex flex-col items-center text-center pt-1">
-        <RankEmblem rank={rank.rank.key} size={112} />
-        <div className="display text-[28px] mt-3" style={{ color: rankText(rank.rank.key) }}>
-          {rank.rank.name}
-        </div>
-        <p className="text-[14px] text-muted mt-1 max-w-[300px]">{rank.rank.line}</p>
-        <div className="strong text-[18px] text-ink num mt-3">
-          {rank.points.toLocaleString('en-IN')} <span className="text-[13px] text-muted">XP</span>
-        </div>
-      </div>
-      {rank.next && (
-        <div className="mt-5">
-          <div className="h-2.5 rounded-full bg-sunk overflow-hidden">
-            <div className="h-full rounded-full" style={{ width: `${Math.max(2, rank.progress * 100)}%`, background: RANK_COLOR[rank.rank.key] }} />
-          </div>
-          <div className="flex justify-between text-[12px] text-muted mt-1.5 num">
-            <span>{rank.rank.min.toLocaleString('en-IN')}</span>
-            <span>
-              <b className="text-ink">{rank.toNext.toLocaleString('en-IN')}</b> to {rank.next.name}
-            </span>
-          </div>
-        </div>
-      )}
+    <Sheet
+      open={open}
+      onOpenChange={(v) => setUI({ rankSheet: v })}
+      title={
+        <span className="flex items-baseline gap-2">
+          Your climb <span className="text-[13px] font-semibold text-muted num">{rank.points.toLocaleString('en-IN')} XP</span>
+        </span>
+      }
+      tall
+      action={
+        <IconButton label="Share your rank" onClick={() => void shareMoment({ kind: 'rank', head: 'My rank', rank: rank.rank.name, color: RANK_COLOR[rank.rank.key], line: rank.rank.line, name, at: Date.now() }, `anvil-${rank.rank.name.toLowerCase().replace(/\s+/g, '-')}.png`)}>
+          <Share size={19} />
+        </IconButton>
+      }
+      footer={
+        <Button
+          className="w-full"
+          onClick={() => (atHow ? document.querySelector('[data-rank-here]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) : how.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
+        >
+          {atHow ? 'Back to your rank' : 'How you earn XP'}
+        </Button>
+      }
+    >
+      <RankMap info={rank} />
 
-      <div className="mt-6 rounded-[14px] bg-sunk p-4 text-[14px] text-muted leading-relaxed">
+      <div ref={how} className="mt-6 scroll-mt-3 rounded-[14px] bg-sunk p-4 text-[14px] text-muted leading-relaxed">
         <div className="text-ink font-bold mb-1">How you earn XP</div>
         <div className="text-[13px] font-semibold text-ink mt-2 mb-0.5">Training · {workoutXP.toLocaleString('en-IN')} XP</div>
         <div>
@@ -253,6 +270,10 @@ export function RankSheet() {
         <div>
           Finish a cool-down stretch: <b className="text-ink">{STRETCH_XP}</b> <span className="text-dim">a day</span>
         </div>
+        <div className="text-[13px] font-semibold text-ink mt-3 mb-0.5">Weekly quests · {quests.total.toLocaleString('en-IN')} XP</div>
+        <div>
+          Each quest you finish: <b className="text-ink">{QUEST_XP}</b> <span className="text-dim">(3 new ones every Monday, on the Train tab)</span>
+        </div>
         {spent > 0 && (
           <>
             <div className="text-[13px] font-semibold text-ink mt-3 mb-0.5">Spent</div>
@@ -261,7 +282,7 @@ export function RankSheet() {
             </div>
           </>
         )}
-        <div className="text-[12px] text-dim mt-2">Worked out from your logs every time, so deleting a session or a meal takes its XP away. Food and recovery XP are counted on this phone.</div>
+        <div className="text-[12px] text-dim mt-2">Worked out from your logs every time, so deleting a session or a meal takes its XP away. Food, recovery and the food or cool-down quest are counted on this phone.</div>
       </div>
 
       {recent.length > 0 && (
@@ -279,29 +300,6 @@ export function RankSheet() {
         </div>
       )}
 
-      <div className="mt-6">
-        <div className="text-[13px] font-semibold text-muted mb-2">All ranks</div>
-        <div className="flex flex-col gap-1.5">
-          {RANKS.map((r) => {
-            const reached = rank.points >= r.min;
-            const here = r.key === rank.rank.key;
-            return (
-              <div key={r.key} className={cx('flex items-center gap-3 p-2.5 rounded-[14px]', here ? 'bg-accent/10 border border-accent/30' : 'border border-transparent')}>
-                <span className={reached ? '' : 'opacity-35 grayscale'}>
-                  <RankEmblem rank={r.key} size={44} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] font-bold" style={{ color: reached ? rankText(r.key) : undefined }}>
-                    <span className={reached ? '' : 'text-muted'}>{r.name}</span>
-                  </span>
-                  <span className="block text-[12px] text-dim leading-snug">{r.line}</span>
-                </span>
-                <span className="text-[13px] font-semibold text-muted num shrink-0">{r.min.toLocaleString('en-IN')}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </Sheet>
   );
 }

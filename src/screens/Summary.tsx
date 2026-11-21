@@ -8,11 +8,13 @@ import { foodXP } from '../lib/nutrition';
 import { effectiveTargets, getFood } from '../store/food';
 import { getStretches, stretchXP } from '../store/recovery';
 import { STRETCH_XP } from '../lib/stretches';
+import { QUEST_XP, questXP } from '../lib/quests';
+import { questInput } from '../store/quests';
 import { CoolDownCard } from './CoolDown';
 import { dayKey, MIN_SETS, shieldSpend, streakInfo } from '../lib/streak';
 import { Flame, RANK_COLOR, RankEmblem, rankText } from '../ui/ranks';
 import { milestoneOf, ordinal } from '../lib/milestones';
-import { drawMomentCard, type Moment } from '../ui/momentCard';
+import { shareMoment } from '../ui/momentCard';
 import type { Template, Workout } from '../lib/types';
 import { fmtDuration, fmtVolume, fmtWeight, other, trim } from '../lib/units';
 import { deleteDoc, getState, putDoc, useStore } from '../store/store';
@@ -246,16 +248,6 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
   );
 }
 
-/** Share a milestone or rank image; says what happened. */
-async function shareMoment(m: Moment, file: string) {
-  try {
-    const r = await shareImage(await drawMomentCard(m), file, 'ANVIL');
-    if (r === 'saved') toast('Image saved');
-  } catch {
-    toast('Couldn’t make the image. Try again.');
-  }
-}
-
 /** The 10th, 25th, 50th… workout gets its own moment, and a card to share. */
 function MilestoneCard({ w, all }: { w: Workout; all: Workout[] }) {
   const m = useMemo(() => milestoneOf(all, w), [all, w]);
@@ -294,11 +286,22 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
     const mine = pts.find((p) => p.workoutId === w.id) ?? null;
     // food XP from the days before this session counts toward where you stood
     const day = dayKey(w.startedAt);
+    // quests this session finished (done with it, not without it), and the cool-down after it
+    // when it was that day's first: they're part of what it earned
+    const qWith = questXP(questInput(all)).quests;
+    const qWithout = questXP(questInput(all.filter((x) => x.id !== w.id))).quests;
+    const had = new Set(qWithout.map((q) => q.id));
+    const quests = qWith.filter((q) => !had.has(q.id));
+    const stretches = getStretches();
+    const cooled = stretches.some((e) => e.workoutId === w.id) && !stretches.some((e) => e.date === day && e.workoutId !== w.id && e.at < w.startedAt);
     const foodBefore =
       foodXP(getFood(), effectiveTargets()).days.filter((d) => d.date < day).reduce((a, d) => a + d.total, 0) +
-      stretchXP(getStretches()).days.filter((d) => d < day).length * STRETCH_XP;
+      stretchXP(stretches).days.filter((d) => d < day).length * STRETCH_XP +
+      qWithout.filter((q) => q.doneOn! < day).length * QUEST_XP;
     const before = Math.max(0, pts.filter((p) => p.at < w.startedAt).reduce((a, p) => a + p.total, 0) + foodBefore - shieldSpend(getState().settings.shieldBuys, w.startedAt));
-    return { mine, from: rankFor(before), to: rankFor(before + (mine?.total ?? 0)) };
+    const extra = quests.length * QUEST_XP + (mine && cooled ? STRETCH_XP : 0);
+    const gained = (mine?.total ?? 0) + (mine ? extra : 0);
+    return { mine, quests, cooled, gained, from: rankFor(before), to: rankFor(before + gained) };
   }, [all, w]);
   const sameDay = new Date(w.startedAt).toDateString() === new Date().toDateString();
   const streak = useStore((s) => (sameDay ? streakInfo(s.workouts, s.settings.schedule, Date.now(), s.settings.shieldBuys).current : 0));
@@ -308,10 +311,10 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
         Workouts with at least {MIN_SETS} sets earn XP and count for your streak. This one had fewer.
       </Card>
     );
-  const up = info.to.rank.key !== info.from.rank.key;
+  const up = info.to.rank.i !== info.from.rank.i;
   return (
     <Card className={cx('mt-4 p-4 flex items-center gap-4', up && 'border-accent/50')}>
-      <RankEmblem rank={info.to.rank.key} size={up ? 64 : 48} />
+      <RankEmblem rank={info.to.rank.key} level={info.to.rank.level} size={up ? 64 : 48} />
       <div className="flex-1 min-w-0">
         {up ? (
           <>
@@ -323,15 +326,20 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
         ) : (
           <div className="text-[14px] text-muted">
             <span className="text-ink font-bold">{info.to.rank.name}</span>
-            {info.to.next ? `, ${info.to.toNext} to ${info.to.next.name}` : ''}
+            {`, ${info.to.toNext.toLocaleString('en-IN')} to ${info.to.next.name}`}
           </div>
         )}
         <div className="strong text-[18px] text-ink num mt-0.5">
-          +{info.mine.total} <span className="text-[13px] text-muted">XP</span>
+          +{info.gained} <span className="text-[13px] text-muted">XP</span>
         </div>
+        {info.gained > info.mine.total && (
+          <div className="text-[12px] text-muted leading-snug mt-0.5">
+            {[`${info.mine.total} workout`, ...(info.quests.length ? [`${info.quests.length * QUEST_XP} ${info.quests.length === 1 ? 'quest' : 'quests'}`] : []), ...(info.cooled ? [`${STRETCH_XP} cool-down`] : [])].join(' · ')}
+          </div>
+        )}
       </div>
       {up && (
-        <IconButton label="Share new rank" onClick={() => void shareMoment({ kind: 'rank', rank: info.to.rank.name, color: RANK_COLOR[info.to.rank.key], line: info.to.rank.line, name: getState().profile.name, at: w.startedAt }, `anvil-${info.to.rank.key}.png`)}>
+        <IconButton label="Share new rank" onClick={() => void shareMoment({ kind: 'rank', rank: info.to.rank.name, color: RANK_COLOR[info.to.rank.key], line: info.to.rank.line, name: getState().profile.name, at: w.startedAt }, `anvil-${info.to.rank.name.toLowerCase().replace(/\s+/g, '-')}.png`)}>
           <Share size={19} />
         </IconButton>
       )}

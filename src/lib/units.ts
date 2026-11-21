@@ -13,7 +13,10 @@ export function cleanNum(v: unknown, lo: number, hi: number, step = 0): number |
   const n = typeof v === 'number' ? v : Number(v);
   if (!Number.isFinite(n)) return null;
   const c = clamp(n, lo, hi);
-  return step > 0 ? Math.round(c / step) * step : c;
+  if (!(step > 0)) return c;
+  // round to the step, without float tails like 98.30000000000001
+  const dp = (String(step).split('.')[1] ?? '').length;
+  return Number((Math.round(c / step) * step).toFixed(dp));
 }
 
 export const LIMITS = {

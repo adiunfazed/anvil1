@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { streakInfo, MIN_SETS } from '../streak';
-import { rankFor, rankInfo, pointsBySession, RANKS } from '../rank';
+import { rankAt, rankFor, rankInfo, pointsBySession, RANKS } from '../rank';
 import type { Schedule, Workout } from '../types';
 
 // Saturday 17 Oct 2026, 18:00 local
@@ -68,10 +68,40 @@ describe('rank', () => {
     expect(rankFor(149).rank.key).toBe('ore');
     expect(rankFor(150).rank.key).toBe('ingot');
     expect(rankFor(9000).rank.key).toBe('meteoric');
-    expect(rankFor(9000).next).toBe(null);
+    expect(rankFor(9000).next.name).toBe('Starmetal');
     expect(rankFor(325).progress).toBeCloseTo(0.5);
     expect(rankFor(325).toNext).toBe(175);
     expect(RANKS.map((r) => r.min)).toEqual([...RANKS.map((r) => r.min)].sort((a, b) => a - b));
+  });
+  it('never ends: named ranks, then Starforge 1, 2, 3… with growing steps', () => {
+    expect(rankFor(37999).rank.key).toBe('neutron');
+    expect(rankFor(38000).rank.key).toBe('singularity');
+    expect(rankFor(38000).next.name).toBe('Starforge 1');
+    expect(rankFor(50000).rank.name).toBe('Starforge 1');
+    expect(rankFor(63999).rank.name).toBe('Starforge 1');
+    expect(rankFor(64000).rank.name).toBe('Starforge 2');
+    expect(rankFor(80000).rank.name).toBe('Starforge 3');
+    // every rung is above the last, and each step is bigger than the one before
+    let step = 0;
+    for (let i = 1; i < 60; i++) {
+      const gap = rankAt(i).min - rankAt(i - 1).min;
+      expect(gap).toBeGreaterThan(0);
+      if (i >= RANKS.length) expect(gap).toBeGreaterThan(step);
+      step = gap;
+      expect(rankAt(i).i).toBe(i);
+      // rankFor lands exactly on each rung's floor
+      expect(rankFor(rankAt(i).min).rank.i).toBe(i);
+      expect(rankFor(rankAt(i).min - 1).rank.i).toBe(i - 1);
+    }
+    // the old ranks keep their thresholds, so nobody drops
+    expect(RANKS.slice(0, 7).map((r) => r.min)).toEqual([0, 150, 500, 1200, 2500, 5000, 9000]);
+    // progress and distance are always sane, even for odd input
+    for (const p of [0, 42, 9000, 49999, 1e7, -5, NaN]) {
+      const r = rankFor(p);
+      expect(r.progress).toBeGreaterThanOrEqual(0);
+      expect(r.progress).toBeLessThan(1);
+      expect(r.toNext).toBeGreaterThan(0);
+    }
   });
   it('points: session + sets, records beaten (not baselines)', () => {
     const a = w(-3, 4, {}, 50); // baseline: 10 + 4

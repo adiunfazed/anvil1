@@ -349,7 +349,7 @@ function BodyStep({ unit, onDone }: { unit: Unit; onDone: () => void }) {
     if (saved) {
       const today = new Date();
       const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      putDoc('body', { id: 'bw-' + date, date, weightKg: saved, chestCm: null, armsCm: null, waistCm: null, thighsCm: null, updatedAt: Date.now() });
+      putDoc('body', { id: 'bw-' + date, date, weightKg: saved, chestCm: null, armsCm: null, waistCm: null, hipsCm: null, thighsCm: null, updatedAt: Date.now() });
     }
     onDone();
   };

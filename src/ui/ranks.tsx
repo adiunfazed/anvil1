@@ -2,6 +2,8 @@
  * Rank emblems. Each one is a maker's mark punched into a hex plate, showing the metal at that
  * stage of the forge: rough ore, a poured ingot, a twisted wrought bar, a bar under the hammer,
  * a blade with temper colours, a folded Damascus blade, and meteoric iron with its crystal lattice.
+ * Past the forge it goes to the sky: a faceted star of metal, a flaring nova, a neutron star with
+ * its beams, a singularity, and then Starforge, an anvil under a star, numbered forever.
  * Drawn here, no images, so they stay sharp at any size and look the same in both themes.
  */
 import { useId } from 'react';
@@ -24,9 +26,15 @@ export const RANK_COLOR: Record<RankKey, string> = {
   tempered: '#C99A4A',
   damascus: '#C9D1D8',
   meteoric: '#FFCF33',
+  starmetal: '#8FD3F5',
+  nova: '#FF8FB1',
+  neutron: '#B39DFF',
+  singularity: '#E4E8EE',
+  starforge: '#FF6A2B',
 };
 
-export function RankEmblem({ rank, size = 40, className }: { rank: RankKey; size?: number; className?: string }) {
+/** `level` is Starforge's number, written on the plate when the emblem is big enough to read it. */
+export function RankEmblem({ rank, level = 0, size = 40, className }: { rank: RankKey; level?: number; size?: number; className?: string }) {
   const id = useId().replace(/:/g, '');
   const c = RANK_COLOR[rank];
   return (
@@ -43,6 +51,11 @@ export function RankEmblem({ rank, size = 40, className }: { rank: RankKey; size
       <path d={HEX} fill={`url(#${id}p)`} stroke={c} strokeWidth="2.5" strokeLinejoin="round" />
       <path d={HEX_IN} fill="none" stroke={c} strokeOpacity="0.28" strokeWidth="1" />
       <g clipPath={`url(#${id}c)`}>{art(rank, id)}</g>
+      {rank === 'starforge' && level > 0 && size >= 56 && (
+        <text x="32" y="53.2" textAnchor="middle" fontSize={level > 99 ? 6.5 : 8} fontWeight="800" fill="#FFE2C7" fontFamily="Geist Variable, system-ui, sans-serif">
+          {level}
+        </text>
+      )}
     </svg>
   );
 }
@@ -156,6 +169,91 @@ function art(rank: RankKey, id: string) {
             ))}
           </g>
           <circle cx="32" cy="32" r="15" fill="none" stroke="#FFE38A" strokeWidth="1.4" />
+        </g>
+      );
+    case 'starmetal':
+      return (
+        <g>
+          <path d="M32 13 L36 28 L32 32 Z" fill="#E4F6FF" />
+          <path d="M32 13 L28 28 L32 32 Z" fill="#9CCFE8" />
+          <path d="M51 32 L36 28 L32 32 Z" fill="#C3E8FA" />
+          <path d="M51 32 L36 36 L32 32 Z" fill="#6FA8C6" />
+          <path d="M32 51 L36 36 L32 32 Z" fill="#82BBD8" />
+          <path d="M32 51 L28 36 L32 32 Z" fill="#4F86A4" />
+          <path d="M13 32 L28 36 L32 32 Z" fill="#7DB4D2" />
+          <path d="M13 32 L28 28 L32 32 Z" fill="#B5DFF3" />
+          <path d="M45 17.5 L46 20 L48.5 21 L46 22 L45 24.5 L44 22 L41.5 21 L44 20 Z" fill="#FFFFFF" fillOpacity="0.85" />
+        </g>
+      );
+    case 'nova':
+      return (
+        <g>
+          <defs>
+            <radialGradient id={`${id}n`} cx="0.5" cy="0.5" r="0.5">
+              <stop offset="0" stopColor="#FFFFFF" />
+              <stop offset="0.25" stopColor="#FFD3E1" />
+              <stop offset="0.6" stopColor="#FF8FB1" stopOpacity="0.55" />
+              <stop offset="1" stopColor="#FF8FB1" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          {[0, 45, 90, 135].map((a) => (
+            <path key={a} d="M32 9 L33.4 32 L32 55 L30.6 32 Z" fill="#FFC2D4" fillOpacity={a % 90 ? 0.55 : 0.9} transform={`rotate(${a} 32 32)`} />
+          ))}
+          <circle cx="32" cy="32" r="15" fill={`url(#${id}n)`} />
+          <circle cx="32" cy="32" r="4.2" fill="#FFFFFF" />
+        </g>
+      );
+    case 'neutron':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#D9CCFF" stopOpacity="0" />
+              <stop offset="0.5" stopColor="#E9E2FF" />
+              <stop offset="1" stopColor="#D9CCFF" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <g transform="rotate(28 32 32)">
+            <path d="M30.6 6 L33.4 6 L34.2 58 L29.8 58 Z" fill={`url(#${id}b)`} />
+          </g>
+          <ellipse cx="32" cy="32" rx="17" ry="6" fill="none" stroke="#B39DFF" strokeOpacity="0.75" strokeWidth="1.3" transform="rotate(-18 32 32)" />
+          <circle cx="32" cy="32" r="6.5" fill="#B39DFF" />
+          <circle cx="32" cy="32" r="3.6" fill="#F4F0FF" />
+        </g>
+      );
+    case 'singularity':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${id}a`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#FF9A3D" stopOpacity="0.15" />
+              <stop offset="0.35" stopColor="#FFD9A8" />
+              <stop offset="0.65" stopColor="#FFFFFF" />
+              <stop offset="1" stopColor="#FF9A3D" stopOpacity="0.15" />
+            </linearGradient>
+          </defs>
+          <ellipse cx="32" cy="33" rx="21" ry="5.5" fill="none" stroke={`url(#${id}a)`} strokeWidth="3.2" />
+          <circle cx="32" cy="32" r="10.5" fill="none" stroke="#FFE7C7" strokeWidth="1.6" />
+          <circle cx="32" cy="32" r="9.4" fill="#050506" />
+          <path d="M11 33 C 18 37.5, 46 37.5, 53 33" fill="none" stroke={`url(#${id}a)`} strokeWidth="3.2" />
+        </g>
+      );
+    case 'starforge':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${id}s`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#FFE38A" />
+              <stop offset="1" stopColor="#FF6A2B" />
+            </linearGradient>
+            <linearGradient id={`${id}v`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#C9D0D6" />
+              <stop offset="1" stopColor="#6E767D" />
+            </linearGradient>
+          </defs>
+          <path d="M32 10.5 L34.4 18.6 L42.5 21 L34.4 23.4 L32 31.5 L29.6 23.4 L21.5 21 L29.6 18.6 Z" fill={`url(#${id}s)`} />
+          <path d="M14.5 31 H45 Q50.5 31 51.5 35 H44.5 V37 Q40.5 38.2 39.5 41.5 H44 V45.5 H21.5 V41.5 H26 Q25.2 38.4 21.5 37.4 V35.6 Q16.4 34.8 14.5 31 Z" fill={`url(#${id}v)`} />
+          <path d="M14.5 31 H45" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1" />
         </g>
       );
   }

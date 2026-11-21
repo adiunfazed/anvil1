@@ -2,6 +2,7 @@
  * What the conversational coach is allowed to see: this user's real numbers, summarised.
  * Nothing here is estimated except the clearly-labelled Epley e1RM.
  */
+import { MEASURES, measureChange } from './measures';
 import { exerciseSessions, bestSet, finishedWorkouts, sessionsInWeek, setsBySection, workoutSets, workoutVolume } from './history';
 import type { RecordBook } from './records';
 import type { BodyEntry, Profile, Settings, Template, Workout } from './types';
@@ -58,6 +59,8 @@ export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: 
   if (recs.length) lines.push('Records and trends:\n' + recs.join('\n'));
   const bw = body.filter((b) => !b.deleted && b.weightKg).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
   if (bw.length) lines.push(`Bodyweight log (newest first): ${bw.map((b) => `${b.date} ${w(b.weightKg!)}`).join(', ')}.`);
+  const meas = MEASURES.map((m) => ({ m, c: measureChange(body, m.key) })).filter((x) => x.c);
+  if (meas.length) lines.push(`Body measurements (latest, change since first): ${meas.map(({ m, c }) => `${m.label.toLowerCase()} ${c!.latest.cm} cm on ${c!.latest.date}${c!.change !== null ? ` (${c!.change > 0 ? '+' : ''}${c!.change} cm since ${c!.first.date})` : ''}`).join('; ')}.`);
   return lines.join('\n');
 }
 

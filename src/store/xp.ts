@@ -1,8 +1,9 @@
-/** Your total XP and rank: workouts, food and cool-downs, less XP spent on streak shields. Recomputed from the logs every time. */
+/** Your total XP and rank: workouts, food, cool-downs and weekly quests, less XP spent on streak shields. Recomputed from the logs every time. */
 import { pointsBySession, rankFor, type RankInfo } from '../lib/rank';
 import { SHIELD_COST, SHIELD_MAX, shieldSpend, streakInfo } from '../lib/streak';
 import type { Workout } from '../lib/types';
 import { foodXPTotal } from './food';
+import { questXPTotal } from './quests';
 import { stretchXPTotal } from './recovery';
 import { getState, saveSettings } from './store';
 
@@ -11,7 +12,7 @@ export function workoutXP(ws: Workout[]): number {
 }
 
 export function rankNow(ws: Workout[] = getState().workouts): RankInfo {
-  return rankFor(Math.max(0, workoutXP(ws) + foodXPTotal() + stretchXPTotal() - shieldSpend(getState().settings.shieldBuys)));
+  return rankFor(Math.max(0, workoutXP(ws) + foodXPTotal() + stretchXPTotal() + questXPTotal(ws) - shieldSpend(getState().settings.shieldBuys)));
 }
 
 /** Where shields stand right now: how many are held, your XP, and whether one can be bought. */

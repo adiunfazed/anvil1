@@ -15,6 +15,7 @@ import { RankButton, RankSheet, StreakChip, StreakSheet, useShieldNotice } from 
 import { createWorkout } from './Builder';
 import { cancelWorkout } from './Runner';
 import { CoolDownNudge } from './CoolDown';
+import { QuestsCard } from './Quests';
 import { useStage } from '../store/sessionFlow';
 import { SquareRing } from '../ui/marks';
 import { back } from '../ui/nav';
@@ -103,6 +104,7 @@ export function TrainTab() {
       <CoolDownNudge />
       <ToolsCard />
       <ThisWeek />
+      <QuestsCard />
       <MyWorkouts templates={templates} todayId={todayT?.id ?? null} />
       <StreakSheet />
       <RankSheet />

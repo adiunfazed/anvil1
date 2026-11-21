@@ -3,13 +3,15 @@
  * card: the big number or rank, one line, the name and date.
  */
 import { ordinal } from '../lib/milestones';
+import { toast } from './kit';
+import { shareImage } from './shareCard';
 
 const W = 1080;
 const H = 1350;
 const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
 const C = { ground: '#000000', ink: '#ffffff', muted: '#a1a1a6', dim: '#6e6e73', accent: '#ff6324' };
 
-export type Moment = { kind: 'count'; n: number; line: string; name: string; at: number } | { kind: 'rank'; rank: string; color: string; line: string; name: string; at: number };
+export type Moment = { kind: 'count'; n: number; line: string; name: string; at: number } | { kind: 'rank'; rank: string; color: string; line: string; name: string; at: number; head?: string };
 
 export async function drawMomentCard(m: Moment): Promise<Blob> {
   try {
@@ -60,7 +62,7 @@ export async function drawMomentCard(m: Moment): Promise<Blob> {
     ctx.stroke();
     font(700, 40);
     ctx.fillStyle = C.muted;
-    ctx.fillText('New rank', W / 2, 535);
+    ctx.fillText(m.head ?? 'New rank', W / 2, 535);
     font(800, 120);
     ctx.fillStyle = color;
     ctx.fillText(m.rank, W / 2, 850);
@@ -95,4 +97,14 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
 function hexA(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/** Share a milestone or rank image; says what happened. */
+export async function shareMoment(m: Moment, file: string) {
+  try {
+    const r = await shareImage(await drawMomentCard(m), file, 'ANVIL');
+    if (r === 'saved') toast('Image saved');
+  } catch {
+    toast('Couldn’t make the image. Try again.');
+  }
 }

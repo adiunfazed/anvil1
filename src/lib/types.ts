@@ -110,6 +110,7 @@ export interface BodyEntry {
   chestCm: number | null;
   armsCm: number | null;
   waistCm: number | null;
+  hipsCm: number | null;
   thighsCm: number | null;
   updatedAt: number;
   deleted?: boolean;

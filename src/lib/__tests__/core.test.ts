@@ -168,6 +168,14 @@ describe('programs + scheduling', () => {
     expect(recommendProgram(3, 'new', 'muscle').key).toBe('full-body');
     expect(recommendProgram(4, 'some', 'strength').key).toBe('phul');
     expect(recommendProgram(6, 'experienced', 'muscle').key).toBe('ppl');
+    // the split matches the days asked for
+    expect(recommendProgram(2, null, null).key).toBe('full-body-2');
+    for (const d of [2, 3, 4, 5]) for (const exp of ['new', 'some', 'experienced'] as const) expect(recommendProgram(d, exp, 'muscle').week.filter((x) => x !== null).length).toBe(d);
+    // every program's week uses each of its days, and says how many days it is
+    for (const p of PROGRAMS) {
+      expect(p.week.filter((x) => x !== null).length).toBe(p.daysPerWeek);
+      expect(new Set(p.week.filter((x) => x !== null)).size).toBe(p.days.length);
+    }
   });
 });
 

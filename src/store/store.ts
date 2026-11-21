@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 import { CATALOGUE_BY_ID, customExercise } from '../lib/catalogue';
 import { normaliseTemplate } from '../lib/programs';
 import { normaliseWorkout } from '../lib/session';
+import { MEASURES, type MeasureKey } from '../lib/measures';
 import type { BodyEntry, Exercise, Profile, Settings, Template, Workout } from '../lib/types';
 import { normaliseSchedule } from '../lib/programs';
 import { cleanNum, LIMITS } from '../lib/units';
@@ -119,10 +120,7 @@ export function normaliseBody(raw: any): BodyEntry | null {
     id: raw.id,
     date: raw.date,
     weightKg: cleanNum(raw.weightKg, 25, 350, 0.05),
-    chestCm: cleanNum(raw.chestCm, 30, 250, 0.1),
-    armsCm: cleanNum(raw.armsCm, 10, 100, 0.1),
-    waistCm: cleanNum(raw.waistCm, 30, 250, 0.1),
-    thighsCm: cleanNum(raw.thighsCm, 20, 150, 0.1),
+    ...(Object.fromEntries(MEASURES.map((m) => [m.key, cleanNum(raw[m.key], m.lo, m.hi, 0.1)])) as Record<MeasureKey, number | null>),
     updatedAt: cleanNum(raw.updatedAt, 0, 1e13) ?? 0,
     deleted: raw.deleted === true || undefined,
   };

@@ -27,7 +27,7 @@ interface Step {
 export const TOUR: Step[] = [
   { target: 'today', title: 'Today’s workout', text: 'Start workout opens today’s workout from your split, set by set. On a rest day it suggests mobility, and you can still train.', mood: 'excited' },
   { target: 'streak', title: 'Your streak', text: 'Days in a row you’ve kept your plan. A workout counts with at least 3 working sets, and planned rest days don’t break it.', mood: 'proud' },
-  { target: 'rank', title: 'Your rank', text: 'Finished workouts, sets and new records earn XP, and so do logged food and stretching. Tap to see every rank.', mood: 'happy' },
+  { target: 'rank', title: 'Your rank', text: 'Workouts, records, food, stretching and weekly quests earn XP. Tap to see your climb: the ranks never end.', mood: 'happy' },
   { target: 'tab-body', title: 'Food, water and sleep', text: 'Log meals, water and last night’s sleep in the Body tab. Your weight and progress photos are there too.', mood: 'curious' },
   { target: 'button[aria-label^="Spotr"]', title: 'That’s me, Spotr', text: 'Tap me for tips on your training, food and recovery, or to chat. Drag me anywhere on the screen.', mood: 'playful' },
 ];

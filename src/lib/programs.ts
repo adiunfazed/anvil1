@@ -77,6 +77,8 @@ export interface Program {
 const PUSH: Day = { name: 'Push', lines: [['Bench Press', 4, 6], ['Overhead Press', 3, 8], ['Incline Dumbbell Press', 3, 10], ['Lateral Raise', 3, 15], ['Triceps Pushdown', 3, 12], ['Overhead Cable Extension', 2, 12]] };
 const PULL: Day = { name: 'Pull', lines: [['Deadlift', 3, 5], ['Pull-Up', 3, 8], ['Barbell Row', 3, 8], ['Face Pull', 3, 15], ['Hammer Curl', 3, 12], ['Barbell Curl', 2, 10]] };
 const LEGS: Day = { name: 'Legs', lines: [['Squat', 4, 6], ['Romanian Deadlift', 3, 8], ['Leg Press', 3, 12], ['Lying Leg Curl', 3, 12], ['Standing Calf Raise', 4, 12]] };
+const UPPER_A: Day = { name: 'Upper A', lines: [['Bench Press', 4, 6], ['Barbell Row', 4, 8], ['Dumbbell Shoulder Press', 3, 10], ['Lat Pulldown', 3, 10], ['Dumbbell Curl', 2, 12], ['Triceps Pushdown', 2, 12]] };
+const LOWER_A: Day = { name: 'Lower A', lines: [['Squat', 4, 6], ['Romanian Deadlift', 3, 8], ['Leg Extension', 3, 12], ['Lying Leg Curl', 3, 12], ['Standing Calf Raise', 4, 12]] };
 
 export const PROGRAMS: Program[] = [
   {
@@ -101,8 +103,8 @@ export const PROGRAMS: Program[] = [
     blurb: '4 days. Each muscle twice a week.',
     daysPerWeek: 4,
     days: [
-      { name: 'Upper A', lines: [['Bench Press', 4, 6], ['Barbell Row', 4, 8], ['Dumbbell Shoulder Press', 3, 10], ['Lat Pulldown', 3, 10], ['Dumbbell Curl', 2, 12], ['Triceps Pushdown', 2, 12]] },
-      { name: 'Lower A', lines: [['Squat', 4, 6], ['Romanian Deadlift', 3, 8], ['Leg Extension', 3, 12], ['Lying Leg Curl', 3, 12], ['Standing Calf Raise', 4, 12]] },
+      UPPER_A,
+      LOWER_A,
       { name: 'Upper B', lines: [['Overhead Press', 4, 6], ['Pull-Up', 4, 8], ['Incline Dumbbell Press', 3, 10], ['Seated Cable Row', 3, 10], ['Lateral Raise', 3, 15], ['Hammer Curl', 2, 12]] },
       { name: 'Lower B', lines: [['Deadlift', 3, 5], ['Bulgarian Split Squat', 3, 10], ['Hip Thrust', 3, 10], ['Seated Leg Curl', 3, 12], ['Seated Calf Raise', 4, 15]] },
     ],
@@ -119,6 +121,25 @@ export const PROGRAMS: Program[] = [
       { name: 'Full Body C', lines: [['Front Squat', 3, 8], ['Incline Dumbbell Press', 3, 10], ['Seated Cable Row', 3, 10], ['Romanian Deadlift', 3, 10], ['Dumbbell Curl', 2, 12]] },
     ],
     week: [0, null, 1, null, 2, null, null],
+  },
+  {
+    key: 'ulppl',
+    name: 'Upper Lower + PPL',
+    blurb: '5 days. Upper, lower, then push, pull, legs.',
+    daysPerWeek: 5,
+    days: [{ ...UPPER_A, name: 'Upper' }, { ...LOWER_A, name: 'Lower' }, PUSH, PULL, LEGS],
+    week: [0, 1, null, 2, 3, 4, null],
+  },
+  {
+    key: 'full-body-2',
+    name: 'Full Body 2×',
+    blurb: '2 days. The whole body, for a busy week.',
+    daysPerWeek: 2,
+    days: [
+      { name: 'Full Body A', lines: [['Squat', 3, 6], ['Bench Press', 3, 6], ['Barbell Row', 3, 8], ['Romanian Deadlift', 2, 10], ['Lateral Raise', 2, 15], ['Plank', 3, 45]] },
+      { name: 'Full Body B', lines: [['Deadlift', 3, 5], ['Overhead Press', 3, 8], ['Lat Pulldown', 3, 10], ['Bulgarian Split Squat', 2, 10], ['Dumbbell Curl', 2, 12], ['Triceps Pushdown', 2, 12]] },
+    ],
+    week: [0, null, null, 1, null, null, null],
   },
   {
     key: 'arnold',
@@ -192,9 +213,11 @@ export function programPreview(p: Program, gear: Gear): { name: string; exercise
 /** Which built-in program fits what the user told us in onboarding. */
 export function recommendProgram(days: number | null, exp: Experience | null, goal: Goal | null): Program {
   const d = days ?? 3;
-  if (d <= 3) return PROGRAMS.find((p) => p.key === 'full-body')!;
+  if (d <= 2) return PROGRAMS.find((p) => p.key === 'full-body-2')!;
+  if (d === 3) return PROGRAMS.find((p) => p.key === 'full-body')!;
   if (d === 4) return PROGRAMS.find((p) => p.key === (goal === 'strength' && exp !== 'new' ? 'phul' : 'upper-lower'))!;
-  if (d === 5) return PROGRAMS.find((p) => p.key === (exp === 'new' ? 'upper-lower' : 'ppl'))!;
+  // five days gets a five-day split (it used to get the six-day Push Pull Legs)
+  if (d === 5) return PROGRAMS.find((p) => p.key === 'ulppl')!;
   return PROGRAMS.find((p) => p.key === (exp === 'new' ? 'upper-lower' : 'ppl'))!;
 }
 

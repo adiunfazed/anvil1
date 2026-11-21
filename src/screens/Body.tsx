@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Lock, Plus, ScanLine, Trash2, Columns2 } from 'lucide-react';
 import { dayKey } from '../lib/history';
-import type { BodyEntry, Unit } from '../lib/types';
+import type { BodyEntry } from '../lib/types';
+import { fromLen, lenUnit, MEASURES, measureChange, measureLog, toLen, type MeasureKey } from '../lib/measures';
 import { cleanNum, fmtBody, fromDisplay, LB_PER_KG, other, toDisplay } from '../lib/units';
 import { addPhoto, deletePhoto, listPhotos, shrink, type Photo } from '../store/photos';
 import { POSE_LABEL, startScan, type Pose } from '../store/scans';
@@ -12,23 +13,17 @@ import { LineChart } from '../ui/Chart';
 import { back } from '../ui/nav';
 import { setUI, useUI } from '../ui/uiState';
 
-const MEAS: { key: 'chestCm' | 'armsCm' | 'waistCm' | 'thighsCm'; label: string }[] = [
-  { key: 'chestCm', label: 'Chest' },
-  { key: 'armsCm', label: 'Arms' },
-  { key: 'waistCm', label: 'Waist' },
-  { key: 'thighsCm', label: 'Thighs' },
-];
+const MEAS = MEASURES;
 const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
-const lenUnit = (u: Unit) => (u === 'kg' ? 'cm' : 'in');
-const toLen = (cm: number, u: Unit) => (u === 'kg' ? cm : cm / 2.54);
-const fromLen = (v: number, u: Unit) => (u === 'kg' ? v : v * 2.54);
 const r1 = (n: number) => String(Math.round(n * 10) / 10);
+const short = (d: string) => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 export function BodyPanel() {
   const body = alive(useStore((s) => s.body)).sort((a, b) => b.date.localeCompare(a.date));
   const unit = useStore((s) => s.settings.unit);
   const o = other(unit);
   const [edit, setEdit] = useState<BodyEntry | null>(null);
+  const [measure, setMeasure] = useState<MeasureKey | null>(null);
   const weights = body.filter((b) => b.weightKg);
   const latest = weights[0];
   const pts = weights.map((b) => ({ x: new Date(b.date + 'T12:00').getTime(), y: Number(fmtBody(b.weightKg!, unit)), label: `${fmtBody(b.weightKg!, unit)} ${unit}` }));
@@ -71,26 +66,35 @@ export function BodyPanel() {
         </Card>
       </section>
 
-      {MEAS.some((m) => latestM(m.key)) && (
       <section>
         <H2>Measurements</H2>
-        <div className="grid grid-cols-2 gap-2">
-          {MEAS.map((m) => {
-            const e = latestM(m.key);
-            return (
-              <Card key={m.key} className="p-4">
-                <Label>{m.label}</Label>
-                <div className="mt-1.5 strong text-[20px] text-ink num">
-                  {e ? r1(toLen(e[m.key]!, unit)) : '–'}
-                  {e && <span className="text-[12px] text-muted ml-0.5">{lenUnit(unit)}</span>}
-                </div>
-                {e && <div className="text-[11px] text-dim">{new Date(e.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>}
-              </Card>
-            );
-          })}
-        </div>
+        {MEAS.some((m) => latestM(m.key)) ? (
+          <div className="grid grid-cols-2 gap-2">
+            {MEAS.filter((m) => latestM(m.key)).map((m) => {
+              const c = measureChange(body, m.key)!;
+              return (
+                <button key={m.key} onClick={() => setMeasure(m.key)} className="btn text-left rounded-card bg-surface border border-rule p-4" aria-label={`${m.label}: ${r1(toLen(c.latest.cm, unit))} ${lenUnit(unit)}`}>
+                  <Label>{m.label}</Label>
+                  <div className="mt-1.5 strong text-[20px] text-ink num">
+                    {r1(toLen(c.latest.cm, unit))}
+                    <span className="text-[12px] text-muted ml-0.5">{lenUnit(unit)}</span>
+                  </div>
+                  <div className="text-[11px] text-dim num">
+                    {c.change === null ? short(c.latest.date) : `${c.change > 0 ? '+' : c.change < 0 ? '−' : '±'}${r1(toLen(Math.abs(c.change), unit))} since ${short(c.first.date)}`}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <Card className="p-4 flex items-center gap-3">
+            <p className="flex-1 text-[14px] text-muted leading-snug">Waist, chest, arms, hips and thighs show changes the scale hides.</p>
+            <Button size="sm" onClick={() => setUI({ bodySheet: true })}>
+              Add
+            </Button>
+          </Card>
+        )}
       </section>
-      )}
 
       <Photos />
 
@@ -111,7 +115,53 @@ export function BodyPanel() {
         <Lock size={12} /> Body data stays on this phone{getState().settings.syncBody ? ' and syncs to your account (you turned this on)' : ' unless you turn on sync in You → Settings'}.
       </p>
       <EntrySheet entry={edit} onClose={() => setEdit(null)} />
+      <MeasureSheet k={measure} onClose={() => setMeasure(null)} />
     </div>
+  );
+}
+
+/** One measurement over time: the trend and every entry. */
+function MeasureSheet({ k, onClose }: { k: MeasureKey | null; onClose: () => void }) {
+  const body = useStore((s) => s.body);
+  const unit = useStore((s) => s.settings.unit);
+  const m = MEAS.find((x) => x.key === k);
+  const log = k ? measureLog(body, k) : [];
+  const c = k ? measureChange(body, k) : null;
+  const pts = log.map((e) => ({ x: new Date(e.date + 'T12:00').getTime(), y: Number(r1(toLen(e.cm, unit))), label: `${r1(toLen(e.cm, unit))} ${lenUnit(unit)}` }));
+  return (
+    <Sheet open={!!k} onOpenChange={(v) => !v && onClose()} title={m?.label ?? ''}>
+      {c && (
+        <>
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <span className="display-num text-[34px] text-ink">{r1(toLen(c.latest.cm, unit))}</span>
+              <span className="strong text-[16px] text-muted ml-1">{lenUnit(unit)}</span>
+              <div className="text-[13px] text-dim mt-1">{short(c.latest.date)}</div>
+            </div>
+            {c.change !== null && (
+              <div className="text-right pb-5">
+                <div className="strong text-[16px] text-ink num">
+                  {c.change > 0 ? '+' : c.change < 0 ? '−' : '±'}
+                  {r1(toLen(Math.abs(c.change), unit))} {lenUnit(unit)}
+                </div>
+                <div className="text-[12px] text-muted">since {short(c.first.date)}</div>
+              </div>
+            )}
+          </div>
+          {pts.length > 1 ? <div className="mt-4"><LineChart points={pts} height={160} fmt={(v) => r1(v)} /></div> : <p className="text-[14px] text-dim mt-3">Measure again in a couple of weeks to see the trend.</p>}
+          <div className="mt-4">
+            {[...log].reverse().slice(0, 30).map((e) => (
+              <div key={e.date} className="flex items-center justify-between py-2.5 border-b border-rule text-[14px]">
+                <span className="text-muted">{new Date(e.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                <span className="strong text-ink num">
+                  {r1(toLen(e.cm, unit))} {lenUnit(unit)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </Sheet>
   );
 }
 
@@ -140,7 +190,18 @@ function EntryEditor({ open, onOpenChange, entry, date, canDelete }: { open: boo
   }, [open, entry?.id]);
   const save = () => {
     const kg = w ? cleanNum(fromDisplay(Number(w.replace(',', '.')), unit), 25, 350, 0.05) : null;
-    const meas = Object.fromEntries(MEAS.map((x) => [x.key, m[x.key] ? cleanNum(fromLen(Number(m[x.key].replace(',', '.')), unit), 10, 250, 0.1) : null]));
+    // each measurement within its own range; say so rather than quietly change what was typed
+    const meas: Record<string, number | null> = {};
+    for (const x of MEAS) {
+      const raw = m[x.key]?.trim();
+      if (!raw) {
+        meas[x.key] = null;
+        continue;
+      }
+      const cm = fromLen(Number(raw.replace(',', '.')), unit);
+      if (!Number.isFinite(cm) || cm < x.lo || cm > x.hi) return toast(`${x.label} should be between ${r1(toLen(x.lo, unit))} and ${r1(toLen(x.hi, unit))} ${lenUnit(unit)}`);
+      meas[x.key] = cleanNum(cm, x.lo, x.hi, 0.1);
+    }
     if (!kg && !Object.values(meas).some(Boolean)) return toast('Enter at least one number');
     putDoc('body', { id: entry?.id ?? 'bw-' + date, date, weightKg: kg, ...meas, updatedAt: Date.now() } as BodyEntry);
     if (kg && date >= (alive(getState().body).filter((b) => b.weightKg && b.id !== entry?.id).map((b) => b.date).sort().pop() ?? '')) saveProfile({ weightKg: kg });
