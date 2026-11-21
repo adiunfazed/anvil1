@@ -1,5 +1,5 @@
 /** Streak and rank: the header chips on Train and the two sheets they open. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Moon, Share, Shield, ShieldCheck } from 'lucide-react';
 import { FOOD_XP, foodXP, KCAL_BAND, PROTEIN_HIT } from '../lib/nutrition';
 import { POINTS, pointsBySession, rankFor } from '../lib/rank';
@@ -205,101 +205,88 @@ function DayCell({ state, date, label }: { state: string; date: number; label: b
 
 export function RankSheet() {
   const open = useUI((u) => u.rankSheet);
-  const { rank, sessions, workoutXP, food, stretch, quests, spent } = useStanding();
+  const { rank } = useStanding();
   const name = useStore((s) => s.profile.name);
-  const recent = sessions.slice(-5).reverse();
-  const how = useRef<HTMLDivElement>(null);
-  // the button at the bottom takes you to how XP works, and back up to your rank once you're there
-  const [atHow, setAtHow] = useState(false);
-  useEffect(() => {
-    const el = how.current;
-    if (!open || !el) return;
-    const io = new IntersectionObserver(([e]) => setAtHow(e.isIntersecting), { threshold: 0.15 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [open]);
+  const [how, setHow] = useState(false);
   return (
-    <Sheet
-      open={open}
-      onOpenChange={(v) => setUI({ rankSheet: v })}
-      title={
-        <span className="flex items-baseline gap-2">
-          Your climb <span className="text-[13px] font-semibold text-muted num">{rank.points.toLocaleString('en-IN')} XP</span>
-        </span>
-      }
-      tall
-      action={
-        <IconButton label="Share your rank" onClick={() => void shareMoment({ kind: 'rank', head: 'My rank', rank: rank.rank.name, color: RANK_COLOR[rank.rank.key], line: rank.rank.line, name, at: Date.now() }, `anvil-${rank.rank.name.toLowerCase().replace(/\s+/g, '-')}.png`)}>
-          <Share size={19} />
-        </IconButton>
-      }
-      footer={
-        <Button
-          className="w-full"
-          onClick={() => (atHow ? document.querySelector('[data-rank-here]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) : how.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
-        >
-          {atHow ? 'Back to your rank' : 'How you earn XP'}
-        </Button>
-      }
-    >
-      <RankMap info={rank} />
+    <>
+      <Sheet
+        open={open}
+        onOpenChange={(v) => setUI({ rankSheet: v })}
+        title={
+          <span className="flex items-baseline gap-2">
+            Your climb <span className="text-[13px] font-semibold text-muted num">{rank.points.toLocaleString('en-IN')} XP</span>
+          </span>
+        }
+        tall
+        action={
+          <IconButton label="Share your rank" onClick={() => void shareMoment({ kind: 'rank', head: 'My rank', rank: rank.rank.name, color: RANK_COLOR[rank.rank.key], line: rank.rank.line, name, at: Date.now() }, `anvil-${rank.rank.name.toLowerCase().replace(/\s+/g, '-')}.png`)}>
+            <Share size={19} />
+          </IconButton>
+        }
+        footer={
+          <Button className="w-full" onClick={() => setHow(true)}>
+            How you earn XP
+          </Button>
+        }
+      >
+        <RankMap info={rank} />
+      </Sheet>
+      <XPRules open={how} onOpenChange={setHow} />
+    </>
+  );
+}
 
-      <div ref={how} className="mt-6 scroll-mt-3 rounded-[14px] bg-sunk p-4 text-[14px] text-muted leading-relaxed">
-        <div className="text-ink font-bold mb-1">How you earn XP</div>
-        <div className="text-[13px] font-semibold text-ink mt-2 mb-0.5">Training · {workoutXP.toLocaleString('en-IN')} XP</div>
-        <div>
-          Finish a workout ({MIN_SETS}+ sets): <b className="text-ink">{POINTS.session}</b>
-        </div>
-        <div>
-          Each set in it: <b className="text-ink">{POINTS.perSet}</b> <span className="text-dim">(up to {POINTS.setCap})</span>
-        </div>
-        <div>
-          Each personal record you beat: <b className="text-ink">{POINTS.perRecord}</b> <span className="text-dim">(up to {POINTS.recordCap})</span>
-        </div>
-        <div className="text-[13px] font-semibold text-ink mt-3 mb-0.5">Food · {food.total.toLocaleString('en-IN')} XP</div>
-        <div>
-          Protein target hit ({Math.round(PROTEIN_HIT * 100)}%+): <b className="text-ink">{FOOD_XP.protein}</b> <span className="text-dim">a day</span>
-        </div>
-        <div>
-          Calories within {Math.round(KCAL_BAND * 100)}% of target: <b className="text-ink">{FOOD_XP.kcal}</b> <span className="text-dim">a day</span>
-        </div>
-        <div>
-          2 or more meals logged: <b className="text-ink">{FOOD_XP.logged}</b> <span className="text-dim">a day</span>
-        </div>
-        <div className="text-[13px] font-semibold text-ink mt-3 mb-0.5">Recovery · {stretch.total.toLocaleString('en-IN')} XP</div>
-        <div>
-          Finish a cool-down stretch: <b className="text-ink">{STRETCH_XP}</b> <span className="text-dim">a day</span>
-        </div>
-        <div className="text-[13px] font-semibold text-ink mt-3 mb-0.5">Weekly quests · {quests.total.toLocaleString('en-IN')} XP</div>
-        <div>
-          Each quest you finish: <b className="text-ink">{QUEST_XP}</b> <span className="text-dim">(3 new ones every Monday, on the Train tab)</span>
-        </div>
-        {spent > 0 && (
-          <>
-            <div className="text-[13px] font-semibold text-ink mt-3 mb-0.5">Spent</div>
-            <div>
-              Streak shields: <b className="text-ink">−{spent.toLocaleString('en-IN')}</b>
+/** The rules, not your history: what earns XP and how much, straight from the code that counts it. */
+function XPRules({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const groups: { title: string; rows: [string, string | null, number][] }[] = [
+    {
+      title: 'Training',
+      rows: [
+        [`Finish a workout`, `${MIN_SETS} or more sets`, POINTS.session],
+        ['Each working set', `Up to ${POINTS.setCap} a workout`, POINTS.perSet],
+        ['Each personal record beaten', `Up to ${POINTS.recordCap} a workout`, POINTS.perRecord],
+      ],
+    },
+    {
+      title: 'Food, once a day',
+      rows: [
+        ['Hit your protein target', `${Math.round(PROTEIN_HIT * 100)}% or more`, FOOD_XP.protein],
+        ['Calories on target', `Within ${Math.round(KCAL_BAND * 100)}% either way`, FOOD_XP.kcal],
+        ['Log 2 or more meals', null, FOOD_XP.logged],
+      ],
+    },
+    {
+      title: 'Recovery and quests',
+      rows: [
+        ['Finish a cool-down or mobility', 'Once a day', STRETCH_XP],
+        ['Today’s quest', 'A new one every midnight, on Train', QUEST_XP],
+      ],
+    },
+  ];
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="How you earn XP">
+      <div className="flex flex-col gap-5">
+        {groups.map((g) => (
+          <section key={g.title}>
+            <h3 className="text-[13px] font-semibold text-muted mb-2 px-1">{g.title}</h3>
+            <div className="rounded-[16px] bg-sunk divide-y divide-rule overflow-hidden">
+              {g.rows.map(([label, sub, xp]) => (
+                <div key={label} className="flex items-center gap-3 px-4 py-3.5 min-h-[52px]">
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] text-ink leading-snug">{label}</span>
+                    {sub && <span className="block text-[12.5px] text-dim mt-0.5">{sub}</span>}
+                  </span>
+                  <span className="strong text-[16px] text-ink num shrink-0">+{xp}</span>
+                </div>
+              ))}
             </div>
-          </>
-        )}
-        <div className="text-[12px] text-dim mt-2">Worked out from your logs every time, so deleting a session or a meal takes its XP away. Food, recovery and the food or cool-down quest are counted on this phone.</div>
+          </section>
+        ))}
       </div>
-
-      {recent.length > 0 && (
-        <div className="mt-5">
-          <div className="text-[13px] font-semibold text-muted mb-2">Latest</div>
-          {recent.map((p) => (
-            <div key={p.workoutId} className="flex items-center justify-between py-2 border-b border-rule text-[14px]">
-              <span className="text-muted">{new Date(p.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-              <span className="text-dim text-[12px]">
-                {p.session} + {p.sets} sets{p.records ? ` + ${p.records} records` : ''}
-              </span>
-              <span className="strong text-ink num">+{p.total}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
+      <p className="text-[13.5px] text-muted leading-relaxed mt-5 px-1">
+        XP is worked out from your logs, so deleting a session or a meal takes its XP away, and a streak shield costs {SHIELD_COST}. Food and cool-downs count what’s logged on this phone. Past Singularity, the Starforge levels keep going forever.
+      </p>
     </Sheet>
   );
 }

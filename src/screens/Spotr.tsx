@@ -144,6 +144,9 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
   const [pos, setPos] = useState(loadPos);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  // a tap opens on the click that follows it, never on the finger lifting: opening any earlier
+  // lets that click land on the sheet's backdrop while it slides in, and close it again
+  const dragged = useRef(false);
   const [react, setReact] = useReaction();
   const [say, setSay] = useState<Saying | null>(null);
   const s = useStore((x) => x);
@@ -255,6 +258,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
         onPointerDown={(e) => {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
           start.current = { x: e.clientX, y: e.clientY, moved: false };
+          dragged.current = false;
           meter.current.reset();
         }}
         onPointerMove={(e) => {
@@ -279,13 +283,22 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
             setReact([['furious', 2400], ['suspicious', 4600]]);
           } else if (moved) setReact([['happy', 2300]]);
           if (moved) {
+            dragged.current = true;
             const next = { side: e.clientX < window.innerWidth / 2 ? 'left' : 'right', bottom: Math.round(Math.min(maxBottom(), Math.max(84, window.innerHeight - e.clientY - size / 2))) } as const;
             setPos(next);
             try {
               localStorage.setItem(POS_KEY, JSON.stringify(next));
             } catch {}
-          } else open();
+          }
           setDrag(null);
+        }}
+        onClick={() => {
+          // a drag ends without opening; a tap (or Enter / Space) opens
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
+          open();
         }}
         onPointerCancel={() => {
           start.current = null;

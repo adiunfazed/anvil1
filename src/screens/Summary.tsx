@@ -297,7 +297,7 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
     const foodBefore =
       foodXP(getFood(), effectiveTargets()).days.filter((d) => d.date < day).reduce((a, d) => a + d.total, 0) +
       stretchXP(stretches).days.filter((d) => d < day).length * STRETCH_XP +
-      qWithout.filter((q) => q.doneOn! < day).length * QUEST_XP;
+      qWithout.filter((q) => q.date < day).length * QUEST_XP;
     const before = Math.max(0, pts.filter((p) => p.at < w.startedAt).reduce((a, p) => a + p.total, 0) + foodBefore - shieldSpend(getState().settings.shieldBuys, w.startedAt));
     const extra = quests.length * QUEST_XP + (mine && cooled ? STRETCH_XP : 0);
     const gained = (mine?.total ?? 0) + (mine ? extra : 0);

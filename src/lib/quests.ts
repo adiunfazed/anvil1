@@ -1,43 +1,45 @@
 /**
- * Weekly quests: three small goals each Monday-to-Sunday week, each worth QUEST_XP when done.
+ * Daily quest: one small goal a day, worth QUEST_XP when it's done that day. A new one comes at
+ * midnight.
  *
- * Like all XP they're worked out from the logs every time and never stored. A week's quests are
- * picked only from what happened before that week began (plus your weekly target), so they don't
- * change halfway through, and every device with the same history picks the same ones:
- *  1. Train on your weekly target's number of days.
- *  2. One that rotates week to week: a number of working sets a little above your recent weeks,
- *     beating a personal record (once you have lifts to beat), or two days for a muscle you've
- *     been training least.
- *  3. Food or recovery: protein on 4 days if you've been logging food, otherwise cool-downs.
- * Food and cool-downs are logged on the phone, so (as with their own XP) that quest counts what
- * this phone has. Quests start with the week of QUESTS_FROM: earlier weeks earn nothing.
+ * Like all XP it's worked out from the logs every time and never stored. A day's quest is picked
+ * from your split and what you logged before that day, so it never changes during the day, and
+ * every device with the same history picks the same one:
+ *  - A training day in your split (or, with no split, every other day) gets a training quest that
+ *    rotates: finish a workout, do your usual number of working sets, or beat a personal record
+ *    (the last two once you have 3 or more sessions).
+ *  - A rest day gets a recovery or food quest that rotates: a cool-down or mobility session, and
+ *    hitting your protein target if you log food (logging 2 meals if you don't yet).
+ * Food and cool-downs are logged on the phone, so (as with their own XP) those quests count what
+ * this phone has. Like the streak, rest days follow your split as it is now. Quests start on
+ * QUESTS_FROM: earlier days earn nothing.
  */
-import { weekStart } from './history';
-import { dayGoal, dayTotals, lowVolumeMuscles, proteinHit, type DayGoal, type FoodEntry } from './nutrition';
-import { buildRecords, countable } from './records';
+import { dayGoal, dayTotals, proteinHit, type DayGoal, type FoodEntry } from './nutrition';
+import { buildRecords } from './records';
 import { dayKey, qualifies, workingSets } from './streak';
-import type { Workout } from './types';
+import type { Schedule, Workout } from './types';
 
-export const QUEST_XP = 25;
-/** The Monday of the week quests arrived. */
-export const QUESTS_FROM = '2026-11-16';
+export const QUEST_XP = 15;
+/** The first day with a quest. */
+export const QUESTS_FROM = '2026-11-22';
 
-export type QuestKind = 'days' | 'sets' | 'record' | 'muscle' | 'protein' | 'cooldown';
+export type QuestKind = 'workout' | 'sets' | 'record' | 'cooldown' | 'protein' | 'meals';
 
 export interface Quest {
-  id: string; // week + kind, stable
+  id: string; // the day + kind, stable
+  date: string; // YYYY-MM-DD
   kind: QuestKind;
   title: string;
+  /** one line on why it's today's */
+  why: string;
   target: number;
   have: number;
   done: boolean;
-  /** the day it was completed (YYYY-MM-DD), or null */
-  doneOn: string | null;
 }
 
 export interface QuestInput {
   workouts: Workout[];
-  weeklyTarget: number;
+  schedule: Schedule;
   food: FoodEntry[];
   /** today's food targets, for days logged before targets were saved with the food */
   goal: DayGoal;
@@ -46,106 +48,100 @@ export interface QuestInput {
 }
 
 const DAY = 864e5;
-const keyOf = (d: string) => new Date(d + 'T12:00').getTime();
+const startOf = (date: string) => new Date(date + 'T00:00').getTime();
+/** a whole number per calendar day, steady across time zones and clock changes */
+const dayNo = (date: string) => Math.round(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) / DAY);
+const mondayIndex = (date: string) => (new Date(date + 'T12:00').getDay() + 6) % 7;
 
-/** The week's seven day keys, Monday first. */
-function weekDays(start: number): string[] {
-  const out: string[] = [];
-  const d = new Date(start);
-  for (let i = 0; i < 7; i++) {
-    out.push(dayKey(d));
-    d.setDate(d.getDate() + 1);
-  }
-  return out;
+/** Indexes built once per input, so working out every day's quest stays quick after years of logs. */
+interface Prep {
+  qual: Workout[]; // finished sessions with 3+ sets, oldest first
+  byDay: Map<string, Workout[]>;
+  food: Map<string, FoodEntry[]>;
+  foodDays: string[]; // sorted
+  stretch: Set<string>;
+  history: () => ReturnType<typeof buildRecords>['history'];
 }
-
-/** Record history, worked out once and only if a quest needs it. */
-function lazyHistory(ws: Workout[]) {
+function prep(inp: QuestInput): Prep {
+  const qual = inp.workouts.filter(qualifies).sort((a, b) => a.startedAt - b.startedAt);
+  const byDay = new Map<string, Workout[]>();
+  for (const w of qual) {
+    const k = dayKey(w.startedAt);
+    byDay.set(k, [...(byDay.get(k) ?? []), w]);
+  }
+  const food = new Map<string, FoodEntry[]>();
+  for (const e of inp.food) food.set(e.date, [...(food.get(e.date) ?? []), e]);
   let h: ReturnType<typeof buildRecords>['history'] | null = null;
-  return () => (h ??= buildRecords(ws).history);
+  return { qual, byDay, food, foodDays: [...food.keys()].sort(), stretch: new Set(inp.stretchDays), history: () => (h ??= buildRecords(inp.workouts).history) };
+}
+/** how many sorted items come before `x` */
+function countBelow<T>(arr: T[], x: number, key: (t: T) => number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (key(arr[mid]) < x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
-/** The nth (1-based) of these sorted day keys, or null when there aren't n yet. */
-const nth = (days: string[], n: number) => (days.length >= n ? days[n - 1] : null);
+/** Is this a training day? Your split says; with no split, every other day. */
+export function trainingDay(schedule: Schedule, date: string): boolean {
+  const split = schedule.kind === 'weekly' && schedule.week.some(Boolean);
+  return split ? !!schedule.week[mondayIndex(date)] : dayNo(date) % 2 === 0;
+}
 
-/** The three quests for the week that starts at `start` (local Monday midnight). */
-export function weekQuests(start: number, inp: QuestInput, history = lazyHistory(inp.workouts)): Quest[] {
-  const days = weekDays(start);
-  const inWeek = (d: string) => d >= days[0] && d <= days[6];
-  const wk = days[0];
-  const before = inp.workouts.filter((w) => qualifies(w) && w.startedAt < start);
-  const these = inp.workouts.filter((w) => qualifies(w) && inWeek(dayKey(w.startedAt))).sort((a, b) => a.startedAt - b.startedAt);
-  const quests: Quest[] = [];
-  const add = (kind: QuestKind, title: string, target: number, doneDays: string[], have = doneDays.length) => {
-    const doneOn = nth(doneDays, target);
-    quests.push({ id: `${wk}:${kind}`, kind, title, target, have: Math.min(have, target), done: !!doneOn, doneOn });
-  };
+/** The quest for one day (YYYY-MM-DD), with how far it's got. */
+export function dayQuest(date: string, inp: QuestInput, p: Prep = prep(inp)): Quest {
+  const start = startOf(date);
+  const nBefore = countBelow(p.qual, start, (w) => w.startedAt);
+  const today = p.byDay.get(date) ?? [];
+  const n = dayNo(date);
+  const q = (kind: QuestKind, title: string, why: string, target: number, have: number): Quest => ({ id: `${date}:${kind}`, date, kind, title, why, target, have: Math.min(have, target), done: have >= target });
 
-  // 1. days trained
-  const target = Math.max(1, Math.min(7, Math.round(inp.weeklyTarget) || 3));
-  const trained = [...new Set(these.map((w) => dayKey(w.startedAt)))].sort();
-  add('days', target === 1 ? 'Train 1 day' : `Train ${target} days`, target, trained);
-
-  // 2. rotates: sets, a record, or a muscle you've been skipping
-  const options: QuestKind[] = ['sets'];
-  if (before.length >= 3) options.push('record');
-  const low = lowVolumeMuscles(inp.workouts.filter((w) => w.startedAt < start), target, start - 1);
-  if (low.enough && low.list.length) options.push('muscle');
-  const pick = options[Math.round(start / (7 * DAY)) % options.length];
-  if (pick === 'sets') {
-    const recent = before.filter((w) => w.startedAt >= start - 28 * DAY).reduce((a, w) => a + workingSets(w), 0) / 4;
-    const n = Math.min(150, Math.max(30, Math.round((recent * 1.1) / 5) * 5));
-    // the day the running total reached n, in order of sessions
-    let sum = 0;
-    let doneOn: string | null = null;
-    for (const w of these) {
-      sum += workingSets(w);
-      if (!doneOn && sum >= n) doneOn = dayKey(w.startedAt);
+  if (trainingDay(inp.schedule, date)) {
+    const options: QuestKind[] = nBefore >= 3 ? ['workout', 'sets', 'record'] : ['workout'];
+    const kind = options[n % options.length];
+    if (kind === 'sets') {
+      // your usual session over the last 4 weeks, rounded to 5 (10 to 40)
+      const recent = p.qual.slice(countBelow(p.qual, start - 28 * DAY, (w) => w.startedAt), nBefore);
+      const avg = recent.length ? recent.reduce((a, w) => a + workingSets(w), 0) / recent.length : 15;
+      const target = Math.min(40, Math.max(10, Math.round(avg / 5) * 5));
+      return q('sets', `Do ${target} working sets`, 'About your usual session', target, today.reduce((a, w) => a + workingSets(w), 0));
     }
-    quests.push({ id: `${wk}:sets`, kind: 'sets', title: `Do ${n} working sets`, target: n, have: Math.min(sum, n), done: !!doneOn, doneOn });
-  } else if (pick === 'record') {
-    const ids = new Set(these.map((w) => w.id));
-    const at = new Map(these.map((w) => [w.id, dayKey(w.startedAt)]));
-    const prDays = history()
-      .filter((e) => e.prev && ids.has(e.entry.workoutId))
-      .map((e) => at.get(e.entry.workoutId)!)
-      .sort();
-    add('record', 'Beat a personal record', 1, prDays);
-  } else {
-    const m = low.list[0];
-    const hit = [...new Set(these.filter((w) => w.items.some((i) => i.section === m && i.sets.filter(countable).length >= 2)).map((w) => dayKey(w.startedAt)))].sort();
-    add('muscle', `Train ${m.toLowerCase()} on 2 days`, 2, hit);
+    if (kind === 'record') {
+      const ids = new Set(today.map((w) => w.id));
+      const beaten = p.history().filter((e) => e.prev && ids.has(e.entry.workoutId)).length;
+      return q('record', 'Beat a personal record', 'Any lift: more weight or more reps', 1, beaten);
+    }
+    return q('workout', 'Finish a workout', 'At least 3 sets', 1, today.length);
   }
 
-  // 3. food if you log it, otherwise recovery
-  const lookback = new Set(inp.food.filter((e) => keyOf(e.date) < start && keyOf(e.date) >= start - 14 * DAY).map((e) => e.date));
-  if (lookback.size >= 3) {
-    const hit = days.filter((d) => proteinHit(dayTotals(inp.food, d).protein, dayGoal(inp.food, d, inp.goal).protein));
-    add('protein', 'Hit your protein target on 4 days', 4, hit);
-  } else {
-    const recent = new Set(inp.stretchDays.filter((d) => keyOf(d) < start && keyOf(d) >= start - 14 * DAY));
-    const n = recent.size >= 2 ? 3 : 2;
-    const did = [...new Set(inp.stretchDays.filter(inWeek))].sort();
-    add('cooldown', `Finish ${n} cool-downs`, n, did);
+  const from = dayKey(start - 14 * DAY + 12 * 3600e3);
+  const logsFood = countBelow(p.foodDays, start, (d) => startOf(d)) - countBelow(p.foodDays, startOf(from), (d) => startOf(d)) >= 3;
+  const food = p.food.get(date) ?? [];
+  const kind: QuestKind = n % 2 === 0 ? 'cooldown' : logsFood ? 'protein' : 'meals';
+  if (kind === 'cooldown') return q('cooldown', 'Finish a cool-down or mobility', 'Rest days are for recovery', 1, p.stretch.has(date) ? 1 : 0);
+  if (kind === 'protein') {
+    const hit = proteinHit(dayTotals(food, date).protein, dayGoal(food, date, inp.goal).protein);
+    return q('protein', 'Hit your protein target', 'Muscle is built on rest days too', 1, hit ? 1 : 0);
   }
-  return quests;
+  return q('meals', 'Log 2 meals', 'So Spotr can help with food', 2, dayTotals(food, date).count);
 }
 
-/** This week's quests. */
-export function currentQuests(inp: QuestInput, now = Date.now()): Quest[] {
-  return weekQuests(weekStart(now), inp);
-}
-
-/** Every week's quests since they began, and the XP they've earned (on the day each was done). */
+/** Every day's quest since they began, and the XP from the ones done. */
 export function questXP(inp: QuestInput, now = Date.now()): { quests: Quest[]; total: number } {
   const quests: Quest[] = [];
-  const last = weekStart(now);
-  const d = new Date(weekStart(keyOf(QUESTS_FROM)));
-  const history = lazyHistory(inp.workouts);
-  for (let guard = 0; guard < 2000 && d.getTime() <= last; guard++) {
-    quests.push(...weekQuests(d.getTime(), inp, history));
-    d.setDate(d.getDate() + 7);
+  const last = dayKey(now);
+  const p = prep(inp);
+  const d = new Date(QUESTS_FROM + 'T12:00');
+  for (let guard = 0; guard < 20000; guard++) {
+    const key = dayKey(d);
+    if (key > last) break;
+    const qst = dayQuest(key, inp, p);
+    if (qst.done) quests.push(qst);
+    d.setDate(d.getDate() + 1);
   }
-  const done = quests.filter((q) => q.done);
-  return { quests: done, total: done.length * QUEST_XP };
+  return { quests, total: quests.length * QUEST_XP };
 }

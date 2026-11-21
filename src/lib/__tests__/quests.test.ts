@@ -1,85 +1,116 @@
 import { describe, expect, it } from 'vitest';
-import { currentQuests, QUEST_XP, questXP, weekQuests, type QuestInput } from '../quests';
-import { weekStart } from '../history';
+import { dayQuest, QUEST_XP, questXP, trainingDay, type QuestInput } from '../quests';
 import type { FoodEntry } from '../nutrition';
-import type { Section, Workout } from '../types';
+import type { Schedule, Workout } from '../types';
 
-// Thursday 26 Nov 2026 (the week of Mon 23 Nov), 18:00 local
-const at = (y: number, m: number, d: number, h = 9) => new Date(y, m, d, h).getTime();
-const NOW = at(2026, 10, 26, 18);
+const at = (date: string, h = 9) => new Date(`${date}T${String(h).padStart(2, '0')}:00`).getTime();
 let n = 0;
-function w(t: number, sets = 4, section: Section = 'Chest', weight = 50): Workout {
+function w(date: string, sets = 4, weight = 50, h = 9): Workout {
+  const t = at(date, h);
   return {
     id: 'w' + n++, templateId: null, name: 'W', startedAt: t, endedAt: t + 3600e3, updatedAt: t,
-    items: [{ uid: 'i', exerciseId: section === 'Chest' ? 'bench-press' : 'squat', name: section === 'Chest' ? 'Bench Press' : 'Squat', section, mode: 'reps', rest: 90, group: null, note: '',
+    items: [{ uid: 'i', exerciseId: 'bench-press', name: 'Bench Press', section: 'Chest', mode: 'reps', rest: 90, group: null, note: '',
       sets: Array.from({ length: sets }, (_, k) => ({ uid: 's' + k, planWeight: null, planReps: null, weight, reps: 5, done: true, doneAt: t, warmup: false, rpe: null, note: '' })) }],
   };
 }
-const base = (o: Partial<QuestInput> = {}): QuestInput => ({ workouts: [], weeklyTarget: 3, food: [], goal: { kcal: 2500, protein: 150 }, stretchDays: [], ...o });
-const food = (date: string, protein: number): FoodEntry => ({ id: date + protein, date, at: new Date(date + 'T13:00').getTime(), dish: 'Meal', portion: '1 plate', factor: 1, kcal: 600, protein, carbs: 50, fat: 20, scanId: null });
+const none: Schedule = { kind: 'weekly', week: [null, null, null, null, null, null, null], cycle: [], programName: null };
+// Mon Wed Fri training
+const mwf: Schedule = { kind: 'weekly', week: ['a', null, 'b', null, 'c', null, null], cycle: [], programName: null };
+const base = (o: Partial<QuestInput> = {}): QuestInput => ({ workouts: [], schedule: mwf, food: [], goal: { kcal: 2500, protein: 150 }, stretchDays: [], ...o });
+const food = (date: string, protein: number, h = 13): FoodEntry => ({ id: date + protein + h, date, at: at(date, h), dish: 'Meal', portion: '1 plate', factor: 1, kcal: 600, protein, carbs: 50, fat: 20, scanId: null });
+// Mon 23, Tue 24, Wed 25 Nov 2026
+const MON = '2026-11-23';
+const TUE = '2026-11-24';
 
-describe('weekly quests', () => {
-  it('always three, with stable ids for the week', () => {
-    const q = currentQuests(base(), NOW);
-    expect(q).toHaveLength(3);
-    expect(q.map((x) => x.id.split(':')[0])).toEqual(['2026-11-23', '2026-11-23', '2026-11-23']);
-    expect(q[0]).toMatchObject({ kind: 'days', title: 'Train 3 days', target: 3, have: 0, done: false });
+describe('daily quest', () => {
+  it('training days follow the split; with no split, every other day', () => {
+    expect(trainingDay(mwf, MON)).toBe(true);
+    expect(trainingDay(mwf, TUE)).toBe(false);
+    expect(trainingDay(none, MON)).not.toBe(trainingDay(none, TUE));
   });
 
-  it('days quest: done on the day the target was reached; same-day sessions count once', () => {
-    const ws = [w(at(2026, 10, 23)), w(at(2026, 10, 23, 18)), w(at(2026, 10, 24)), w(at(2026, 10, 26))];
-    const q = currentQuests(base({ workouts: ws }), NOW)[0];
-    expect(q).toMatchObject({ have: 3, done: true, doneOn: '2026-11-26' });
+  it('a new lifter gets "finish a workout" on a training day, done by one session of 3+ sets', () => {
+    expect(dayQuest(MON, base())).toMatchObject({ id: `${MON}:workout`, kind: 'workout', title: 'Finish a workout', done: false });
+    expect(dayQuest(MON, base({ workouts: [w(MON, 2)] })).done).toBe(false); // too short
+    expect(dayQuest(MON, base({ workouts: [w(MON)] })).done).toBe(true);
+    expect(dayQuest(MON, base({ workouts: [w(TUE)] })).done).toBe(false); // another day
   });
 
-  it('short sessions (under 3 sets) and other weeks do not count', () => {
-    const ws = [w(at(2026, 10, 23), 2), w(at(2026, 10, 20))];
-    expect(currentQuests(base({ workouts: ws }), NOW)[0].have).toBe(0);
+  it('with history, training days rotate between a workout, your usual sets and a record', () => {
+    const hist = [w('2026-11-02', 20), w('2026-11-04', 20), w('2026-11-06', 20), w('2026-11-09', 20)];
+    const kinds = new Set<string>();
+    for (let d = 1; d <= 30; d++) {
+      const date = `2026-12-${String(d).padStart(2, '0')}`;
+      if (!trainingDay(mwf, date)) continue;
+      const q = dayQuest(date, base({ workouts: hist }));
+      kinds.add(q.kind);
+      if (q.kind === 'sets') expect(q.target % 5).toBe(0);
+    }
+    expect([...kinds].sort()).toEqual(['record', 'sets', 'workout']);
   });
 
-  it('picked from before the week only: training this week never changes which quests you got', () => {
-    const before = [w(at(2026, 10, 10)), w(at(2026, 10, 12)), w(at(2026, 10, 17)), w(at(2026, 10, 19))];
-    const a = currentQuests(base({ workouts: before }), NOW).map((q) => q.kind + q.target);
-    const b = currentQuests(base({ workouts: [...before, w(at(2026, 10, 24), 20), w(at(2026, 10, 25), 20)] }), NOW).map((q) => q.kind + q.target);
-    expect(b).toEqual(a);
+  it('sets quest is about your usual session and counts every session that day', () => {
+    const hist = [w('2026-11-16', 15), w('2026-11-18', 15), w('2026-11-20', 15)];
+    for (let d = 23; d <= 30; d++) {
+      const date = `2026-11-${d}`;
+      const q = dayQuest(date, base({ workouts: hist }));
+      if (q.kind !== 'sets') continue;
+      expect(q.target).toBe(15);
+      const later = dayQuest(date, base({ workouts: [...hist, w(date, 8, 50, 8), w(date, 8, 50, 18)] }));
+      expect(later).toMatchObject({ have: 15, done: true, kind: 'sets', target: 15 });
+      return;
+    }
+    throw new Error('no sets day found');
   });
 
-  it('third quest is protein for people who log food, cool-downs otherwise', () => {
-    expect(currentQuests(base(), NOW)[2]).toMatchObject({ kind: 'cooldown', target: 2 });
-    const logged = ['2026-11-16', '2026-11-18', '2026-11-20'].map((d) => food(d, 40));
-    const q = currentQuests(base({ food: [...logged, ...['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'].map((d) => food(d, 150))] }), NOW)[2];
-    expect(q).toMatchObject({ kind: 'protein', target: 4, have: 4, done: true, doneOn: '2026-11-26' });
-  });
-
-  it('cool-down quest counts one per day', () => {
-    const q = currentQuests(base({ stretchDays: ['2026-11-23', '2026-11-23', '2026-11-25'] }), NOW)[2];
-    expect(q).toMatchObject({ kind: 'cooldown', have: 2, done: true, doneOn: '2026-11-25' });
-  });
-
-  it('XP: 25 per finished quest, only from the week quests began', () => {
-    const ws = [w(at(2026, 10, 9)), w(at(2026, 10, 10)), w(at(2026, 10, 11)), w(at(2026, 10, 23)), w(at(2026, 10, 24)), w(at(2026, 10, 25))];
-    const r = questXP(base({ workouts: ws }), NOW);
-    expect(r.quests.every((q) => q.id >= '2026-11-16')).toBe(true);
-    expect(r.quests.some((q) => q.id === '2026-11-23:days')).toBe(true);
-    expect(r.total).toBe(r.quests.length * QUEST_XP);
-    // deleting a session takes the quest (and its XP) away again
-    const less = questXP(base({ workouts: ws.slice(0, 5) }), NOW);
-    expect(less.quests.some((q) => q.id === '2026-11-23:days')).toBe(false);
-  });
-
-  it('sets quest scales a little above your recent weeks', () => {
-    // 4 weeks before, 40 sets a week → about 45 this week; pick the week where "sets" is the rotating quest
-    const hist: Workout[] = [];
-    for (let k = 1; k <= 4; k++) hist.push(w(at(2026, 10, 23 - 7 * k), 20), w(at(2026, 10, 24 - 7 * k), 20));
-    for (let k = 0; k < 6; k++) {
-      const start = weekStart(at(2026, 10, 23 + 7 * k));
-      const q = weekQuests(start, base({ workouts: hist }))[1];
-      if (q.kind === 'sets') {
-        expect(q.target).toBeGreaterThanOrEqual(30);
-        expect(q.target % 5).toBe(0);
+  it('rest days: cool-down, or protein for food loggers (2 meals for others)', () => {
+    const kinds = new Set<string>();
+    for (let d = 1; d <= 14; d++) {
+      const date = `2026-12-${String(d).padStart(2, '0')}`;
+      if (trainingDay(mwf, date)) continue;
+      kinds.add(dayQuest(date, base()).kind);
+    }
+    expect([...kinds].sort()).toEqual(['cooldown', 'meals']);
+    const logs = ['2026-11-25', '2026-11-26', '2026-11-27'].map((d) => food(d, 40));
+    for (let d = 1; d <= 14; d++) {
+      const date = `2026-11-${String(d + 27).padStart(2, '0')}`.replace('2026-11-31', '2026-12-01');
+      if (trainingDay(mwf, date)) continue;
+      const q = dayQuest(date, base({ food: logs }));
+      if (q.kind === 'protein') {
+        expect(dayQuest(date, base({ food: [...logs, food(date, 80), food(date, 70, 19)] })).done).toBe(true);
         return;
       }
     }
-    throw new Error('sets quest never came up');
+    throw new Error('no protein day');
+  });
+
+  it('meals and cool-down count only that day', () => {
+    for (let d = 1; d <= 14; d++) {
+      const date = `2026-12-${String(d).padStart(2, '0')}`;
+      if (trainingDay(mwf, date)) continue;
+      const q = dayQuest(date, base());
+      if (q.kind === 'meals') expect(dayQuest(date, base({ food: [food(date, 10), food(date, 10, 19)] }))).toMatchObject({ have: 2, done: true });
+      if (q.kind === 'cooldown') {
+        expect(dayQuest(date, base({ stretchDays: [date] })).done).toBe(true);
+        expect(dayQuest(date, base({ stretchDays: ['2026-11-01'] })).done).toBe(false);
+      }
+    }
+  });
+
+  it('picked from before the day: what you do today never changes which quest it is', () => {
+    const hist = [w('2026-11-16'), w('2026-11-18'), w('2026-11-20')];
+    for (let d = 23; d <= 29; d++) {
+      const date = `2026-11-${d}`;
+      expect(dayQuest(date, base({ workouts: [...hist, w(date, 30, 90)] })).kind).toBe(dayQuest(date, base({ workouts: hist })).kind);
+    }
+  });
+
+  it('XP: 15 for each day it was done, from the day quests began; deleting the session takes it back', () => {
+    const ws = [w('2026-11-20'), w('2026-11-23')]; // the first is before quests began
+    const now = at('2026-11-23', 20);
+    const r = questXP(base({ workouts: ws, schedule: { ...mwf, week: ['a', 'a', 'a', 'a', 'a', 'a', 'a'] } }), now);
+    expect(r.quests.map((q) => q.date)).toEqual(['2026-11-23']);
+    expect(r.total).toBe(QUEST_XP);
+    expect(questXP(base({ workouts: ws.slice(0, 1), schedule: { ...mwf, week: ['a', 'a', 'a', 'a', 'a', 'a', 'a'] } }), now).total).toBe(0);
   });
 });

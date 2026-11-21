@@ -211,6 +211,12 @@ function useExit(open: boolean, ms = 220): boolean {
 export function Sheet({ open, onOpenChange, title, children, footer, tall, action }: { open: boolean; onOpenChange: (v: boolean) => void; title?: ReactNode; children: ReactNode; footer?: ReactNode; tall?: boolean; /** one extra button beside Close */ action?: ReactNode }) {
   const close = useLayer(open, onOpenChange);
   const shown = useExit(open);
+  // a tap that opened something can be followed by the phone's own click a moment later; while
+  // the sheet is still sliding in, that click would land on the backdrop and close it again
+  const openedAt = useRef(0);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) openedAt.current = performance.now();
+  wasOpen.current = open;
   // what it showed last, so it doesn't go blank while sliding away
   const last = useRef<{ title?: ReactNode; children: ReactNode; footer?: ReactNode; action?: ReactNode }>({ title, children, footer, action });
   if (open) last.current = { title, children, footer, action };
@@ -218,7 +224,7 @@ export function Sheet({ open, onOpenChange, title, children, footer, tall, actio
   if (!open) ({ title, children, footer, action } = last.current);
   return (
     <div className={cx('fixed inset-0 z-50 flex flex-col justify-end', !open && 'pointer-events-none')} role="dialog" aria-modal="true" aria-hidden={!open || undefined}>
-      <div className={cx('absolute inset-0 bg-black/60', open ? 'fade-in' : 'fade-out')} onClick={close} />
+      <div className={cx('absolute inset-0 bg-black/60', open ? 'fade-in' : 'fade-out')} onClick={() => performance.now() - openedAt.current > 450 && close()} />
       <div className={cx(open ? 'sheet-in' : 'sheet-out', 'relative bg-surface border-t border-rule rounded-t-[24px] max-w-[560px] w-full mx-auto flex flex-col pb-safe', tall ? 'h-[92dvh]' : 'max-h-[88dvh]')}>
         <div className="mx-auto mt-2.5 w-10 h-1 rounded-full bg-rule-strong" aria-hidden />
         <div className="flex items-center justify-between pl-5 pr-3 pt-1.5 pb-1 min-h-[52px]">

@@ -191,6 +191,8 @@ function Tucked({ mood, peek, onOpen }: { mood: Mood; peek: string | null; onOpe
   const [pull, setPull] = useState(0);
   const [dragY, setDragY] = useState<number | null>(null);
   const start = useRef<{ x: number; y: number; mode: 'tap' | 'pull' | 'move' } | null>(null);
+  // taps open on the click that follows (see the floating Spotr); drags and pulls never do
+  const dragged = useRef(false);
   const top = (frac: number) => Math.min(window.innerHeight - 150, Math.max(110, frac * window.innerHeight));
   const t = dragY ?? top(y);
   return (
@@ -213,6 +215,7 @@ function Tucked({ mood, peek, onOpen }: { mood: Mood; peek: string | null; onOpe
         onPointerDown={(e) => {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
           start.current = { x: e.clientX, y: e.clientY, mode: 'tap' };
+          dragged.current = false;
         }}
         onPointerMove={(e) => {
           const s = start.current;
@@ -237,14 +240,21 @@ function Tucked({ mood, peek, onOpen }: { mood: Mood; peek: string | null; onOpe
           const pulled = s.mode === 'pull' && pull >= 28;
           setPull(0);
           setDragY(null);
-          if (s.mode === 'tap' || pulled) onOpen();
+          if (s.mode !== 'tap') dragged.current = true;
+          if (pulled) onOpen();
+        }}
+        onClick={() => {
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
+          onOpen();
         }}
         onPointerCancel={() => {
           start.current = null;
           setPull(0);
           setDragY(null);
         }}
-        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen())}
       >
         <span aria-hidden className="absolute left-1/2 bottom-0.5 w-[62%] h-2.5 -translate-x-1/2 rounded-full bg-black/35 blur-[6px] pointer-events-none" />
         <SpotrFace size={FACE} mood={dragY !== null || pull ? 'surprised' : mood} className="relative" />

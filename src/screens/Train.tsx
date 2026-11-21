@@ -12,10 +12,9 @@ import { alive, getState, lookupExercise, setActive, useStore } from '../store/s
 import { useNow } from '../store/rest';
 import { Button, Card, Confirm, cx, H2, Sheet } from '../ui/kit';
 import { RankButton, RankSheet, StreakChip, StreakSheet, useShieldNotice } from './Standing';
-import { createWorkout } from './Builder';
 import { cancelWorkout } from './Runner';
 import { CoolDownNudge } from './CoolDown';
-import { QuestsCard } from './Quests';
+import { QuestCard } from './Quests';
 import { useStage } from '../store/sessionFlow';
 import { SquareRing } from '../ui/marks';
 import { back } from '../ui/nav';
@@ -101,11 +100,10 @@ export function TrainTab() {
         )}
       </div>
 
+      <QuestCard />
       <CoolDownNudge />
       <ToolsCard />
       <ThisWeek />
-      <QuestsCard />
-      <MyWorkouts templates={templates} todayId={todayT?.id ?? null} />
       <StreakSheet />
       <RankSheet />
       <SwapSheet open={swap} onOpenChange={setSwap} templates={templates} currentId={todayT?.id ?? null} />
@@ -308,40 +306,6 @@ function ToolsCard() {
 function short(n: string): string {
   const w = n.trim().split(/\s+/);
   return w[0].length <= 7 ? w[0] : w[0].slice(0, 6) + '.';
-}
-
-function MyWorkouts({ templates, todayId }: { templates: Template[]; todayId: string | null }) {
-  const list = templates.filter((t) => t.id !== todayId).sort((a, b) => a.name.localeCompare(b.name));
-  return (
-    <section className="mt-8">
-      <H2 right={<button onClick={() => createWorkout()} className="text-[14px] font-semibold text-accent-ink inline-flex items-center gap-1"><Plus size={16} strokeWidth={2.6} /> New</button>}>Your workouts</H2>
-      {list.length === 0 ? (
-        <button onClick={() => createWorkout()} className="btn w-full rounded-[16px] border-2 border-dashed border-rule-strong p-5 flex items-center gap-3 text-left active:bg-sunk">
-          <span className="w-10 h-10 rounded-full btn-primary flex items-center justify-center shrink-0">
-            <Plus size={20} strokeWidth={2.6} />
-          </span>
-          <span>
-            <span className="block text-[15px] font-bold text-ink">{templates.length ? 'Make another workout' : 'Create your first workout'}</span>
-            <span className="block text-[13px] text-muted">Name it, add exercises, start it any day.</span>
-          </span>
-        </button>
-      ) : (
-        <Card className="divide-y divide-rule overflow-hidden">
-          {list.map((t) => (
-            <div key={t.id} className="flex items-center gap-3 pl-4 pr-2 py-2.5">
-              <button className="flex-1 min-w-0 text-left" onClick={() => (play('select'), setUI({ builderId: t.id, builderNew: false, builderDay: null }))}>
-                <span className="block text-[15px] font-bold text-ink truncate">{t.name}</span>
-                <span className="block text-[12px] text-dim truncate">{t.items.map((i) => lookupExercise(i.exerciseId)?.name ?? '').filter(Boolean).slice(0, 3).join(', ') || 'No exercises yet'}</span>
-              </button>
-              <button aria-label={`Start ${t.name}`} disabled={!t.items.length} onClick={() => (play('select'), beginWorkout(t))} className="btn w-10 h-10 rounded-full bg-accent/12 text-accent-ink flex items-center justify-center shrink-0 disabled:opacity-40">
-                <Play size={16} fill="currentColor" />
-              </button>
-            </div>
-          ))}
-        </Card>
-      )}
-    </section>
-  );
 }
 
 function SwapSheet({ open, onOpenChange, templates, currentId }: { open: boolean; onOpenChange: (v: boolean) => void; templates: Template[]; currentId: string | null }) {
