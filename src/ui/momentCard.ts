@@ -1,102 +1,80 @@
 /**
- * A milestone or a new rank as a shareable image (1080 × 1350), in the same look as the session
- * card: the big number or rank, one line, the name and date.
+ * A milestone or a rank as a shareable image, in the same look as the session card (cardKit):
+ * the rank's own emblem and name (or the big number), how much XP, its one line, your first name.
  */
+import { createElement } from 'react';
 import { ordinal } from '../lib/milestones';
+import type { RankKey } from '../lib/rank';
+import { C, canvas, display, FOOT, footer, ground, header, lines, loadFonts, PAD, sizeToFit, svgImage, text, toBlob, W } from './cardKit';
 import { toast } from './kit';
+import { RankEmblem } from './ranks';
 import { shareImage } from './shareCard';
 
-const W = 1080;
-const H = 1350;
-const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif';
-const C = { ground: '#000000', ink: '#ffffff', muted: '#a1a1a6', dim: '#6e6e73', accent: '#ff6324' };
-
-export type Moment = { kind: 'count'; n: number; line: string; name: string; at: number } | { kind: 'rank'; rank: string; color: string; line: string; name: string; at: number; head?: string };
+export type Moment =
+  | { kind: 'count'; n: number; line: string; name: string; at: number }
+  | { kind: 'rank'; rank: string; key: RankKey; level: number; xp: number; color: string; line: string; name: string; at: number; head?: string };
 
 export async function drawMomentCard(m: Moment): Promise<Blob> {
-  try {
-    await Promise.all([document.fonts.load(`800 300px ${FONT}`), document.fonts.load(`600 40px ${FONT}`)]);
-  } catch {}
-  const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  const ctx = cv.getContext('2d')!;
-  const font = (wt: number, px: number) => (ctx.font = `${wt} ${px}px ${FONT}`);
-  const PAD = 88;
+  await loadFonts();
+  const [cv, ctx] = canvas();
   const color = m.kind === 'rank' ? m.color : C.accent;
+  const max = W - PAD * 2;
+  const img = m.kind === 'rank' ? await svgImage(createElement(RankEmblem, { rank: m.key, level: m.level, size: EMBLEM })) : null;
+  // laid out once to measure it, then drawn centred between the header and the footer
+  const h = body(ctx, m, max, img, 0, false);
+  const top = Math.max(200, 160 + (FOOT - 160 - h) / 2);
+  // the light sits behind the emblem (or the number)
+  ground(ctx, color, W / 2, top + (m.kind === 'rank' ? EMBLEM / 2 : 140), 640, 0.26);
+  header(ctx, new Date(m.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
+  body(ctx, m, max, img, top, true);
+  footer(ctx, m.name);
+  return toBlob(cv);
+}
 
-  ctx.fillStyle = C.ground;
-  ctx.fillRect(0, 0, W, H);
-  const glow = ctx.createRadialGradient(W / 2, 600, 0, W / 2, 600, 700);
-  glow.addColorStop(0, hexA(color, 0.32));
-  glow.addColorStop(1, hexA(color, 0));
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
+const EMBLEM = 340;
 
-  ctx.textBaseline = 'alphabetic';
-  font(800, 34);
-  ctx.fillStyle = C.accent;
-  (ctx as any).letterSpacing = '8px';
-  ctx.fillText('ANVIL', PAD, 128);
-  (ctx as any).letterSpacing = '0px';
-  font(600, 32);
-  ctx.fillStyle = C.muted;
-  ctx.textAlign = 'right';
-  ctx.fillText(new Date(m.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), W - PAD, 128);
-
+/** The middle of the card from y = top; returns its height. Draws only when `draw` is set. */
+function body(ctx: CanvasRenderingContext2D, m: Moment, max: number, img: HTMLImageElement | null, top: number, draw: boolean): number {
+  const color = m.kind === 'rank' ? m.color : C.accent;
+  const put = (s: string, y: number) => draw && ctx.fillText(s, W / 2, y);
   ctx.textAlign = 'center';
-  if (m.kind === 'count') {
-    font(800, String(m.n).length > 3 ? 260 : 330);
-    ctx.fillStyle = color;
-    (ctx as any).letterSpacing = '-8px';
-    ctx.fillText(String(m.n), W / 2, 700);
-    (ctx as any).letterSpacing = '0px';
-    font(800, 64);
-    ctx.fillStyle = C.ink;
-    ctx.fillText(`${ordinal(m.n)} workout`, W / 2, 810);
-  } else {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 26;
-    ctx.beginPath();
-    ctx.arc(W / 2, 520, 190, 0, Math.PI * 2);
-    ctx.stroke();
-    font(700, 40);
+  let y = top;
+  if (m.kind === 'rank') {
+    // the emblem, as it looks in the app
+    if (img && draw) ctx.drawImage(img, W / 2 - EMBLEM / 2, y, EMBLEM, EMBLEM);
+    y += EMBLEM + 84;
+    text(ctx, 32, 600);
     ctx.fillStyle = C.muted;
-    ctx.fillText(m.head ?? 'New rank', W / 2, 535);
-    font(800, 120);
+    put(m.head ?? 'New rank', y);
+    const px = sizeToFit(ctx, m.rank, max, 132, 72, (p) => display(ctx, p));
+    y += 30 + px * 0.92;
     ctx.fillStyle = color;
-    ctx.fillText(m.rank, W / 2, 850);
+    put(m.rank, y);
+    y += 74;
+    text(ctx, 40, 650);
+    ctx.fillStyle = C.ink;
+    put(`${Math.round(m.xp).toLocaleString('en-IN')} XP`, y);
+  } else {
+    const n = String(m.n);
+    const px = sizeToFit(ctx, n, max, 360, 160, (p) => display(ctx, p));
+    y += px * 0.74;
+    ctx.fillStyle = color;
+    put(n, y);
+    y += 108;
+    display(ctx, 64);
+    ctx.fillStyle = C.ink;
+    put(`${ordinal(m.n)} workout`, y);
   }
-  font(600, 40);
+  // its line, at most two lines
+  text(ctx, 38, 450);
   ctx.fillStyle = C.muted;
-  wrap(ctx, m.line, W / 2, 900, W - PAD * 2, 54);
-
-  font(600, 30);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = C.dim;
-  ctx.fillText(m.name ? `${m.name} · Logged with ANVIL` : 'Logged with ANVIL', PAD, H - 88);
-  ctx.textAlign = 'right';
-  ctx.fillText(location.host, W - PAD, H - 88);
-  return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('canvas'))), 'image/png'));
-}
-
-function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lh: number) {
-  const words = text.split(' ');
-  let line = '';
-  for (const w of words) {
-    const t = line ? `${line} ${w}` : w;
-    if (ctx.measureText(t).width > max && line) {
-      ctx.fillText(line, x, y);
-      line = w;
-      y += lh;
-    } else line = t;
+  y += 28;
+  for (const l of lines(ctx, m.line, max - 40, 2)) {
+    y += 54;
+    put(l, y);
   }
-  if (line) ctx.fillText(line, x, y);
-}
-
-function hexA(hex: string, a: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  ctx.textAlign = 'left';
+  return y + 14 - top;
 }
 
 /** Share a milestone or rank image; says what happened. */

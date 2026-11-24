@@ -220,7 +220,7 @@ export function RankSheet() {
         }
         tall
         action={
-          <IconButton label="Share your rank" onClick={() => void shareMoment({ kind: 'rank', head: 'My rank', rank: rank.rank.name, color: RANK_COLOR[rank.rank.key], line: rank.rank.line, name, at: Date.now() }, `anvil-${rank.rank.name.toLowerCase().replace(/\s+/g, '-')}.png`)}>
+          <IconButton label="Share your rank" onClick={() => void shareMoment({ kind: 'rank', head: 'My rank', rank: rank.rank.name, key: rank.rank.key, level: rank.rank.level, xp: rank.points, color: RANK_COLOR[rank.rank.key], line: rank.rank.line, name, at: Date.now() }, `anvil-${rank.rank.name.toLowerCase().replace(/\s+/g, '-')}.png`)}>
             <Share size={19} />
           </IconButton>
         }

@@ -5,7 +5,7 @@ import { QUEST_XP, type QuestKind } from '../lib/quests';
 import { useQuest } from '../store/quests';
 import { qualifies } from '../lib/streak';
 import { getState, useStore } from '../store/store';
-import { Card, cx, toast } from '../ui/kit';
+import { cx, toast } from '../ui/kit';
 import { play } from '../ui/sound';
 import { cueSpotr } from '../ui/spotrLive';
 import { setUI } from '../ui/uiState';
@@ -65,17 +65,17 @@ export function QuestCard() {
   );
   const label = `Today’s quest: ${q.title}. ${q.done ? 'Done' : unit ? `${q.have} of ${q.target}` : 'Not done yet'}. ${QUEST_XP} XP.`;
   return (
-    <Card className="mt-3 overflow-hidden">
+    <div className={cx('mt-3 rounded-card transition-[box-shadow,border-color] duration-500', q.done ? 'bg-surface border border-rule' : 'quest-glow')}>
       {go ? (
-        <button onClick={() => (play('select'), go())} aria-label={label} className="btn w-full flex items-center gap-3.5 p-4 text-left active:bg-sunk">
+        <button onClick={() => (play('select'), go())} aria-label={label} className="btn relative w-full flex items-center gap-3.5 p-4 text-left rounded-card">
           {body}
         </button>
       ) : (
-        <div role="group" aria-label={label} className="flex items-center gap-3.5 p-4">
+        <div role="group" aria-label={label} className="relative flex items-center gap-3.5 p-4">
           {body}
         </div>
       )}
-    </Card>
+    </div>
   );
 }
 

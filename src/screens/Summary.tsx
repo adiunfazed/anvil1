@@ -97,7 +97,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
               if (sharing) return;
               setSharing(true);
               try {
-                const blob = await drawSessionCard(w, unit, beaten.length);
+                const blob = await drawSessionCard(w, unit, beaten.length, getState().profile.name);
                 const r = await shareImage(blob, `anvil-${new Date(w.startedAt).toISOString().slice(0, 10)}.png`, w.name);
                 if (r === 'saved') toast('Image saved');
               } catch {
@@ -339,7 +339,7 @@ function StandingCard({ w, all }: { w: Workout; all: Workout[] }) {
         )}
       </div>
       {up && (
-        <IconButton label="Share new rank" onClick={() => void shareMoment({ kind: 'rank', rank: info.to.rank.name, color: RANK_COLOR[info.to.rank.key], line: info.to.rank.line, name: getState().profile.name, at: w.startedAt }, `anvil-${info.to.rank.name.toLowerCase().replace(/\s+/g, '-')}.png`)}>
+        <IconButton label="Share new rank" onClick={() => void shareMoment({ kind: 'rank', rank: info.to.rank.name, key: info.to.rank.key, level: info.to.rank.level, xp: info.to.points, color: RANK_COLOR[info.to.rank.key], line: info.to.rank.line, name: getState().profile.name, at: w.startedAt }, `anvil-${info.to.rank.name.toLowerCase().replace(/\s+/g, '-')}.png`)}>
           <Share size={19} />
         </IconButton>
       )}

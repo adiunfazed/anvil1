@@ -352,3 +352,38 @@ button:active:not(:disabled),
     scale: 1.06;
   }
 }
+
+/* Today's quest: a soft warm glow so it reads apart from the other cards. It rests once the
+   quest is done. Static under reduced motion. */
+.quest-glow {
+  position: relative;
+  border: 1px solid rgb(var(--heat) / 0.38);
+  background:
+    linear-gradient(135deg, rgb(var(--heat) / 0.11), rgb(var(--heat) / 0) 58%),
+    rgb(var(--surface));
+  box-shadow: 0 10px 30px -14px rgb(var(--heat) / 0.55);
+}
+.quest-glow::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 22px -2px rgb(var(--heat) / 0.35);
+  opacity: 0.55;
+  animation: quest-breathe 3.6s ease-in-out infinite;
+}
+@keyframes quest-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-glow::before {
+    animation: none;
+  }
+}
