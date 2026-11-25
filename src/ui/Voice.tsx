@@ -45,64 +45,151 @@ export function VoiceSheet({ open, auto = false, onClose, onResult }: { open: bo
   );
 }
 
+/** You can stop to think: it sends only after this long without a word. */
+export const SILENCE_MS = 3500;
+/** Nothing said at all for this long and it stops listening. */
+const QUIET_MS = 8000;
+
+/**
+ * Join one recognition session's results into text. Some phones (Android Chrome in continuous
+ * mode) report each growing phrase as a new result ("I want", "I want a plan"): a result that
+ * starts with the one before replaces it instead of repeating it.
+ */
+export function joinResults(list: string[]): string {
+  const parts: string[] = [];
+  for (const raw of list) {
+    const t = raw.replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    const last = parts[parts.length - 1];
+    if (last && t.toLowerCase().startsWith(last.toLowerCase())) parts[parts.length - 1] = t;
+    else if (last && last.toLowerCase().startsWith(t.toLowerCase())) continue;
+    else parts.push(t);
+  }
+  return parts.join(' ');
+}
+
 function Listen({ auto, cancel, finish }: { auto: boolean; cancel: () => void; finish: (text: string) => void }) {
   const [text, setText] = useState('');
   const [fail, setFail] = useState<Fail | null>(null);
   const [level, setLevel] = useState(0.2);
   const [round, setRound] = useState(0);
+  const [pausing, setPausing] = useState(false);
   const rec = useRef<any>(null);
+  // what's been heard: text from sessions that already ended, plus the current one
+  const kept = useRef('');
   const said = useRef('');
+  const heardAt = useRef(0);
+  const openedAt = useRef(0);
   const ending = useRef<'send' | 'drop' | null>(null);
   const done = useRef(false);
+  const restarts = useRef(0);
+
+  const sendNow = () => {
+    if (done.current) return;
+    done.current = true;
+    play('select');
+    finish(said.current);
+  };
 
   useEffect(() => {
     const R = Recognition();
     if (!R) return setFail('other');
+    kept.current = '';
     said.current = '';
+    heardAt.current = 0;
+    openedAt.current = Date.now();
     ending.current = null;
+    done.current = false;
+    restarts.current = 0;
     setText('');
     setFail(null);
-    const r = new R();
-    rec.current = r;
-    r.lang = 'en-IN';
-    r.interimResults = true;
-    r.continuous = false;
-    r.maxAlternatives = 1;
-    r.onresult = (e: any) => {
-      let t = '';
-      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
-      said.current = t.replace(/\s+/g, ' ').trim();
-      setText(said.current);
-      setLevel(1);
-    };
-    r.onerror = (e: any) => {
-      if (e.error === 'aborted') return;
-      ending.current = 'drop';
-      setFail(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'denied' : e.error === 'network' ? 'network' : e.error === 'no-speech' ? 'nothing' : 'other');
-    };
-    r.onend = () => {
-      rec.current = null;
-      if (done.current) return;
-      if (ending.current === 'drop') return;
-      if (said.current) {
-        done.current = true;
-        play('select');
-        finish(said.current);
-      } else setFail((f) => f ?? 'nothing');
+    setPausing(false);
+
+    // one recognition session; phones end a session on their own after a short pause, so a new
+    // one starts until you've really stopped (SILENCE_MS) or said nothing at all (QUIET_MS)
+    const session = () => {
+      const r = new R();
+      rec.current = r;
+      r.lang = 'en-IN';
+      r.interimResults = true;
+      r.continuous = true;
+      r.maxAlternatives = 1;
+      r.onresult = (e: any) => {
+        const list: string[] = [];
+        for (let i = 0; i < e.results.length; i++) list.push(e.results[i][0].transcript);
+        const now = joinResults(list);
+        said.current = [kept.current, now].filter(Boolean).join(' ');
+        heardAt.current = Date.now();
+        setText(said.current);
+        setLevel(1);
+        setPausing(false);
+      };
+      r.onerror = (e: any) => {
+        // a session that heard nothing just ends; the timers decide what happens next
+        if (e.error === 'aborted' || e.error === 'no-speech') return;
+        ending.current = 'drop';
+        setFail(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'denied' : e.error === 'network' ? 'network' : 'other');
+      };
+      r.onend = () => {
+        if (rec.current === r) rec.current = null;
+        kept.current = said.current;
+        if (done.current || ending.current === 'drop') return;
+        if (ending.current === 'send') return said.current ? sendNow() : cancel();
+        const t = Date.now();
+        const stillTalking = said.current ? t - heardAt.current < SILENCE_MS : t - openedAt.current < QUIET_MS;
+        if (stillTalking && restarts.current < 40) {
+          restarts.current++;
+          try {
+            session();
+            return;
+          } catch {}
+        }
+        if (said.current) sendNow();
+        else setFail('nothing');
+      };
+      r.start();
     };
     try {
-      r.start();
+      session();
       play('tick');
     } catch {
       setFail('other');
     }
+
+    // stop once you've been quiet long enough (or never started)
+    const tick = setInterval(() => {
+      if (done.current || ending.current) return;
+      const t = Date.now();
+      if (said.current) {
+        const quiet = t - heardAt.current;
+        setPausing(quiet > 1200);
+        if (quiet >= SILENCE_MS) stop('send');
+      } else if (t - openedAt.current >= QUIET_MS) {
+        stop('drop');
+        setFail('nothing');
+      }
+    }, 200);
     return () => {
+      clearInterval(tick);
       ending.current = 'drop';
       try {
-        r.abort();
+        rec.current?.abort();
       } catch {}
     };
   }, [round]);
+
+  /** Stop listening: 'send' sends what was heard (when the session ends), 'drop' throws it away. */
+  const stop = (how: 'send' | 'drop') => {
+    ending.current = how;
+    const r = rec.current;
+    if (!r) return how === 'send' && said.current ? sendNow() : undefined;
+    try {
+      if (how === 'send') r.stop();
+      else r.abort();
+    } catch {
+      if (how === 'send' && said.current) sendNow();
+    }
+  };
 
   // an automatic round that heard nothing just closes
   useEffect(() => {
@@ -122,22 +209,7 @@ function Listen({ auto, cancel, finish }: { auto: boolean; cancel: () => void; f
     return () => removeEventListener('keydown', esc);
   }, []);
 
-  const send = () => {
-    if (!said.current) return cancel();
-    if (rec.current) {
-      // stop listening; onend sends what was heard
-      ending.current = 'send';
-      try {
-        rec.current.stop();
-      } catch {
-        done.current = true;
-        finish(said.current);
-      }
-    } else {
-      done.current = true;
-      finish(said.current);
-    }
-  };
+  const send = () => (said.current ? stop('send') : cancel());
 
   const message =
     fail === 'denied'
@@ -162,7 +234,12 @@ function Listen({ auto, cancel, finish }: { auto: boolean; cancel: () => void; f
           {message ? (
             <p className="max-w-[30ch] text-[15.5px] leading-relaxed text-muted">{message}</p>
           ) : text ? (
-            <p className="display max-w-[22ch] text-[24px] leading-tight text-ink">{text}</p>
+            <div className="w-full">
+              <p className={cx('display mx-auto max-w-[24ch] leading-tight text-ink line-clamp-4 [overflow-wrap:anywhere]', text.length > 90 ? 'text-[18px]' : text.length > 45 ? 'text-[21px]' : 'text-[24px]')} style={{ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 4, overflow: 'hidden', direction: 'ltr' }}>
+                {text.length > 220 ? '…' + text.slice(-220).replace(/^\S*\s/, '') : text}
+              </p>
+              <p className={cx('mt-2.5 text-[13px] text-dim transition-opacity duration-300', pausing ? 'opacity-100' : 'opacity-0')}>Take your time. Tap the tick to send now.</p>
+            </div>
           ) : (
             <div>
               <p className="display text-[24px] text-ink">Listening…</p>
@@ -194,12 +271,20 @@ function Listen({ auto, cancel, finish }: { auto: boolean; cancel: () => void; f
   );
 }
 
-/** The round mic key in the chat bar (only where the phone can do speech). */
-export function MicButton({ onClick, label = 'Talk to Spotr' }: { onClick: () => void; label?: string }) {
+/**
+ * The round mic key in the chat bar (only where the phone can do speech). `soon` (ms): it's about
+ * to open by itself, and a thin ring fills round it until then; tapping opens it now.
+ */
+export function MicButton({ onClick, soon = null, label = 'Talk to Spotr' }: { onClick: () => void; soon?: number | null; label?: string }) {
   if (!speechSupported()) return null;
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="btn pop w-11 h-11 rounded-full btn-primary flex items-center justify-center shrink-0">
+    <button type="button" aria-label={soon ? `${label} (opens by itself in a moment)` : label} onClick={onClick} className="btn pop relative w-11 h-11 rounded-full btn-primary flex items-center justify-center shrink-0">
       <Mic size={20} strokeWidth={2.2} />
+      {soon !== null && (
+        <svg key={soon} aria-hidden viewBox="0 0 52 52" className="absolute -inset-1 w-[52px] h-[52px] -rotate-90 pointer-events-none">
+          <circle cx="26" cy="26" r="24.5" fill="none" stroke="rgb(var(--heat))" strokeWidth="2" strokeLinecap="round" pathLength={100} strokeDasharray="100" className="mic-soon" style={{ animationDuration: `${soon}ms` }} />
+        </svg>
+      )}
     </button>
   );
 }

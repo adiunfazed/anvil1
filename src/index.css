@@ -387,3 +387,21 @@ button:active:not(:disabled),
     animation: none;
   }
 }
+
+/* the chat's mic is about to open by itself: a thin ring fills round it */
+.mic-soon {
+  stroke-dashoffset: 100;
+  animation: mic-soon linear forwards;
+}
+@keyframes mic-soon {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic-soon {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 0.6;
+  }
+}

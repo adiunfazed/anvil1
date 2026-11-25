@@ -4,7 +4,7 @@ import { useFood, useTargets } from '../store/food';
 import { useToday } from '../ui/useToday';
 import { allInsights, topInsights, type CoachInput, type Insight } from '../lib/coach';
 import { splitReply, typingMs } from '../lib/chat';
-import { asksBack } from '../lib/askBack';
+import { reopenAfter } from '../lib/askBack';
 import { MicButton, speechSupported, VoiceSheet } from '../ui/Voice';
 import { isTrainingDay, waterTarget } from '../lib/daily';
 import { useSleep, useWater, useWaterGoal, waterOn } from '../store/daily';
@@ -356,9 +356,6 @@ function SpotrChat({ open, onOpenChange }: { open: boolean; onOpenChange: (v: bo
   );
 }
 
-/** After Spotr asks you something in a voice conversation, the mic opens again this long after its reply. */
-const REOPEN_MS = 1500;
-
 function ChatBody({ close }: { close: () => void }) {
   const [msgs, setMsgsRaw] = useState<Msg[]>(saved);
   const setMsgs = (f: (m: Msg[]) => Msg[]) => setMsgsRaw((m) => (saved = f(m)));
@@ -392,8 +389,13 @@ function ChatBody({ close }: { close: () => void }) {
   const [voice, setVoice] = useState<{ auto: boolean } | null>(null);
   const spoken = useRef(false);
   const reopen = useRef(0);
-  const stopReopen = () => clearTimeout(reopen.current);
-  useEffect(() => stopReopen, []);
+  // the mic is about to open by itself: how long it waits (a ring fills round the mic meanwhile)
+  const [soon, setSoon] = useState<number | null>(null);
+  const stopReopen = () => {
+    clearTimeout(reopen.current);
+    setSoon(null);
+  };
+  useEffect(() => () => clearTimeout(reopen.current), []);
 
   // a question handed over from elsewhere (an idea bubble, the food scan): send it once signed in
   useEffect(() => {
@@ -468,11 +470,15 @@ function ChatBody({ close }: { close: () => void }) {
     setHeard([]); // the answer is here: react to it now
     setAfter([[r.ok ? answerMood(text, reply) : how, 5000]]);
     setBusy(false);
-    // talking, and Spotr asked you something back: listen again without a tap
-    if (spoken.current && r.ok && asksBack(reply)) {
+    // talking, and Spotr asked a short question back: listen again without a tap, once you've had
+    // time to read it. A long reply, a plan or a list leaves the mic closed.
+    const delay = spoken.current && r.ok ? reopenAfter(reply) : null;
+    if (delay !== null && alive$.current) {
+      setSoon(delay);
       reopen.current = window.setTimeout(() => {
+        setSoon(null);
         if (alive$.current && spoken.current && document.visibilityState === 'visible' && !input.current?.value.trim()) setVoice({ auto: true });
-      }, REOPEN_MS);
+      }, delay);
     }
   };
 
@@ -503,7 +509,7 @@ function ChatBody({ close }: { close: () => void }) {
         </div>
       </header>
 
-      <div ref={list} onScroll={(e) => (atBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 pb-4">
+      <div ref={list} onPointerDown={stopReopen} onWheel={stopReopen} onScroll={(e) => (atBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 pb-4">
         {!ENDPOINT || !user ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
             <SpotrFace size={84} mood="roam" />
@@ -571,7 +577,7 @@ function ChatBody({ close }: { close: () => void }) {
               className="flex-1 min-h-[44px] max-h-[120px] px-4 py-[11px] rounded-[22px] bg-sunk border border-rule text-[15px] leading-[20px] text-ink placeholder:text-dim outline-none focus:border-accent resize-none"
             />
             {!q.trim() && !busy && speechSupported() ? (
-              <MicButton onClick={() => (play('select'), stopReopen(), setVoice({ auto: false }))} />
+              <MicButton soon={soon} onClick={() => (play('select'), stopReopen(), setVoice({ auto: false }))} />
             ) : (
               <button aria-label="Send" onClick={typed} disabled={!q.trim() || busy} className="btn w-11 h-11 rounded-full btn-primary flex items-center justify-center shrink-0 disabled:opacity-40">
                 <ArrowUp size={21} strokeWidth={2.6} />
