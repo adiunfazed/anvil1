@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, SquarePen } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, Minus, SquarePen } from 'lucide-react';
 import { useFood, useTargets } from '../store/food';
 import { useToday } from '../ui/useToday';
 import { allInsights, topInsights, type CoachInput, type Insight } from '../lib/coach';
@@ -11,7 +11,7 @@ import { useSleep, useWater, useWaterGoal, waterOn } from '../store/daily';
 import { coachContext } from '../lib/coachContext';
 import { onAuth, type AuthUser } from '../store/sync';
 import { buildRecords } from '../lib/records';
-import { alive, lookupExercise, useStore } from '../store/store';
+import { alive, getState, lookupExercise, useStore } from '../store/store';
 import { Button, cx, IconButton, Screen } from '../ui/kit';
 import { SpotrFace, type Mood } from '../ui/SpotrFace';
 import { hasSaid, hearCues, markSaid, nightNow, takeCue, tourState } from '../ui/spotrLive';
@@ -23,6 +23,9 @@ import { today } from '../lib/programs';
 import { dayKey } from '../lib/streak';
 
 import { askCoach, ENDPOINT } from '../store/coachApi';
+import { ASKS_FIRST, parseActions, type Action } from '../lib/spotrActions';
+import { applyActions, type Outcome } from '../store/spotrDo';
+import { beginWorkout } from './Train';
 
 /** Re-render every few minutes: some tips depend on the time of day (food in the evening…). */
 function useClock(ms = 5 * 60e3): number {
@@ -61,7 +64,8 @@ export function useCoachContext(): (live?: string) => string {
   return useCallback((live?: string) => {
     const { s, book, inp } = ref.current;
     const notes = allInsights(inp).slice(0, 6).map((i) => i.text);
-    const base = coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book, inp.food, Date.now(), notes, { water: inp.water, sleep: inp.sleep });
+    // the main chat can edit workouts, so it sees them in full; mid-workout it doesn't need to
+    const base = coachContext(s.profile, s.settings, s.workouts, alive(s.templates), s.body, book, inp.food, Date.now(), notes, { water: inp.water, sleep: inp.sleep, ...(live ? {} : { exName: (id: string) => lookupExercise(id)?.name }) });
     return live ? `${live}\n\n${base}` : base;
   }, []);
 }
@@ -318,13 +322,24 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
 interface Msg {
   role: 'user' | 'assistant';
   text: string;
-  /** short replies to tap (Spotr's opening message only) */
-  replies?: string[];
+  /** what Spotr changed in the app with this reply: one line each, and whether it was undone */
+  changes?: { id: string; lines: Outcome[]; undone: boolean };
+  /** deletes waiting for your yes, and what happened once you answered */
+  confirm?: { actions: Action[]; state: 'ask' | 'done' | 'kept'; result?: { id: string; lines: Outcome[]; undone: boolean } };
 }
 
 // ---------- chat ----------
 
 let saved: Msg[] = []; // the conversation survives closing and reopening the chat (not app restarts)
+const undoers = new Map<string, () => void>(); // undo for each set of changes, by id
+let changeSeq = 0;
+
+/** What a delete Spotr wants to do, as a question. */
+function askText(a: Action): string {
+  if (a.type === 'delete_workout') return `Delete the workout “${a.workout}”?`;
+  if (a.type === 'delete_food') return `Remove “${a.dish}” from today’s food?`;
+  return 'Make this change?';
+}
 
 /** Follow the on-screen keyboard: the visible height of the page. */
 function useVisibleHeight(): number | null {
@@ -440,8 +455,9 @@ function ChatBody({ close }: { close: () => void }) {
       if (alive$.current) startTour();
       return;
     }
-    const next: Msg[] = [...msgs.map((m) => ({ role: m.role, text: m.text })), { role: 'user', text }];
-    setMsgs(() => next);
+    // the conversation keeps everything shown (changes, confirmations); the coach gets the words
+    setMsgs((m) => [...m, { role: 'user', text }]);
+    const next = [...msgs.map((m) => ({ role: m.role, text: m.text })), { role: 'user' as const, text }];
     setQ('');
     setBusy(true);
     setTyping(true);
@@ -450,7 +466,7 @@ function ChatBody({ close }: { close: () => void }) {
     const first = heardMood(text);
     if (first) setHeard([[first, first === 'furious' ? 2600 : 2300]]);
     play('select');
-    const r = await askCoach(context(), next);
+    const r = await askCoach(context(), next, true);
     const reply = String(r.reply).slice(0, 4000);
     const how: Mood = r.fail === 'offline' ? 'uneasy' : 'confused';
     if (alive$.current) setPhase('type');
@@ -466,6 +482,32 @@ function ChatBody({ close }: { close: () => void }) {
       setMsgs((m) => [...m, { role: 'assistant', text: parts[i] }]);
       play('tick');
     }
+    // the changes Spotr asked for: checked, then made (deletes wait for your yes)
+    const acts = r.ok ? parseActions(r.actions) : [];
+    if (acts.length) {
+      const now = acts.filter((a) => !ASKS_FIRST.has(a.type));
+      const ask = acts.filter((a) => ASKS_FIRST.has(a.type));
+      const done = now.length ? applyActions(now) : null;
+      const id = `c${++changeSeq}`;
+      if (done?.undo) undoers.set(id, done.undo);
+      setMsgs((m) => {
+        const last = { ...m[m.length - 1] };
+        if (done && done.lines.length) last.changes = { id, lines: done.lines, undone: false };
+        if (ask.length) last.confirm = { actions: ask, state: 'ask' };
+        return [...m.slice(0, -1), last];
+      });
+      if (done?.lines.some((l) => l.ok)) play('log');
+      // "start my push workout": into the session once you've seen the reply
+      if (done?.start) {
+        const t = alive(getState().templates).find((x) => x.id === done.start);
+        await wait(1100);
+        if (alive$.current && t) {
+          close();
+          setTimeout(() => beginWorkout(t), 380);
+          return;
+        }
+      }
+    }
     setPhase(null);
     setHeard([]); // the answer is here: react to it now
     setAfter([[r.ok ? answerMood(text, reply) : how, 5000]]);
@@ -480,6 +522,40 @@ function ChatBody({ close }: { close: () => void }) {
         if (alive$.current && spoken.current && document.visibilityState === 'visible' && !input.current?.value.trim()) setVoice({ auto: true });
       }, delay);
     }
+  };
+
+  /** Undo a set of changes: the reply's own (`which` = 'changes') or a confirmed delete's. */
+  const undo = (msgIndex: number, which: 'changes' | 'confirm') => {
+    const m0 = msgs[msgIndex];
+    const c = which === 'changes' ? m0?.changes : m0?.confirm?.result;
+    const f = c && undoers.get(c.id);
+    if (!c || !f || c.undone) return;
+    f();
+    undoers.delete(c.id);
+    play('undo');
+    setMsgs((m) =>
+      m.map((x, i) => {
+        if (i !== msgIndex) return x;
+        if (which === 'changes' && x.changes) return { ...x, changes: { ...x.changes, undone: true } };
+        if (which === 'confirm' && x.confirm?.result) return { ...x, confirm: { ...x.confirm, result: { ...x.confirm.result, undone: true } } };
+        return x;
+      }),
+    );
+  };
+  /** Your answer to a delete Spotr asked about. */
+  const answer = (msgIndex: number, yes: boolean) => {
+    const c = msgs[msgIndex]?.confirm;
+    if (!c || c.state !== 'ask') return;
+    if (!yes) {
+      play('select');
+      setMsgs((m) => m.map((x, i) => (i === msgIndex ? { ...x, confirm: { ...c, state: 'kept' } } : x)));
+      return;
+    }
+    const done = applyActions(c.actions);
+    const id = `c${++changeSeq}`;
+    if (done.undo) undoers.set(id, done.undo);
+    play('remove');
+    setMsgs((m) => m.map((x, i) => (i === msgIndex ? { ...x, confirm: { ...c, state: 'done', result: { id, lines: done.lines, undone: false } } } : x)));
   };
 
   const typed = () => {
@@ -535,9 +611,35 @@ function ChatBody({ close }: { close: () => void }) {
                   {m.text}
                 </div>
               ) : (
-                <p key={i} className={cx('self-start max-w-[92%] text-[15.5px] leading-relaxed text-ink whitespace-pre-wrap break-words msg-in', gap ? 'mt-5' : i > 0 && 'mt-2.5')}>
-                  {m.text}
-                </p>
+                <div key={i} className={cx('self-start w-full flex flex-col items-start', gap ? 'mt-5' : i > 0 && 'mt-2.5')}>
+                  <p className="max-w-[92%] text-[15.5px] leading-relaxed text-ink whitespace-pre-wrap break-words msg-in">{m.text}</p>
+                  {m.changes && <Changes lines={m.changes.lines} undone={m.changes.undone} onUndo={undoers.has(m.changes.id) ? () => undo(i, 'changes') : undefined} />}
+                  {m.confirm && (
+                    <div className="mt-2.5 w-full max-w-[92%] rounded-[16px] bg-sunk px-4 py-3 msg-in">
+                      {m.confirm.state === 'ask' ? (
+                        <>
+                          {m.confirm.actions.map((a, k) => (
+                            <p key={k} className="text-[14.5px] font-semibold text-ink leading-snug">
+                              {askText(a)}
+                            </p>
+                          ))}
+                          <div className="mt-3 flex justify-end gap-2">
+                            <Button kind="ghost" size="sm" onClick={() => answer(i, false)}>
+                              Keep
+                            </Button>
+                            <Button kind="danger" size="sm" onClick={() => answer(i, true)}>
+                              {m.confirm.actions.some((a) => a.type === 'delete_workout') ? 'Delete' : 'Remove'}
+                            </Button>
+                          </div>
+                        </>
+                      ) : m.confirm.state === 'kept' ? (
+                        <p className="text-[14px] text-muted">Kept as it is.</p>
+                      ) : (
+                        m.confirm.result && <Changes bare lines={m.confirm.result.lines} undone={m.confirm.result.undone} onUndo={undoers.has(m.confirm.result.id) ? () => undo(i, 'confirm') : undefined} />
+                      )}
+                    </div>
+                  )}
+                </div>
               );
             })}
             {typing && (
@@ -599,6 +701,33 @@ function ChatBody({ close }: { close: () => void }) {
           void send(t);
         }}
       />
+    </div>
+  );
+}
+
+/** What Spotr changed, one quiet line each, with one Undo for the lot. */
+function Changes({ lines, undone, onUndo, bare }: { lines: Outcome[]; undone: boolean; onUndo?: () => void; bare?: boolean }) {
+  return (
+    <div className={cx(bare ? '' : 'mt-2.5 w-full max-w-[92%] rounded-[16px] bg-sunk px-4 py-3 msg-in')}>
+      <ul className="flex flex-col gap-1.5">
+        {lines.map((l, k) => (
+          <li key={k} className={cx('flex items-start gap-2 text-[14px] leading-snug', undone ? 'text-dim line-through decoration-1' : l.ok ? 'text-ink' : 'text-muted')}>
+            {l.ok ? <Check size={16} strokeWidth={2.6} className={cx('mt-[2px] shrink-0', undone ? 'text-dim' : 'text-accent-ink')} /> : <Minus size={16} className="mt-[2px] shrink-0 text-dim" />}
+            <span className="min-w-0">{l.text}</span>
+          </li>
+        ))}
+      </ul>
+      {(undone || (onUndo && lines.some((l) => l.ok))) && (
+        <div className="mt-2 flex justify-end">
+          {undone ? (
+            <span className="text-[13px] font-semibold text-dim">Undone</span>
+          ) : (
+            <button onClick={onUndo} className="btn h-8 -mr-2 px-2 text-[13px] font-semibold text-accent-ink">
+              Undo
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

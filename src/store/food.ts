@@ -150,6 +150,11 @@ export function removeFood(id: string) {
   saveFood(food.filter((e) => e.id !== id));
 }
 
+/** Put a removed entry back exactly as it was (undo). */
+export function restoreFood(e: FoodEntry) {
+  if (!food.some((x) => x.id === e.id)) saveFood([...food, e]);
+}
+
 /** All food XP earned so far (part of your rank). */
 export function foodXPTotal(): number {
   return foodXP(food, effectiveTargets()).total;

@@ -12,7 +12,7 @@ import { dayGoal, dayTotals, dayXP, type DayGoal, type FoodEntry } from './nutri
 import { dayKey } from './streak';
 import { fmtSleep, fmtWater, sleepSummary, type SleepNight } from './daily';
 
-export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: Template[], body: BodyEntry[], book: RecordBook, food?: { entries: FoodEntry[]; targets: DayGoal }, now = Date.now(), notes: string[] = [], extra?: { water?: { ml: number; target: number }; sleep?: SleepNight[] }): string {
+export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: Template[], body: BodyEntry[], book: RecordBook, food?: { entries: FoodEntry[]; targets: DayGoal }, now = Date.now(), notes: string[] = [], extra?: { water?: { ml: number; target: number }; sleep?: SleepNight[]; exName?: (id: string) => string | undefined }): string {
   const u = s.unit;
   const w = (kg: number) => `${fmtWeight(kg, u)} ${u}`;
   const done = finishedWorkouts(ws);
@@ -35,6 +35,18 @@ export function coachContext(p: Profile, s: Settings, ws: Workout[], templates: 
   lines.push(`This week: ${week.length} sessions (target ${s.weeklyTarget}), ${week.reduce((a, x) => a + workoutSets(x), 0)} working sets. Sets by muscle: ${[...setsBySection(week)].map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}. Target per muscle: ${s.setsPerMuscleTarget}.`);
   // food comes before the long lists so it's never cut off by the server's size limit
   if (food) lines.push(...nutritionLines(food.entries, food.targets, now));
+  // the saved workouts in full, so Spotr can edit them by name
+  if (extra?.exName) {
+    const nm = extra.exName;
+    const ts = templates.slice(0, 20);
+    lines.push(
+      ts.length
+        ? `Saved workouts: ${ts.map((t) => `"${t.name}": ${t.items.slice(0, 15).map((i) => { const top = i.sets[0]; return `${nm(i.exerciseId) ?? i.exerciseId} ${i.sets.length}x${top?.reps ?? '?'}${top?.weight ? ` @${fmtWeight(top.weight, u)} ${u}` : ''}`; }).join(', ') || 'no exercises yet'}`).join(' | ')}.`
+        : 'Saved workouts: none yet.',
+    );
+    const D = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    lines.push(`Weekly plan: ${s.schedule.week.map((id, i) => `${D[i]} ${id ? tName(id) : 'rest'}`).join(', ')}.`);
+  }
   if (extra?.water) lines.push(`Water today: ${fmtWater(extra.water.ml)} of a ${fmtWater(extra.water.target)} target.`);
   if (extra?.sleep) {
     const sl = sleepSummary(extra.sleep, dayKey(now));

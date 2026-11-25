@@ -15,6 +15,8 @@ export interface CoachReply {
   reply: string;
   /** why it failed, for Spotr's face */
   fail?: 'offline' | 'error';
+  /** changes Spotr wants to make (untrusted; checked by parseActions before anything happens) */
+  actions?: unknown[];
 }
 
 /** The model sometimes writes markdown; the app shows plain text. */
@@ -27,7 +29,8 @@ export function cleanReply(t: string): string {
     .trim();
 }
 
-export async function askCoach(context: string, messages: CoachMsg[]): Promise<CoachReply> {
+/** `tools`: Spotr may change things in the app (the main chat; not during a workout). */
+export async function askCoach(context: string, messages: CoachMsg[], tools = false): Promise<CoachReply> {
   if (!ENDPOINT) return { ok: false, reply: 'Chat isn’t switched on for this app yet.', fail: 'error' };
   try {
     const token = await idToken();
@@ -35,10 +38,10 @@ export async function askCoach(context: string, messages: CoachMsg[]): Promise<C
     const res = await fetch(ENDPOINT, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify({ context, messages: messages.slice(-10) }),
+      body: JSON.stringify({ context, messages: messages.slice(-10), ...(tools ? { tools: true } : {}) }),
     });
     const data: any = await res.json().catch(() => ({}));
-    if (res.ok) return { ok: true, reply: typeof data.reply === 'string' && data.reply.trim() ? cleanReply(data.reply).slice(0, 4000) : 'I don’t have an answer for that.' };
+    if (res.ok) return { ok: true, reply: typeof data.reply === 'string' && data.reply.trim() ? cleanReply(data.reply).slice(0, 4000) : 'I don’t have an answer for that.', actions: Array.isArray(data.actions) ? data.actions : [] };
     const reply =
       typeof data.reply === 'string'
         ? data.reply

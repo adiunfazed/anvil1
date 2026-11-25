@@ -120,6 +120,34 @@ export async function verifyFirebaseUser(token, projectId, opts = {}) {
   }
 }
 
+/** Apps that can't act (older versions): never pretend to have changed anything. */
+export const NO_ACTIONS = `You can't change anything in the app from this chat. Never say or imply that you created, edited, saved, logged, scheduled or deleted anything; tell them where in the app to do it instead.`;
+
+/** Apps that can act on what you ask (v6.6 and later send tools: true). */
+export const ACTIONS = `You can change things in the user's ANVIL app. Reply with JSON only, exactly: {"reply": string, "actions": [ ... ]}
+"reply" is your message (plain text, the style rules above apply). "actions" lists the changes to make, in order; use [] when they didn't ask for a change.
+
+Actions (use the exact field names; weights always in kg, converting from lb if they speak in lb):
+- {"type":"create_workout","name":string,"day":"Mon".."Sun" or null,"exercises":[{"name":string,"sets":int,"reps":int,"weight_kg":number or null,"rest":seconds or null}]} (for a timed exercise give "seconds" instead of "reps")
+- {"type":"edit_workout","workout":existing workout name,"name":new name or null,"exercises":the COMPLETE new list (same shape) or null to keep them}
+- {"type":"delete_workout","workout":name}
+- {"type":"schedule","day":"Mon".."Sun","workout":name, or null for a rest day}
+- {"type":"start_workout","workout":name}
+- {"type":"log_food","dish":string,"portion":string,"kcal":number,"protein":g,"carbs":g,"fat":g,"date":"today" or "yesterday"} (one per food; estimate realistic values for the portion they said)
+- {"type":"delete_food","dish":name of a meal logged today}
+- {"type":"add_water","ml":number} (negative to take some off)
+- {"type":"log_sleep","hours":number} (last night)
+- {"type":"log_body","weight_kg":n,"waist_cm":n,"chest_cm":n,"arms_cm":n,"hips_cm":n,"thighs_cm":n} (only the ones they gave)
+- {"type":"set_targets","kcal":number or null,"protein":g or null}
+- {"type":"set_water_goal","ml":number}
+- {"type":"settings","weekly_target":1-7 or null,"unit":"kg" or "lb" or null}
+
+Rules for actions:
+- Act only when they clearly ask you to change, add, log, create, schedule, start or delete something. A question, or "what do you think", gets advice and no actions. If what they want is unclear (which workout, which day), ask one short question and make no actions yet.
+- Use workout names exactly as listed under "Saved workouts" in the user data. When editing, start from that workout's current exercises and send the whole updated list: keep what they didn't ask to change.
+- Use standard exercise names (e.g. "Goblet Squat", "Dumbbell Romanian Deadlift", "Push-up") that fit their equipment.
+- The app shows each change under your reply with Undo, and asks before deleting. So in "reply", say briefly what you're changing ("Here's your new Home Full Body workout, on Mondays."); never claim a change that isn't in "actions", and don't list every set again unless they asked to see it.`;
+
 /** Clean the request body into Groq chat messages. Returns null if it isn't a valid request. */
 export function buildMessages(body) {
   if (!body || typeof body !== 'object') return null;
@@ -130,7 +158,8 @@ export function buildMessages(body) {
     .map((m) => ({ role: m && m.role === 'assistant' ? 'assistant' : 'user', content: String((m && m.text) ?? '').slice(0, 1500) }))
     .filter((m) => m.content.trim());
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return null;
-  return [{ role: 'system', content: `${RULES}\n\nUSER DATA (their real logged numbers; never invent others):\n${context}` }, ...msgs];
+  const tools = body.tools === true;
+  return [{ role: 'system', content: `${RULES}\n\n${tools ? ACTIONS : NO_ACTIONS}\n\nUSER DATA (their real logged numbers; never invent others):\n${context}` }, ...msgs];
 }
 
 // ---------- photo scanner (food or physique) ----------
@@ -587,6 +616,15 @@ export async function runReminders(env, at, fetchFn = fetch) {
   return { sent, removed };
 }
 
+/** The model's JSON turned into what the app gets: a reply, and actions (checked again in the app). */
+export function chatOut(raw) {
+  const out = parseJson(raw);
+  if (!out || typeof out !== 'object') return { reply: String(raw).slice(0, 4000) || "I don't have an answer for that.", actions: [] };
+  const reply = typeof out.reply === 'string' ? out.reply.trim().slice(0, 4000) : '';
+  const actions = Array.isArray(out.actions) ? out.actions.filter((a) => a && typeof a === 'object' && typeof a.type === 'string').slice(0, 12) : [];
+  return { reply: reply || (actions.length ? 'Done.' : "I don't have an answer for that."), actions };
+}
+
 export default {
   async fetch(request, env) {
     const c = cors(request.headers.get('origin'), env);
@@ -639,16 +677,18 @@ export default {
     const messages = buildMessages(body);
     if (!messages) return json({ error: 'bad request' }, 400, c.headers);
 
+    const tools = body.tools === true;
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model: env.GROQ_MODEL || 'openai/gpt-oss-120b', messages, temperature: 0.4, max_completion_tokens: 4000, reasoning_effort: 'medium' }),
+      body: JSON.stringify({ model: env.GROQ_MODEL || 'openai/gpt-oss-120b', messages, temperature: 0.4, max_completion_tokens: 6000, reasoning_effort: 'medium', ...(tools ? { response_format: { type: 'json_object' } } : {}) }),
     });
     if (r.status === 429) return json({ error: 'busy', reply: 'The coach is busy right now. Try again in a minute.' }, 429, c.headers);
     if (!r.ok) return json({ error: 'upstream', status: r.status }, 502, c.headers);
     const data = await r.json();
-    const reply = String(data?.choices?.[0]?.message?.content ?? '').trim().slice(0, 4000);
-    return json({ reply: reply || "I don't have an answer for that." }, 200, c.headers);
+    const raw = String(data?.choices?.[0]?.message?.content ?? '').trim();
+    if (!tools) return json({ reply: raw.slice(0, 4000) || "I don't have an answer for that." }, 200, c.headers);
+    return json(chatOut(raw), 200, c.headers);
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runReminders(env, event.scheduledTime ?? Date.now()));
