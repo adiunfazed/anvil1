@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { FOODS as WORKER_FOODS } from '../../../coach-worker/worker.js';
 import { amountLabel, FOODS, forGrams, searchFoods } from '../foods';
 import { fmtSleep, fmtWater, isTrainingDay, lastDays, sleepSummary, waterTarget } from '../daily';
-import { greeting, opener, splitReply, typingMs } from '../chat';
+import { splitReply, typingMs } from '../chat';
 import { allInsights } from '../coach';
 import { similarExercises, CATALOGUE, CATALOGUE_BY_ID } from '../catalogue';
 import { buildRecords } from '../records';
-import type { Insight } from '../coach';
 import type { Settings } from '../types';
 
 describe('food search', () => {
@@ -101,24 +100,6 @@ describe('Spotr recovery tips', () => {
 });
 
 describe('Spotr chat', () => {
-  const ins = (id: string, text: string): Insight => ({ id, score: 1, text, basis: '', action: null, cooldownDays: 1 });
-  it('opens with a greeting, the one thing that matters, and one question', () => {
-    const eve = new Date('2026-10-28T19:00:00');
-    const o = opener(ins('food:none:x', 'Nothing logged today.'), 'Aditya Kumar', eve);
-    expect(o.text).toBe('Good evening, Aditya. There’s no food logged for today yet. What have you eaten so far?');
-    expect(o.replies.length).toBeLessThanOrEqual(2);
-    const p = opener(ins('food:protein:x', 'You’re at 70 of 150 g protein.'), 'Aditya', eve);
-    expect(p.text).toBe('Good evening, Aditya. You’re at 70 of 150 g protein. Want me to plan dinner around it?');
-    expect((p.text.match(/\?/g) ?? []).length).toBe(1);
-    expect(opener(null, null, new Date('2026-10-28T08:00:00')).text.startsWith('Good morning.')).toBe(true);
-    expect(opener(null, 'A', eve, 'Push Day').text).toBe('Good evening, A. Push Day is on today. Want to go through it together before you start?');
-    for (const id of ['session:x', 'today:x', 'pace:x', 'stall:x', 'sleep:short:x', 'water:x', 'growth:x', 'bw:x', 'prs:x', 'food:kcal-low:x', 'other']) {
-      const x = opener(ins(id, 'Something happened.'), 'A', eve);
-      expect((x.text.match(/\?/g) ?? []).length, id).toBe(1);
-      expect(x.replies.length, id).toBeLessThanOrEqual(2);
-    }
-    expect(greeting('', new Date('2026-10-28T14:00:00'))).toBe('Good afternoon');
-  });
   it('a long answer arrives as a few short messages, lists kept whole', () => {
     expect(splitReply('One line.')).toEqual(['One line.']);
     const r = splitReply('You are at 70 g of protein, so dinner needs to do the heavy lifting tonight.\n\nTwo easy options:\n\n• 150 g chicken breast\n• 200 g paneer\n\nWhich one sounds better?');

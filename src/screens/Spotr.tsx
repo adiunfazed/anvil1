@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, ChevronRight, Compass, Info, MessageCircle } from 'lucide-react';
+import { ArrowLeft, ArrowUp, SquarePen } from 'lucide-react';
 import { useFood, useTargets } from '../store/food';
 import { useToday } from '../ui/useToday';
-import { allInsights, topInsights, type CoachAction, type CoachInput, type Insight } from '../lib/coach';
-import { greeting, opener, splitReply, typingMs } from '../lib/chat';
+import { allInsights, topInsights, type CoachInput, type Insight } from '../lib/coach';
+import { splitReply, typingMs } from '../lib/chat';
+import { asksBack } from '../lib/askBack';
+import { MicButton, speechSupported, VoiceSheet } from '../ui/Voice';
 import { isTrainingDay, waterTarget } from '../lib/daily';
 import { useSleep, useWater, useWaterGoal, waterOn } from '../store/daily';
 import { coachContext } from '../lib/coachContext';
 import { onAuth, type AuthUser } from '../store/sync';
 import { buildRecords } from '../lib/records';
-import { alive, dismiss, lookupExercise, useStore } from '../store/store';
-import { Button, Card, cx, IconButton, Screen, Sheet } from '../ui/kit';
+import { alive, lookupExercise, useStore } from '../store/store';
+import { Button, cx, IconButton, Screen } from '../ui/kit';
 import { SpotrFace, type Mood } from '../ui/SpotrFace';
-import { cueSpotr, hasSaid, hearCues, markSaid, nightNow, takeCue, tourState } from '../ui/spotrLive';
-import { answerMood, heardMood, ideaFor, ShakeMeter, tipMood, TOUR_REPLY, wantsTour } from '../lib/spotrMood';
+import { hasSaid, hearCues, markSaid, nightNow, takeCue, tourState } from '../ui/spotrLive';
+import { answerMood, heardMood, ideaFor, ShakeMeter, tipMood, wantsTour } from '../lib/spotrMood';
 import { startTour, TOUR } from '../ui/Tour';
-import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { getUI, setUI, useUI } from '../ui/uiState';
-import { beginWorkout } from './Train';
 import { today } from '../lib/programs';
 import { dayKey } from '../lib/streak';
 
@@ -77,15 +77,15 @@ function useInsights() {
 }
 
 export function Spotr() {
-  const { insights, insight, book } = useInsights();
+  const { insight } = useInsights();
   const ui = useUI((u) => u);
   const active = useStore((x) => !!x.active);
   // on every tab; out of the way of full-screen flows (workout, camera, editors, summary)
   const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay || ui.spotrChat || !!ui.cooldown;
   return (
     <>
-      {!hidden && <Bubble insight={insight} onTap={() => setUI({ spotr: true })} />}
-      <SpotrPanel insights={insights} book={book} />
+      {!hidden && <Bubble insight={insight} onTap={() => setUI({ spotrChat: true })} />}
+      <SpotrChat open={ui.spotrChat} onOpenChange={(v) => setUI(v ? { spotrChat: true } : { spotrChat: false, chatAsk: null })} />
     </>
   );
 }
@@ -322,111 +322,6 @@ interface Msg {
   replies?: string[];
 }
 
-function SpotrPanel({ insights, book }: { insights: Insight[]; book: ReturnType<typeof buildRecords> }) {
-  const open = useUI((u) => u.spotr);
-  const s = useStore((x) => x);
-  const [why, setWhy] = useState(false);
-  const [react, setReact] = useReaction();
-  const chat = useUI((u) => u.spotrChat);
-  const setChat = (v: boolean) => setUI(v ? { spotrChat: true } : { spotrChat: false, chatAsk: null });
-  const act = (a: CoachAction) => {
-    cueSpotr('happy');
-    back();
-    switch (a.kind) {
-      case 'start-template': {
-        const t = alive(s.templates).find((x) => x.id === a.templateId);
-        if (t) beginWorkout(t);
-        break;
-      }
-      case 'open-template':
-        setUI({ builderId: a.templateId });
-        break;
-      case 'open-workouts':
-        setUI({ tab: 'workouts', workoutsSeg: 'workouts' });
-        break;
-      case 'open-session':
-        setUI({ summaryId: a.workoutId });
-        break;
-      case 'open-body':
-        setUI({ bodySheet: true });
-        break;
-      case 'open-exercise':
-        setUI({ exerciseId: a.exerciseId });
-        break;
-      case 'open-food':
-        setUI(a.log ? { tab: 'body', bodySeg: 'today', logFood: dayKey(Date.now()) } : { tab: 'body', bodySeg: 'today' });
-        break;
-      case 'open-detail':
-        setUI({ detailWork: true });
-        break;
-    }
-  };
-
-  return (
-    <>
-    <Sheet open={open} onOpenChange={(v) => setUI({ spotr: v })} title={<span className="flex items-center gap-2"><SpotrFace size={30} mood={react ?? (insights.length ? 'happy' : 'roam')} /> Spotr</span>} tall>
-      {ENDPOINT ? (
-        <button onClick={() => (play('select'), setChat(true))} className="btn w-full flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
-          <span className="w-10 h-10 rounded-[12px] bg-accent/12 text-accent flex items-center justify-center shrink-0">
-            <MessageCircle size={20} />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-bold text-ink">Talk to Spotr</span>
-            <span className="block text-[12.5px] text-muted leading-tight">Training, food, recovery and habits</span>
-          </span>
-          <ChevronRight size={18} className="text-dim shrink-0" />
-        </button>
-      ) : (
-        <p className="text-[14px] text-dim mb-1">Chat isn’t switched on for this app yet. The tips below work offline.</p>
-      )}
-      <button onClick={() => (play('select'), startTour())} className="btn w-full mt-2 flex items-center gap-3 p-3.5 rounded-[14px] bg-sunk border border-rule text-left">
-        <span className="w-10 h-10 rounded-[12px] bg-accent/12 text-accent flex items-center justify-center shrink-0">
-          <Compass size={20} />
-        </span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-[15px] font-bold text-ink">Show me around</span>
-          <span className="block text-[12.5px] text-muted leading-tight">A short tour of the main controls</span>
-        </span>
-        <ChevronRight size={18} className="text-dim shrink-0" />
-      </button>
-
-      <div className="mt-4">
-        {insights.length ? (
-          <Card tone="sunk" className="px-4 pt-3 pb-1">
-            <div className="flex items-center gap-2">
-              <span className="flex-1 text-[13px] font-semibold text-muted">{greeting(s.profile.name)}</span>
-              <button aria-label={why ? 'Hide why' : 'Why am I seeing these?'} aria-pressed={why} onClick={() => (play('select'), !why && setReact([['curious', 2600]]), setWhy((v) => !v))} className={cx('w-8 h-8 -mr-1.5 rounded-full flex items-center justify-center', why ? 'text-accent-ink' : 'text-muted')}>
-                <Info size={17} />
-              </button>
-            </div>
-            {insights.map((i, k) => (
-              <div key={i.id} className={cx('py-3', k > 0 && 'border-t border-rule')}>
-                <p className="text-[15px] font-semibold text-ink leading-snug">{i.text}</p>
-                {why && <p className="text-[12px] text-dim mt-1.5">Based on: {i.basis}</p>}
-                <div className="mt-2.5 flex items-center gap-2">
-                  {i.action && (
-                    <Button kind={k === 0 ? 'primary' : 'secondary'} size="sm" onClick={() => act(i.action!)}>
-                      {i.action.label}
-                    </Button>
-                  )}
-                  <Button kind="ghost" size="sm" className="!px-2.5 !text-muted" onClick={() => (play('remove'), setReact([['sad', 2600]]), dismiss(i.id, i.cooldownDays))}>
-                    Not now
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </Card>
-        ) : (
-          <p className="text-[15px] text-muted">Nothing to flag right now. When your sessions or food show something worth acting on, it shows up here.</p>
-        )}
-      </div>
-
-    </Sheet>
-    <SpotrChat open={chat} onOpenChange={setChat} book={book} />
-    </>
-  );
-}
-
 // ---------- chat ----------
 
 let saved: Msg[] = []; // the conversation survives closing and reopening the chat (not app restarts)
@@ -453,16 +348,18 @@ function useVisibleHeight(): number | null {
 
 /** Model replies sometimes carry markdown; show it as plain, readable text. */
 
-function SpotrChat({ open, onOpenChange, book }: { open: boolean; onOpenChange: (v: boolean) => void; book: ReturnType<typeof buildRecords> }) {
+function SpotrChat({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   return (
     <Screen open={open} onOpenChange={onOpenChange} z={55}>
-      {(close) => <ChatBody close={close} book={book} />}
+      {(close) => <ChatBody close={close} />}
     </Screen>
   );
 }
 
-function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof buildRecords> }) {
-  const s = useStore((x) => x);
+/** After Spotr asks you something in a voice conversation, the mic opens again this long after its reply. */
+const REOPEN_MS = 1500;
+
+function ChatBody({ close }: { close: () => void }) {
   const [msgs, setMsgsRaw] = useState<Msg[]>(saved);
   const setMsgs = (f: (m: Msg[]) => Msg[]) => setMsgsRaw((m) => (saved = f(m)));
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -472,9 +369,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
   const input = useRef<HTMLTextAreaElement>(null);
   const h = useVisibleHeight();
   useEffect(() => onAuth(setUser), []);
-  const coachInput = useCoachInput(book);
   const context = useCoachContext();
-  // what Spotr would flag right now: the chat raises the same things
   const [typing, setTyping] = useState(false);
   // Spotr's face: a first reaction to what you wrote (furious if you're rude, laughing at a joke…),
   // thinking while the answer is on its way (searching if it takes a while), attentive while it
@@ -492,25 +387,15 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
   const alive$ = useRef(true);
   useEffect(() => () => void (alive$.current = false), []);
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  /** Spotr's opening message: one thing that matters today and one question. */
-  const open = async () => {
-    const tdy = today(s.settings.schedule, alive(s.templates), s.workouts);
-    const planned = tdy.kind === 'train' && !tdy.doneToday ? alive(s.templates).find((t) => t.id === tdy.templateId)?.name ?? null : null;
-    const o = opener(topInsights(coachInput, s.dismissed, 1)[0] ?? null, s.profile.name, new Date(), planned);
-    setTyping(true);
-    setPhase('type');
-    await wait(typingMs(o.text));
-    if (!alive$.current) return;
-    setTyping(false);
-    setPhase(null);
-    setAfter([['happy', 2800]]);
-    setMsgs(() => [{ role: 'assistant', text: o.text, replies: o.replies }]);
-    play('tick');
-  };
-  useEffect(() => {
-    if (user && !msgs.length && !getUI().chatAsk) void open();
-  }, [user]);
-  // a question handed over from elsewhere (e.g. the food day): send it once signed in
+
+  // voice: the sheet, whether this is a spoken conversation, and the mic opening again by itself
+  const [voice, setVoice] = useState<{ auto: boolean } | null>(null);
+  const spoken = useRef(false);
+  const reopen = useRef(0);
+  const stopReopen = () => clearTimeout(reopen.current);
+  useEffect(() => stopReopen, []);
+
+  // a question handed over from elsewhere (an idea bubble, the food scan): send it once signed in
   useEffect(() => {
     const ask = getUI().chatAsk;
     if (ask && user) {
@@ -535,13 +420,10 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
   const send = async (raw?: string) => {
     const text = (raw ?? q).trim().slice(0, 1000);
     if (!text || busy || !ENDPOINT) return;
+    stopReopen();
     // the tour is answered here, not by the coach server
-    if (text === TOUR_REPLY) {
-      startTour();
-      return;
-    }
     if (wantsTour(text)) {
-      setMsgs((m) => [...m.map((x) => ({ role: x.role, text: x.text })), { role: 'user', text }]);
+      setMsgs((m) => [...m, { role: 'user', text }]);
       setQ('');
       setTyping(true);
       setPhase('type');
@@ -550,8 +432,10 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
       setTyping(false);
       setPhase(null);
       setAfter([['excited', 2800]]);
-      setMsgs((m) => [...m, { role: 'assistant', text: 'Happy to. I’ll light up the main controls one at a time and say what each one does.', replies: [TOUR_REPLY] }]);
+      setMsgs((m) => [...m, { role: 'assistant', text: 'Sure. I’ll light up the main controls one at a time and say what each one does.' }]);
       play('tick');
+      await wait(1400);
+      if (alive$.current) startTour();
       return;
     }
     const next: Msg[] = [...msgs.map((m) => ({ role: m.role, text: m.text })), { role: 'user', text }];
@@ -565,12 +449,11 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
     if (first) setHeard([[first, first === 'furious' ? 2600 : 2300]]);
     play('select');
     const r = await askCoach(context(), next);
-    const reply = r.reply;
-    const ok = r.ok;
+    const reply = String(r.reply).slice(0, 4000);
     const how: Mood = r.fail === 'offline' ? 'uneasy' : 'confused';
     if (alive$.current) setPhase('type');
     // like a person texting: a long answer arrives as a few short messages
-    const parts = splitReply(String(reply).slice(0, 4000));
+    const parts = splitReply(reply);
     for (let i = 0; i < parts.length; i++) {
       if (i > 0) {
         setTyping(true);
@@ -583,83 +466,87 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
     }
     setPhase(null);
     setHeard([]); // the answer is here: react to it now
-    setAfter([[ok ? answerMood(text, reply) : how, 5000]]);
+    setAfter([[r.ok ? answerMood(text, reply) : how, 5000]]);
     setBusy(false);
+    // talking, and Spotr asked you something back: listen again without a tap
+    if (spoken.current && r.ok && asksBack(reply)) {
+      reopen.current = window.setTimeout(() => {
+        if (alive$.current && spoken.current && document.visibilityState === 'visible' && !input.current?.value.trim()) setVoice({ auto: true });
+      }, REOPEN_MS);
+    }
   };
 
-  const lastSpotr = msgs.map((m) => m.role).lastIndexOf('assistant');
+  const typed = () => {
+    spoken.current = false;
+    void send();
+    if (input.current) input.current.style.height = 'auto';
+  };
+
   return (
     <div className="flex flex-col bg-ground" style={{ height: h ? `${h}px` : '100dvh' }}>
-      <header className="shrink-0 pt-safe border-b border-rule">
-        <div className="flex items-center gap-3 px-2 h-14">
+      <header className="shrink-0 pt-safe">
+        <div className="flex items-center gap-2 px-2 h-14">
           <IconButton label="Back" onClick={close} filled>
             <ArrowLeft size={22} />
           </IconButton>
-          <SpotrFace size={38} mood={face} className="shrink-0" />
-          <div className="flex-1 min-w-0">
-            <div className="text-[16px] font-bold text-ink leading-tight">Spotr</div>
-            <div className="text-[12px] text-dim leading-tight">{typing ? 'typing…' : 'Your coach'}</div>
+          <div className="flex-1 min-w-0 flex items-center justify-center gap-2 pr-1">
+            <SpotrFace size={30} mood={face} className="shrink-0" />
+            <span className="text-[16px] font-bold text-ink">Spotr</span>
           </div>
-          {msgs.length > 0 && (
-            <button disabled={busy || typing} onClick={() => (play('remove'), setMsgs(() => []), void open())} className="btn h-9 px-3 rounded-full text-[13px] font-semibold text-muted disabled:opacity-40">
-              New chat
-            </button>
+          {msgs.length > 0 ? (
+            <IconButton label="New chat" onClick={() => !busy && !typing && (play('remove'), stopReopen(), (spoken.current = false), setMsgs(() => []))}>
+              <SquarePen size={20} />
+            </IconButton>
+          ) : (
+            <span className="w-11 shrink-0" aria-hidden />
           )}
         </div>
       </header>
 
-      <div ref={list} onScroll={(e) => (atBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4">
-        {!user ? (
+      <div ref={list} onScroll={(e) => (atBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 pb-4">
+        {!ENDPOINT || !user ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
-            <div className="text-[17px] font-bold text-ink">Sign in to chat</div>
-            <p className="text-[14px] text-muted mt-1.5 max-w-[280px]">Spotr answers from your own logged numbers, so it needs your account.</p>
-            <Button kind="primary" className="mt-4" onClick={() => (close(), setTimeout(() => (setUI({ spotr: false, tab: 'you' })), 0))}>
-              Go to sign in
-            </Button>
+            <SpotrFace size={84} mood="roam" />
+            <div className="display text-[22px] text-ink mt-4">{!ENDPOINT ? 'Chat is off' : 'Sign in to chat'}</div>
+            <p className="text-[14.5px] text-muted mt-2 max-w-[280px] leading-relaxed">{!ENDPOINT ? 'Spotr’s chat isn’t switched on for this app yet.' : 'Spotr answers from your own logged numbers, so it needs your account.'}</p>
+            {ENDPOINT && (
+              <Button kind="primary" className="mt-5" onClick={() => (close(), setTimeout(() => setUI({ tab: 'you' }), 0))}>
+                Go to sign in
+              </Button>
+            )}
+          </div>
+        ) : !msgs.length && !typing ? (
+          <div className="h-full flex flex-col items-center justify-center text-center px-6 fade-in">
+            <SpotrFace size={84} mood={face} />
+            <p className="text-[15px] text-muted mt-4 max-w-[260px] leading-relaxed">Ask me about your training, food or recovery.</p>
           </div>
         ) : (
-          <div className="min-h-full flex flex-col justify-end gap-1.5">
+          <div className="min-h-full flex flex-col justify-end">
             {msgs.map((m, i) => {
-              const nextSame = msgs[i + 1]?.role === m.role || (m.role === 'assistant' && i === msgs.length - 1 && typing);
-              const last = i === msgs.length - 1;
+              const gap = i > 0 && msgs[i - 1].role !== m.role;
               return m.role === 'user' ? (
-                <div key={i} className={cx('self-end max-w-[80%] px-4 py-2.5 rounded-[20px] bg-accent text-on-accent text-[15px] leading-snug whitespace-pre-wrap break-words msg-in', !nextSame && 'rounded-br-[6px] mb-2')}>
+                <div key={i} className={cx('self-end max-w-[82%] px-4 py-2.5 rounded-[22px] bg-accent text-on-accent text-[15.5px] leading-snug whitespace-pre-wrap break-words msg-in', gap ? 'mt-5' : i > 0 && 'mt-1.5')}>
                   {m.text}
                 </div>
               ) : (
-                <div key={i} className={cx('self-start w-full flex flex-col items-start', !nextSame && 'mb-2')}>
-                  <div className="flex items-end gap-2 max-w-[86%]">
-                    <SpotrFace size={28} mood={i === lastSpotr ? face : 'roam'} animate={!nextSame} className={cx('shrink-0', nextSame && 'invisible')} />
-                    <div className={cx('px-4 py-2.5 rounded-[20px] bg-surface border border-rule text-ink text-[15px] leading-relaxed whitespace-pre-wrap break-words msg-in', !nextSame && 'rounded-bl-[6px]')}>{m.text}</div>
-                  </div>
-                  {last && !busy && !typing && m.replies && m.replies.length > 0 && (
-                    <div className="mt-2.5 ml-9 flex flex-wrap gap-2 msg-in">
-                      {m.replies.map((r) => (
-                        <button key={r} onClick={() => send(r)} className="btn h-9 px-3.5 rounded-full border border-accent/50 text-accent-ink text-[14px] font-semibold">
-                          {r}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <p key={i} className={cx('self-start max-w-[92%] text-[15.5px] leading-relaxed text-ink whitespace-pre-wrap break-words msg-in', gap ? 'mt-5' : i > 0 && 'mt-2.5')}>
+                  {m.text}
+                </p>
               );
             })}
             {typing && (
-              <div className="self-start flex items-end gap-2 mb-2">
-                <SpotrFace size={28} mood={face} className="shrink-0" />
-                <div className="px-4 py-3.5 rounded-[20px] rounded-bl-[6px] bg-surface border border-rule flex gap-1.5" aria-label="Spotr is typing">
-                  {[0, 1, 2].map((d) => (
-                    <span key={d} className="w-2 h-2 rounded-full bg-dim animate-bounce" style={{ animationDelay: `${d * 150}ms` }} />
-                  ))}
-                </div>
+              <div className={cx('self-start flex gap-1.5 py-2', msgs.length > 0 && 'mt-4')} aria-label="Spotr is typing">
+                {[0, 1, 2].map((d) => (
+                  <span key={d} className="w-2 h-2 rounded-full bg-dim animate-bounce" style={{ animationDelay: `${d * 150}ms` }} />
+                ))}
               </div>
             )}
           </div>
         )}
       </div>
 
-      {user && (
-        <div className="shrink-0 border-t border-rule bg-ground px-3 pt-2.5 pb-safe">
+      {ENDPOINT && user && (
+        <div className="shrink-0 bg-ground px-3 pt-2 pb-safe">
           <div className="flex items-end gap-2 pb-2.5">
             <textarea
               ref={input}
@@ -670,6 +557,7 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
               placeholder="Message Spotr"
               onChange={(e) => {
                 setQ(e.target.value);
+                stopReopen();
                 const t = e.target;
                 t.style.height = 'auto';
                 t.style.height = `${Math.min(120, t.scrollHeight)}px`;
@@ -677,26 +565,34 @@ function ChatBody({ close, book }: { close: () => void; book: ReturnType<typeof 
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  void send();
-                  if (input.current) input.current.style.height = 'auto';
+                  typed();
                 }
               }}
               className="flex-1 min-h-[44px] max-h-[120px] px-4 py-[11px] rounded-[22px] bg-sunk border border-rule text-[15px] leading-[20px] text-ink placeholder:text-dim outline-none focus:border-accent resize-none"
             />
-            <button
-              aria-label="Send"
-              onClick={() => {
-                void send();
-                if (input.current) input.current.style.height = 'auto';
-              }}
-              disabled={!q.trim() || busy}
-              className="btn w-11 h-11 rounded-full btn-primary flex items-center justify-center shrink-0 disabled:opacity-40"
-            >
-              <ArrowUp size={21} strokeWidth={2.6} />
-            </button>
+            {!q.trim() && !busy && speechSupported() ? (
+              <MicButton onClick={() => (play('select'), stopReopen(), setVoice({ auto: false }))} />
+            ) : (
+              <button aria-label="Send" onClick={typed} disabled={!q.trim() || busy} className="btn w-11 h-11 rounded-full btn-primary flex items-center justify-center shrink-0 disabled:opacity-40">
+                <ArrowUp size={21} strokeWidth={2.6} />
+              </button>
+            )}
           </div>
         </div>
       )}
+      <VoiceSheet
+        open={!!voice}
+        auto={!!voice?.auto}
+        onClose={(sent) => {
+          setVoice(null);
+          // cancelled (or nothing said): the conversation goes back to typing
+          if (!sent) spoken.current = false;
+        }}
+        onResult={(t) => {
+          spoken.current = true;
+          void send(t);
+        }}
+      />
     </div>
   );
 }

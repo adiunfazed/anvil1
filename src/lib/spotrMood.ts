@@ -116,6 +116,5 @@ export function ideaFor(now: Date, day: { train: string | null; done: boolean; r
 }
 
 /** Asking for a walkthrough of the app ("show me around", "how does this app work"). */
-export const TOUR_REPLY = 'Start the tour';
 const TOUR_ASK = /\b(tour|walk ?through|walk me through|show me around|(how|what) (does|do|can) (this|the) app|how (do i|to) use (this|the) app|what can (you|this app|anvil) do|app (features|overview)|features of (this|the) app|overview of (this|the) app|what('s| is) (in )?(this|the) app)\b/;
 export const wantsTour = (t: string) => TOUR_ASK.test(t.toLowerCase());
