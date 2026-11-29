@@ -12,7 +12,7 @@ const fake = {
 
 describe('sound pack', () => {
   const pack = buildPack(fake);
-  const all: Sfx[] = ['tick', 'select', 'log', 'exerciseDone', 'stepUp', 'stepDown', 'undo', 'add', 'remove', 'next', 'restStart', 'pip1', 'pip2', 'pip3', 'chime', 'levelUp', 'fanfare', 'triad', 'weekGoal', 'thud', 'swell', 'toggleOn', 'toggleOff'];
+  const all: Sfx[] = ['tick', 'select', 'log', 'exerciseDone', 'stepUp', 'stepDown', 'undo', 'add', 'remove', 'next', 'restStart', 'pip1', 'pip2', 'pip3', 'chime', 'levelUp', 'fanfare', 'triad', 'weekGoal', 'thud', 'swell', 'toggleOn', 'toggleOff', 'rankUp'];
   it('renders every sound, audible and never clipping', () => {
     for (const k of all) {
       const b = pack.get(k);

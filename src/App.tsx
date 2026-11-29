@@ -14,6 +14,7 @@ import { TrainTab } from './screens/Train';
 import { WorkoutsTab } from './screens/Workouts';
 import { YouTab } from './screens/You';
 import { Celebration, Runner } from './screens/Runner';
+import { RankUpOverlay } from './ui/Celebrate';
 import { Summary } from './screens/Summary';
 import { Builder } from './screens/Builder';
 import { ExerciseSheet } from './screens/ExerciseSheet';
@@ -132,6 +133,7 @@ function Shell() {
       <CoolDown />
       <DetailWork />
       <Celebration />
+      <RankUpOverlay />
       <SharedWorkoutSheet />
       <Tour />
       <QuestWatcher />

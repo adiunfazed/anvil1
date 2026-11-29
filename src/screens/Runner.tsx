@@ -15,6 +15,7 @@ import { LiveSpotr, liveCue } from './LiveSpotr';
 import { cueSpotr } from '../ui/spotrLive';
 import { back } from '../ui/nav';
 import { haptic, play } from '../ui/sound';
+import { showRankUp, showRecord } from '../ui/Celebrate';
 import { setUI, useUI } from '../ui/uiState';
 import { NoteSheet, RestSheet } from './Builder';
 import { ExercisePicker } from './Picker';
@@ -138,46 +139,13 @@ export function tickSet(itemUid: string, setUid: string, prior: ReturnType<typeo
 }
 
 // ---------- celebration ----------
-let celebrateFn: ((e: PREvent) => void) | null = null;
 export function celebrate(e: PREvent) {
   play('fanfare');
   liveCue('celebrate');
-  celebrateFn?.(e);
+  showRecord(e);
 }
-export function Celebration() {
-  const [ev, setEv] = useState<PREvent | null>(null);
-  const unit = useStore((s) => s.settings.unit);
-  useEffect(() => {
-    celebrateFn = setEv;
-    return () => {
-      celebrateFn = null;
-    };
-  }, []);
-  useEffect(() => {
-    if (!ev) return;
-    const id = setTimeout(() => setEv(null), 5000);
-    return () => clearTimeout(id);
-  }, [ev]);
-  if (!ev) return null;
-  const e = ev.entry;
-  const isTime = e.dim === 'hold' || e.dim === 'loadedHold';
-  return (
-    <button className="fixed top-0 inset-x-0 z-[100] pt-safe sheet-in" onClick={() => setEv(null)} aria-live="assertive">
-      <div className="mx-3 mt-3 rounded-[14px] bg-gold text-on-gold p-4 text-left shadow-[0_20px_50px_-15px_rgb(var(--pr-gold)/0.6)] max-w-[540px] sm:mx-auto">
-        <div className="flex items-center gap-2 text-[14px] font-bold">
-          <Trophy size={18} strokeWidth={2.6} /> New record
-        </div>
-        <div className="text-[15px] font-semibold mt-2">{e.name}</div>
-        <div className="display-num text-[28px] mt-1">{e.weight > 0 ? `${fmtWeight(e.weight, unit)} ${unit} × ${e.reps}${isTime ? ' s' : ''}` : `${e.reps} ${isTime ? 'sec' : 'reps'}`}</div>
-        {ev.prev && (
-          <div className="text-[15px] font-semibold opacity-75 mt-1.5 num">
-            Up from {ev.prev.weight > 0 ? `${fmtWeight(ev.prev.weight, unit)} ${unit} × ${ev.prev.reps}` : `${ev.prev.reps} ${isTime ? 'sec' : 'reps'}`}
-          </div>
-        )}
-      </div>
-    </button>
-  );
-}
+/** The record card lives in ui/Celebrate (mounted once in App). */
+export { RecordToast as Celebration } from '../ui/Celebrate';
 
 // ---------- the runner ----------
 
@@ -1416,7 +1384,8 @@ export function finishWorkout() {
   const target = st.settings.weeklyTarget;
   const mile = milestoneOf(getState().workouts, record);
   if (rankAfter.i !== rankBefore.i) {
-    setTimeout(() => toast(`New rank: ${rankAfter.name}`), 600);
+    if (rankAfter.i > rankBefore.i) setTimeout(() => showRankUp(rankBefore, rankAfter), 650);
+    else setTimeout(() => toast(`New rank: ${rankAfter.name}`), 600);
   } else if (mile) {
     play('weekGoal');
     setTimeout(() => toast(`${ordinal(mile.n)} workout. ${mile.line}`), 600);

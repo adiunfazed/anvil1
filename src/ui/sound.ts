@@ -27,7 +27,7 @@ import { getState } from '../store/store';
 export type Sfx =
   | 'tick' | 'select' | 'log' | 'exerciseDone' | 'stepUp' | 'stepDown' | 'undo' | 'add' | 'remove' | 'next'
   | 'restStart' | 'pip1' | 'pip2' | 'pip3' | 'chime' | 'levelUp' | 'fanfare' | 'triad' | 'weekGoal'
-  | 'thud' | 'swell' | 'toggleOn' | 'toggleOff';
+  | 'thud' | 'swell' | 'toggleOn' | 'toggleOff' | 'rankUp';
 
 
 const HAPTIC: Partial<Record<Sfx, number | number[]>> = {
@@ -44,6 +44,7 @@ const HAPTIC: Partial<Record<Sfx, number | number[]>> = {
   chime: [30, 140, 30],
   levelUp: [12, 40, 20],
   fanfare: [45, 70, 45],
+  rankUp: [70, 40, 30, 60, 90],
   triad: 28,
   weekGoal: [20, 50, 20, 50, 40],
   thud: 12,
@@ -164,7 +165,10 @@ function build(c: AudioContext) {
     { f: N.E6, at: 0.2, dur: 0.6, gain: 0.24, type: 'bell', decay: 6 },
   ], 0.85);
 
+  // a short upward rush, a low knock on the landing, then the bright arpeggio and shimmer
   set('fanfare', [
+    { f: 240, sweepTo: 960, at: 0, dur: 0.16, gain: 0.07 },
+    { f: 130, sweepTo: 62, at: 0.26, dur: 0.16, gain: 0.34 },
     { f: N.C5, at: 0, dur: 0.16, gain: 0.28, type: 'tri' },
     { f: N.E5, at: 0.08, dur: 0.16, gain: 0.28, type: 'tri' },
     { f: N.G5, at: 0.16, dur: 0.16, gain: 0.28, type: 'tri' },
@@ -189,6 +193,18 @@ function build(c: AudioContext) {
     { f: N.G5, at: 0.36, dur: 1.3, gain: 0.18, type: 'bell', decay: 3 },
     { f: N.C6, at: 0.36, dur: 1.3, gain: 0.16, type: 'bell', decay: 3 },
   ], 1.75);
+
+  // rank up: a thunder crack (noise + falling rumble), then a wide bell chord that rings out
+  set('rankUp', [
+    { f: 95, sweepTo: 38, at: 0, dur: 0.6, gain: 0.5 },
+    { f: 1800, sweepTo: 300, at: 0, dur: 0.12, gain: 0.08, type: 'metal', decay: 30 },
+    { f: N.C5, at: 0.34, dur: 1.6, gain: 0.2, type: 'bell', decay: 2.6 },
+    { f: N.G5, at: 0.34, dur: 1.6, gain: 0.18, type: 'bell', decay: 2.6 },
+    { f: N.C6, at: 0.4, dur: 1.6, gain: 0.18, type: 'bell', decay: 2.6 },
+    { f: N.E6, at: 0.46, dur: 1.4, gain: 0.14, type: 'bell', decay: 3 },
+    { f: N.G6, at: 0.52, dur: 1.2, gain: 0.1, type: 'bell', decay: 4 },
+    { f: N.C7, at: 0.58, dur: 1.0, gain: 0.06, type: 'bell', decay: 5 },
+  ], 2.1, { at: 0, dur: 0.32, gain: 0.42 });
 
   set('thud', [{ f: 140, sweepTo: 70, at: 0, dur: 0.12, gain: 0.5 }], 0.13);
   set('swell', [{ f: 110, sweepTo: 220, at: 0, dur: 0.45, gain: 0.32 }, { f: 220, sweepTo: 440, at: 0.05, dur: 0.4, gain: 0.1 }, { f: N.G5, at: 0.38, dur: 0.5, gain: 0.1, type: 'bell', decay: 6 }], 0.9);
