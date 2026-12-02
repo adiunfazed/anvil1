@@ -9,6 +9,8 @@ import type { Settings, Template } from '../lib/types';
 import { getState, subscribe as subscribeStore } from './store';
 import { idToken } from './sync';
 import { isNative, nativeNotifyPermission, nativeScheduleReminders } from './native';
+import { getAlarmPrefs } from './alarms';
+import type { Slot } from '../lib/remindPlan';
 
 const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
 const KEY = 'anvil:reminder';
@@ -103,7 +105,10 @@ function payload(sub: PushSubscription, time: string, skip = '') {
 async function scheduleNative(on: boolean, time: string) {
   const st = getState();
   const names = st.settings.schedule.week.map((id) => (id ? st.templates.find((t) => t.id === id && !t.deleted)?.name ?? null : null));
-  await nativeScheduleReminders({ on, time, days: reminderDays(st.settings.schedule), names, skipToday: trainedToday() });
+  const a = getAlarmPrefs();
+  const slots: Slot[] = [{ time, alarm: a.alarm[0] }];
+  if (a.second && a.second !== time) slots.push({ time: a.second, alarm: a.alarm[1] });
+  await nativeScheduleReminders({ on, slots, days: reminderDays(st.settings.schedule), names, skipToday: trainedToday(), sound: a.sound });
 }
 
 export async function enableReminder(time: string): Promise<void> {

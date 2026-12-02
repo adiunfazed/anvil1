@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { APK_URL, canOfferApk, isNative, openExternal } from '../store/native';
 import { WidgetGallery } from '../ui/WidgetGallery';
-import { Camera, Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LayoutGrid, LogOut, Pencil, ShieldCheck, Smartphone, Upload } from 'lucide-react';
+import { exactAlarmsAllowed, getAlarmPrefs, pickSong, previewSound, setAlarmPrefs, stopPreview, TONES, useAlarmPrefs } from '../store/alarms';
+import { Camera, Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LayoutGrid, LogOut, Music, Pencil, Play as PlayIcon, Plus, ShieldCheck, Smartphone, Square, Upload } from 'lucide-react';
 import { EXPERIENCE, GOALS, profileAdvice, setsTargetFor } from '../lib/advice';
 import { buildRecords } from '../lib/records';
 import type { Goal, Experience, Unit } from '../lib/types';
@@ -395,6 +396,7 @@ function Settings() {
   const [remind, setRemind] = useState(false);
   const [gearOpen, setGearOpen] = useState(false);
   const rem = useReminder();
+  const alarmPrefs = useAlarmPrefs();
   return (
     <section className="mt-8">
       <H2>Settings</H2>
@@ -417,8 +419,12 @@ function Settings() {
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
         <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), setRemind(true))}>
           <span>
-            <span className="block text-[15px] font-medium text-ink">Training reminder</span>
-            <span className="block text-[13px] text-dim mt-0.5 num">{rem.on ? `${fmtTime(rem.time)} on ${st.schedule.week.some(Boolean) ? 'training days' : 'every day'}` : 'Off'}</span>
+            <span className="block text-[15px] font-medium text-ink">Training reminders</span>
+            <span className="block text-[13px] text-dim mt-0.5 num">
+              {rem.on
+                ? `${[rem.time, ...(isNative && alarmPrefs.second ? [alarmPrefs.second] : [])].map(fmtTime).join(' and ')}${isNative && (alarmPrefs.alarm[0] || (alarmPrefs.second && alarmPrefs.alarm[1])) ? ', with alarm' : ''} on ${st.schedule.week.some(Boolean) ? 'training days' : 'every day'}`
+                : 'Off'}
+            </span>
           </span>
           <ChevronRight size={20} className="text-dim" />
         </button>
@@ -488,23 +494,38 @@ const TIMES = Array.from({ length: (23 - 5) * 4 + 4 }, (_, i) => {
 
 function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const rem = useReminder();
+  const saved = useAlarmPrefs();
   const week = useStore((s) => s.settings.schedule.week);
   const [time, setTime] = useState(rem.time);
+  const [second, setSecond] = useState<string | null>(saved.second);
+  const [alarm, setAlarm] = useState<[boolean, boolean]>(saved.alarm);
+  const [sound, setSound] = useState({ id: saved.sound, name: saved.soundName });
+  const [sounds, setSounds] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (open) setTime(rem.time);
+    if (!open) return;
+    const a = getAlarmPrefs();
+    setTime(rem.time);
+    setSecond(a.second);
+    setAlarm(a.alarm);
+    setSound({ id: a.sound, name: a.soundName });
   }, [open]);
   const support = reminderSupport();
   const days = week.some(Boolean) ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].filter((_, i) => week[i]).join(', ') : 'every day (no split set)';
+  const changed = time !== rem.time || (isNative && (second !== saved.second || alarm[0] !== saved.alarm[0] || alarm[1] !== saved.alarm[1] || sound.id !== saved.sound));
+  const anyAlarm = isNative && (alarm[0] || (second !== null && alarm[1]));
   const go = async (on: boolean) => {
     setBusy(true);
     try {
       if (on) {
+        if (isNative) setAlarmPrefs({ second: second && second !== time ? second : null, alarm, sound: sound.id, soundName: sound.name });
         await enableReminder(time);
-        toast(`Reminder set for ${fmtTime(time)}`);
+        const both = isNative && second && second !== time;
+        toast(both ? `Reminders set for ${fmtTime(time)} and ${fmtTime(second!)}` : `Reminder set for ${fmtTime(time)}`);
+        if (anyAlarm && !(await exactAlarmsAllowed())) toast('Your phone limits exact alarms for ANVIL, so they may ring a few minutes late. Allow “Alarms & reminders” for ANVIL in Settings.');
       } else {
         await disableReminder();
-        toast('Reminder off');
+        toast('Reminders off');
       }
       back();
     } catch (e: any) {
@@ -516,17 +537,26 @@ function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v
             : e?.code === 'verify'
               ? 'Verify your email first: open the link we sent you, then try again.'
               : e?.code === 'server'
-              ? 'Reminders aren’t switched on for this app yet.'
-              : 'Couldn’t set the reminder. Check your connection and try again.',
+                ? 'Reminders aren’t switched on for this app yet.'
+                : 'Couldn’t set the reminder. Check your connection and try again.',
       );
     }
     setBusy(false);
   };
+  const timeSelect = (v: string, set: (t: string) => void, label: string) => (
+    <select value={v} onChange={(e) => set(e.target.value)} aria-label={label} className="w-full h-12 px-4 rounded-[12px] bg-sunk border-2 border-transparent focus:border-accent text-[17px] font-semibold text-ink outline-none appearance-none num">
+      {TIMES.map((t) => (
+        <option key={t} value={t}>
+          {fmtTime(t)}
+        </option>
+      ))}
+    </select>
+  );
   return (
     <Sheet
       open={open}
       onOpenChange={onOpenChange}
-      title="Training reminder"
+      title="Training reminders"
       footer={
         support === 'ok' ? (
           <div className="flex gap-2">
@@ -535,8 +565,8 @@ function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v
                 Turn off
               </Button>
             )}
-            <Button kind="primary" size="lg" className="flex-1" disabled={busy || (rem.on && time === rem.time)} onClick={() => go(true)}>
-              {rem.on ? (time === rem.time ? 'Reminder on' : 'Change time') : 'Remind me'}
+            <Button kind="primary" size="lg" className="flex-1" disabled={busy || (rem.on && !changed)} onClick={() => go(true)}>
+              {rem.on ? (changed ? 'Save' : 'Reminders on') : 'Remind me'}
             </Button>
           </div>
         ) : undefined
@@ -544,18 +574,43 @@ function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v
     >
       {support === 'ok' ? (
         <>
-          <p className="text-[15px] text-muted leading-snug">A notification at this time on {days}. It names the day’s workout, and skips any day you’ve already trained.</p>
-          <label className="block mt-5">
-            <span className="text-[13px] font-semibold text-muted">Time</span>
-            <select value={time} onChange={(e) => setTime(e.target.value)} aria-label="Reminder time" className="mt-2 w-full h-12 px-4 rounded-[12px] bg-sunk border-2 border-transparent focus:border-accent text-[17px] font-semibold text-ink outline-none appearance-none num">
-              {TIMES.map((t) => (
-                <option key={t} value={t}>
-                  {fmtTime(t)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="text-[12px] text-dim mt-3">Your phone asks to allow notifications the first time. Change your training days in Workouts → My split.</p>
+          <p className="text-[15px] text-muted leading-snug">{week.some(Boolean) ? `On ${days}.` : 'Every day, until you set your split.'} Each one names the day’s workout and skips any day you’ve already trained.</p>
+          <div className="mt-5">
+            <span className="text-[13px] font-semibold text-muted">{isNative ? 'First reminder' : 'Time'}</span>
+            <div className="mt-2">{timeSelect(time, setTime, 'First reminder time')}</div>
+            {isNative && <Toggle on={alarm[0]} onChange={(v) => setAlarm([v, alarm[1]])} label="Ring as an alarm" detail="Rings on time, even on silent" />}
+          </div>
+          {isNative &&
+            (second !== null ? (
+              <div className="mt-4 pt-4 border-t border-rule">
+                <div className="flex items-center justify-between">
+                  <span className="text-[13px] font-semibold text-muted">Second reminder</span>
+                  <button onClick={() => (play('remove'), setSecond(null), setAlarm([alarm[0], false]))} className="text-[13px] font-semibold text-danger active:opacity-70">
+                    Remove
+                  </button>
+                </div>
+                <div className="mt-2">{timeSelect(second, setSecond, 'Second reminder time')}</div>
+                {second === time && <p className="text-[12px] text-danger mt-1.5">Pick a different time from the first reminder.</p>}
+                <Toggle on={alarm[1]} onChange={(v) => setAlarm([alarm[0], v])} label="Ring as an alarm" detail="Rings on time, even on silent" />
+              </div>
+            ) : (
+              <button onClick={() => (play('select'), setSecond(time < '12:00' ? '18:00' : '07:00'))} className="mt-3 h-11 w-full rounded-[12px] border border-dashed border-rule-strong text-[15px] font-semibold text-ink flex items-center justify-center gap-2 active:bg-sunk">
+                <Plus size={17} strokeWidth={2.4} /> Add a second reminder
+              </button>
+            ))}
+          {anyAlarm && (
+            <button onClick={() => (play('select'), setSounds(true))} className="mt-4 w-full flex items-center justify-between min-h-[52px] px-4 rounded-[12px] bg-sunk text-left">
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold text-muted">Alarm sound</span>
+                <span className="block text-[15px] font-semibold text-ink truncate">{sound.name}</span>
+              </span>
+              <ChevronRight size={18} className="text-dim shrink-0" />
+            </button>
+          )}
+          <p className="text-[12px] text-dim mt-3">
+            {anyAlarm ? 'Alarms show Stop and Snooze, even on the lock screen. ' : ''}Your phone asks to allow notifications the first time. Change your training days in Workouts → My split.
+          </p>
+          {isNative && <AlarmSoundSheet open={sounds} onOpenChange={setSounds} value={sound.id} onPick={(id, name) => setSound({ id, name })} />}
         </>
       ) : (
         <p className="text-[15px] text-muted leading-snug">
@@ -566,6 +621,73 @@ function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v
               : 'This browser can’t show reminders. Use Chrome on Android, or ANVIL from the Home Screen on iPhone.'}
         </p>
       )}
+    </Sheet>
+  );
+}
+
+/** Choose the alarm sound: a built-in tone or a song from the phone. Tap the play button to hear it. */
+function AlarmSoundSheet({ open, onOpenChange, value, onPick }: { open: boolean; onOpenChange: (v: boolean) => void; value: string; onPick: (id: string, name: string) => void }) {
+  const [playing, setPlaying] = useState<string | null>(null);
+  const isSong = value.startsWith('content://');
+  useEffect(() => {
+    if (!open) {
+      void stopPreview();
+      setPlaying(null);
+    }
+  }, [open]);
+  const hear = async (id: string) => {
+    if (playing === id) {
+      void stopPreview();
+      setPlaying(null);
+      return;
+    }
+    try {
+      await previewSound(id);
+      setPlaying(id);
+      setTimeout(() => setPlaying((p) => (p === id ? null : p)), 5000);
+    } catch {
+      toast('Couldn’t play that sound. If it’s a song, choose it again.');
+    }
+  };
+  const choose = async () => {
+    play('select');
+    try {
+      const s = await pickSong();
+      if (s) {
+        onPick(s.uri, s.name);
+        void hear(s.uri);
+      }
+    } catch {
+      toast('Couldn’t open your files. Try again.');
+    }
+  };
+  const row = (id: string, name: string, sub?: string) => {
+    const on = value === id;
+    return (
+      <li key={id} className="flex items-center gap-3 py-1.5">
+        <button onClick={() => (play('select'), onPick(id, name))} aria-pressed={on} className="flex-1 min-w-0 flex items-center gap-3 min-h-[48px] text-left">
+          <span className={cx('w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0', on ? 'border-accent bg-accent' : 'border-rule-strong')}>{on && <Check size={12} strokeWidth={3.5} className="text-on-accent" />}</span>
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold text-ink truncate">{name}</span>
+            {sub && <span className="block text-[13px] text-dim">{sub}</span>}
+          </span>
+        </button>
+        <button onClick={() => void hear(id)} aria-label={playing === id ? `Stop ${name}` : `Play ${name}`} className="btn w-10 h-10 rounded-full bg-sunk text-ink flex items-center justify-center shrink-0">
+          {playing === id ? <Square size={14} fill="currentColor" /> : <PlayIcon size={15} fill="currentColor" className="ml-0.5" />}
+        </button>
+      </li>
+    );
+  };
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="Alarm sound">
+      <ul className="divide-y divide-rule -mt-1">
+        {TONES.map((t) => row(t.id, t.name))}
+        {isSong && row(value, getAlarmPrefs().sound === value ? getAlarmPrefs().soundName : 'Your song', 'From your phone')}
+      </ul>
+      <Button className="w-full mt-4" onClick={() => void choose()}>
+        <Music size={17} /> {isSong ? 'Choose another song' : 'Choose a song from your phone'}
+      </Button>
+      <p className="text-[12px] text-dim mt-3 leading-snug">Alarms play at your phone’s alarm volume. If a song is moved or deleted, the alarm plays Rise instead.</p>
     </Sheet>
   );
 }

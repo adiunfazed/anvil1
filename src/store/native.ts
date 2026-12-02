@@ -9,6 +9,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useSyncExternalStore } from 'react';
 import { APP_VERSION, cmpVersion } from '../lib/version';
+import { planReminders, type Slot } from '../lib/remindPlan';
 
 export const isNative = Capacitor.isNativePlatform();
 
@@ -90,38 +91,33 @@ export async function nativeNotifyPermission(): Promise<boolean> {
 }
 
 /**
- * Replace the scheduled reminders. `days` is Mon–Sun, `names` the workout name per weekday,
- * `skipToday` drops today's reminder (already trained). Pass on=false to clear them all.
+ * Replace this phone's training reminders: up to 2 daily times. A time set to ring as an alarm
+ * goes to the native alarm engine; the others are notifications. Pass on=false to clear all.
  */
-export async function nativeScheduleReminders(o: { on: boolean; time: string; days: boolean[]; names: (string | null)[]; skipToday: boolean }): Promise<void> {
+export async function nativeScheduleReminders(o: { on: boolean; slots: Slot[]; days: boolean[]; names: (string | null)[]; skipToday: boolean; sound: string }): Promise<void> {
   const { LocalNotifications } = await import('@capacitor/local-notifications');
   const pending = await LocalNotifications.getPending();
   const ours = pending.notifications.filter((n) => n.id >= BASE_ID && n.id < BASE_ID + 100);
   if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
-  if (!o.on) return;
+  const plan = o.on ? planReminders({ slots: o.slots, days: o.days, names: o.names, skipToday: o.skipToday, now: new Date(), daysAhead: DAYS_AHEAD }) : [];
+  const { setNativeAlarms } = await import('./alarms');
+  const alarms = plan.filter((p) => o.slots[p.slot]?.alarm && p.day < 14).map((p) => ({ id: 1 + p.slot * 50 + p.day, at: p.at.getTime(), title: p.title, body: p.body }));
+  await setNativeAlarms(alarms, o.sound);
+  const notes = plan.filter((p) => !o.slots[p.slot]?.alarm);
+  if (!notes.length) return;
   await LocalNotifications.createChannel({ id: 'reminders', name: 'Training reminders', importance: 4, vibration: true }).catch(() => {});
-  const [h, m] = o.time.split(':').map(Number);
-  const now = new Date();
-  const list = [];
-  for (let i = 0; i < DAYS_AHEAD; i++) {
-    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, h, m, 0, 0);
-    if (at.getTime() <= now.getTime() + 30000) continue;
-    if (i === 0 && o.skipToday) continue;
-    const wd = (at.getDay() + 6) % 7; // Mon = 0
-    if (!o.days[wd]) continue;
-    const name = o.names[wd];
-    list.push({
-      id: BASE_ID + i,
+  await LocalNotifications.schedule({
+    notifications: notes.map((p) => ({
+      id: BASE_ID + p.slot * 50 + p.day,
       channelId: 'reminders',
-      title: name ? `${name} today` : 'Time to train',
-      body: name ? 'Your session is ready. Tap to start.' : 'Open ANVIL and log your session.',
-      schedule: { at, allowWhileIdle: true },
+      title: p.title,
+      body: p.body,
+      schedule: { at: p.at, allowWhileIdle: true },
       smallIcon: 'ic_stat_anvil',
       iconColor: '#FF5B1F',
       extra: { go: 'start' },
-    });
-  }
-  if (list.length) await LocalNotifications.schedule({ notifications: list });
+    })),
+  });
 }
 
 /**

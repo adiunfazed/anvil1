@@ -9,6 +9,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.14.0',
+    points: [
+      { title: 'Training alarms', text: 'Set a reminder to ring as a real alarm, even on silent, with Stop and Snooze on the lock screen.' },
+      { title: 'Two reminders a day', text: 'Add a second reminder time in You → Training reminders.' },
+      { title: 'Your own alarm sound', text: 'Pick Rise, Pulse or Forge, or any song from your phone.' },
+    ],
+  },
+  {
     version: '6.13.0',
     points: [
       { title: 'Updates in one tap', text: 'Tap Update and ANVIL downloads and installs the new version itself. Your data stays.' },
