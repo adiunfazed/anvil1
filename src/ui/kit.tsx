@@ -224,8 +224,8 @@ export function Sheet({ open, onOpenChange, title, children, footer, tall, actio
   if (!open) ({ title, children, footer, action } = last.current);
   return (
     <div className={cx('fixed inset-0 z-50 flex flex-col justify-end', !open && 'pointer-events-none')} role="dialog" aria-modal="true" aria-hidden={!open || undefined}>
-      <div className={cx('absolute inset-0 bg-black/60', open ? 'fade-in' : 'fade-out')} onClick={() => performance.now() - openedAt.current > 450 && close()} />
-      <div className={cx(open ? 'sheet-in' : 'sheet-out', 'relative bg-surface border-t border-rule rounded-t-[24px] max-w-[560px] w-full mx-auto flex flex-col pb-safe', tall ? 'h-[92dvh]' : 'max-h-[88dvh]')}>
+      <div className={cx('absolute inset-0 bg-black/50 scrim-blur', open ? 'fade-in' : 'fade-out')} onClick={() => performance.now() - openedAt.current > 450 && close()} />
+      <div className={cx(open ? 'sheet-in' : 'sheet-out', 'relative glass border-t border-rule rounded-t-[28px] max-w-[560px] w-full mx-auto flex flex-col pb-safe', tall ? 'h-[92dvh]' : 'max-h-[88dvh]')}>
         <div className="mx-auto mt-2.5 w-10 h-1 rounded-full bg-rule-strong" aria-hidden />
         <div className="flex items-center justify-between pl-5 pr-3 pt-1.5 pb-1 min-h-[52px]">
           <div className="strong text-[18px] text-ink truncate">{title}</div>
@@ -298,7 +298,7 @@ export function Toaster() {
   }, [msg]);
   if (!msg) return null;
   return (
-    <div key={msg.k} className="fixed left-1/2 -translate-x-1/2 bottom-[96px] z-[90] px-4 py-2.5 rounded-full bg-ink text-ground text-[14px] font-semibold sheet-in shadow-xl max-w-[90vw] text-center" role="status">
+    <div key={msg.k} style={{ bottom: "calc(96px + env(safe-area-inset-bottom))" }} className="fixed left-1/2 -translate-x-1/2 z-[90] px-4 py-2.5 rounded-full bg-ink text-ground text-[14px] font-semibold sheet-in shadow-xl max-w-[90vw] text-center" role="status">
       {msg.t}
     </div>
   );

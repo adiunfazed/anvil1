@@ -516,7 +516,9 @@ function cors(origin, env) {
     .map((s) => s.trim())
     .filter(Boolean);
   // localhost only when explicitly allowed (local development), never by default in production
-  const ok = origin && (allowed.includes(origin) || (env.ALLOW_LOCALHOST === 'true' && /^http:\/\/localhost(:\d+)?$/.test(origin)));
+  // https://localhost (no port) is the ANVIL Android app's own origin; every request still needs a
+  // valid Firebase ID token for this project, so this opens nothing to anonymous callers
+  const ok = origin && (allowed.includes(origin) || origin === 'https://localhost' || (env.ALLOW_LOCALHOST === 'true' && /^http:\/\/localhost(:\d+)?$/.test(origin)));
   return {
     ok,
     headers: {

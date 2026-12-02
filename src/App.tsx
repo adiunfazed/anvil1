@@ -3,6 +3,8 @@ import { CircleUserRound, ClipboardList, PersonStanding, RefreshCw, X } from 'lu
 import { useNow } from './store/rest';
 import { fmtDuration } from './lib/units';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { dismissAppUpdate, isNative, onReminderTap, openExternal, useAppUpdate } from './store/native';
+import { queueGo, type Go } from './ui/incoming';
 import { getState, useStore } from './store/store';
 import { Button, cx, toast, Toaster } from './ui/kit';
 import { QuestWatcher } from './screens/Quests';
@@ -15,6 +17,7 @@ import { WorkoutsTab } from './screens/Workouts';
 import { YouTab } from './screens/You';
 import { Celebration, Runner } from './screens/Runner';
 import { RankUpOverlay } from './ui/Celebrate';
+import { WhatsNew } from './ui/WhatsNew';
 import { Summary } from './screens/Summary';
 import { Builder } from './screens/Builder';
 import { ExerciseSheet } from './screens/ExerciseSheet';
@@ -102,15 +105,36 @@ export function App() {
 
 function Shell() {
   const tab = useUI((u) => u.tab);
+  const active = useStore((s) => s.active);
   useShortcuts();
   const main = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     main.current?.scrollTo(0, 0);
+    setScrolled(false);
   }, [tab]);
+  useEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    let raf = 0;
+    const on = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setScrolled(el.scrollTop > 64));
+    };
+    el.addEventListener('scroll', on, { passive: true });
+    return () => (el.removeEventListener('scroll', on), cancelAnimationFrame(raf));
+  }, []);
   return (
-    <div className="h-[100dvh] flex flex-col max-w-[560px] mx-auto">
+    <div className="h-[100dvh] relative flex flex-col max-w-[560px] mx-auto">
+      {/* Apple-style: once the big title scrolls away, a small one stays on frosted glass */}
+      <div
+        aria-hidden={!scrolled}
+        className={cx('absolute inset-x-0 top-0 z-10 glass-bar pt-safe border-b-[0.5px] transition-opacity duration-200', scrolled ? 'opacity-100 border-rule' : 'opacity-0 pointer-events-none border-transparent')}
+      >
+        <div className="h-11 flex items-center justify-center text-[16px] font-bold text-ink tracking-[-0.01em]">{TITLE[tab]}</div>
+      </div>
       <main ref={main} className="flex-1 overflow-y-auto overflow-x-hidden pt-safe">
-        <div key={tab} className="rise pb-24">
+        <div key={tab} className="rise" style={{ paddingBottom: `calc(${active && tab !== 'train' ? 164 : 104}px + env(safe-area-inset-bottom))` }}>
           {tab === 'train' && <TrainTab />}
           {tab === 'workouts' && <WorkoutsTab />}
           {tab === 'body' && <BodyTab />}
@@ -136,8 +160,9 @@ function Shell() {
       <RankUpOverlay />
       <SharedWorkoutSheet />
       <Tour />
+      <WhatsNew />
       <QuestWatcher />
-      <UpdateBanner />
+      {isNative ? <ApkUpdate /> : <UpdateBanner />}
       <Toaster />
     </div>
   );
@@ -161,26 +186,33 @@ const TABS: { key: Tab; label: string; icon: React.ComponentType<{ size?: number
   { key: 'you', label: 'You', icon: CircleUserRound },
 ];
 
+const TITLE: Record<Tab, string> = { train: 'Today', workouts: 'Workouts', body: 'Body', you: 'You' };
+
 function TabBar() {
   const tab = useUI((u) => u.tab);
   const active = useStore((s) => s.active);
   const now = useNow(!!active, 1000);
+  const idx = Math.max(0, TABS.findIndex((t) => t.key === tab));
   return (
-    <nav className="shrink-0 bg-ground pb-safe" aria-label="Main">
+    <nav className="absolute inset-x-0 bottom-0 z-10 px-3 pointer-events-none" style={{ paddingBottom: 'calc(10px + env(safe-area-inset-bottom))' }} aria-label="Main">
       {active && tab !== 'train' && (
-        <div className="px-3 pt-2">
-          <button onClick={() => (play('select'), setUI({ runner: true }))} className="btn w-full h-11 pl-4 pr-2 rounded-[14px] bg-surface flex items-center gap-3 text-left">
-            <span className="relative flex w-2.5 h-2.5">
-              <span className="absolute inset-0 rounded-full bg-accent animate-ping opacity-60" />
-              <span className="relative w-2.5 h-2.5 rounded-full bg-accent" />
-            </span>
-            <span className="flex-1 min-w-0 text-[15px] font-semibold text-ink truncate">{active.name}</span>
-            <span className="strong text-[15px] text-muted num">{fmtDuration(now - active.startedAt)}</span>
-            <span className="h-10 px-4 rounded-[12px] btn-primary text-[14px] font-bold flex items-center">Resume</span>
-          </button>
-        </div>
+        <button onClick={() => (play('select'), setUI({ runner: true }))} className="btn pointer-events-auto w-full h-[52px] mb-2 pl-4 pr-1.5 rounded-[20px] glass-strong border border-rule flex items-center gap-3 text-left">
+          <span className="relative flex w-2.5 h-2.5">
+            <span className="absolute inset-0 rounded-full bg-accent animate-ping opacity-60" />
+            <span className="relative w-2.5 h-2.5 rounded-full bg-accent" />
+          </span>
+          <span className="flex-1 min-w-0 text-[15px] font-semibold text-ink truncate">{active.name}</span>
+          <span className="strong text-[15px] text-muted num">{fmtDuration(now - active.startedAt)}</span>
+          <span className="h-10 px-4 rounded-[15px] btn-primary text-[14px] font-bold flex items-center">Resume</span>
+        </button>
       )}
-      <div className="grid grid-cols-4 h-[62px] border-t border-rule mt-2">
+      {/* a floating pane of glass; the lit capsule slides to the selected tab */}
+      <div className="pointer-events-auto relative grid grid-cols-4 h-[64px] p-1.5 rounded-[26px] glass-strong border border-rule">
+        <span
+          aria-hidden
+          className="absolute top-1.5 bottom-1.5 left-1.5 rounded-[20px] tab-lit"
+          style={{ width: 'calc((100% - 12px) / 4)', transform: `translateX(${idx * 100}%)` }}
+        />
         {TABS.map(({ key, label, icon: I }) => {
           const on = tab === key;
           return (
@@ -188,10 +220,13 @@ function TabBar() {
               key={key}
               data-tour={`tab-${key}`}
               aria-current={on ? 'page' : undefined}
-              onClick={() => setUI({ tab: key })}
-              className={cx('flex flex-col items-center justify-center gap-1 text-[11px] transition-colors', on ? 'text-ink font-bold' : 'text-dim font-medium')}
+              onClick={() => {
+                if (!on) play('select');
+                setUI({ tab: key });
+              }}
+              className={cx('relative flex flex-col items-center justify-center gap-[3px] text-[11px] tracking-[0.01em] transition-colors duration-200', on ? 'text-ink font-bold' : 'text-dim font-medium')}
             >
-              <span className={on ? 'text-accent' : ''}>
+              <span key={on ? 'on' : 'off'} className={on ? 'text-accent tab-pop' : ''}>
                 <I size={22} strokeWidth={on ? 2.3 : 1.8} />
               </span>
               {label}
@@ -230,7 +265,7 @@ function UpdateBanner() {
   if (!need) return null;
   return (
     <div className="fixed inset-x-0 z-[95] px-3 pointer-events-none" style={{ bottom: 'calc(84px + env(safe-area-inset-bottom))' }} role="status" aria-live="polite">
-      <div className="pointer-events-auto max-w-[540px] mx-auto rounded-[18px] bg-surface border border-rule shadow-2xl p-3 pl-3.5 flex items-center gap-3 sheet-in">
+      <div className="pointer-events-auto max-w-[540px] mx-auto rounded-[18px] glass-strong border border-rule p-3 pl-3.5 flex items-center gap-3 sheet-in">
         <span className="w-10 h-10 rounded-[12px] btn-primary flex items-center justify-center shrink-0">
           <RefreshCw size={19} strokeWidth={2.4} className={going ? 'animate-spin' : ''} />
         </span>
@@ -242,6 +277,35 @@ function UpdateBanner() {
           RELAUNCH
         </Button>
         <button aria-label="Later" onClick={() => (play('select'), setNeed(false))} className="btn w-8 h-8 -ml-1 rounded-full text-dim active:text-ink flex items-center justify-center shrink-0">
+          <X size={17} strokeWidth={2.4} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The Android app: a newer APK is on GitHub. Download opens it; Android asks to install. */
+function ApkUpdate() {
+  const u = useAppUpdate();
+  useEffect(() => onReminderTap((g) => queueGo(g as Go)), []);
+  useEffect(() => {
+    if (u) play('swell');
+  }, [u?.version]);
+  if (!u) return null;
+  return (
+    <div className="fixed inset-x-0 z-[95] px-3 pointer-events-none" style={{ bottom: 'calc(84px + env(safe-area-inset-bottom))' }} role="status" aria-live="polite">
+      <div className="pointer-events-auto max-w-[540px] mx-auto rounded-[18px] glass-strong border border-rule shadow-2xl p-3 pl-3.5 flex items-center gap-3 sheet-in">
+        <span className="w-10 h-10 rounded-[12px] btn-primary flex items-center justify-center shrink-0">
+          <RefreshCw size={19} strokeWidth={2.4} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-bold text-ink leading-tight">ANVIL <span className="num">{u.version}</span> is ready</span>
+          <span className="block text-[12.5px] text-muted leading-snug mt-0.5">Download, then tap Install. Your data stays.</span>
+        </span>
+        <Button kind="primary" size="sm" onClick={() => (play('select'), void openExternal(u.url))}>
+          Update
+        </Button>
+        <button aria-label="Later" onClick={() => (play('select'), dismissAppUpdate())} className="btn w-8 h-8 -ml-1 rounded-full text-dim active:text-ink flex items-center justify-center shrink-0">
           <X size={17} strokeWidth={2.4} />
         </button>
       </div>

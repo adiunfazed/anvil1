@@ -31,6 +31,14 @@ services:
       - path: /*
         name: Permissions-Policy
         value: camera=(self), microphone=(), geolocation=()
+      # HTTPS only, for a year (Render serves every site over HTTPS)
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      # other sites' windows can't reach into this one (Google sign-in popups still work)
+      - path: /*
+        name: Cross-Origin-Opener-Policy
+        value: same-origin-allow-popups
     routes:
       # Google sign-in runs on this site's own address: Firebase's sign-in pages are proxied
       # here. Replace YOUR-PROJECT-ID. These two must stay above the catch-all.
@@ -45,7 +53,7 @@ services:
         destination: /index.html
     envVars:
       - key: NODE_VERSION
-        value: "20"
+        value: "24"
       # Firebase web config — Firebase console → Project settings → Your apps → ANVIL web
       - key: VITE_FIREBASE_API_KEY
         sync: false
@@ -65,4 +73,8 @@ services:
         sync: false
       # Spotr chat: the address of your Cloudflare Worker (see README → Spotr chat)
       - key: VITE_COACH_ENDPOINT
+        sync: false
+      # Android app: the PUBLIC GitHub repo whose Releases hold ANVIL.apk, e.g. yourname/anvil.
+      # Shows "Get the Android app" on Android phones. Leave empty to hide it.
+      - key: VITE_APK_REPO
         sync: false

@@ -4,6 +4,7 @@
  * never drift apart. At the root, back → Train tab → "press back again to exit".
  */
 import { useEffect, useRef } from 'react';
+import { isNative } from '../store/native';
 
 interface Layer {
   key: string;
@@ -41,6 +42,11 @@ function onPop() {
   // no layers: we just popped the guard entry
   const r = rootHandler?.() ?? 'handled';
   if (r === 'exit') {
+    if (isNative) {
+      void import('@capacitor/app').then(({ App }) => App.exitApp());
+      history.pushState({ anvil: 'guard' }, '');
+      return;
+    }
     history.back(); // leave the app
     return;
   }

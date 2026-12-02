@@ -19,7 +19,7 @@ import { firebase, setCloudWritesPaused, signedInHooks, type AuthUser } from './
 
 export const ADMIN_EMAIL = 'unfazed.adibiz@gmail.com';
 export function isAdmin(u: AuthUser | null): boolean {
-  return !!u && u.emailVerified && (u.email ?? '').toLowerCase() === ADMIN_EMAIL;
+  return !!u && u.emailVerified && u.google === true && (u.email ?? '').toLowerCase() === ADMIN_EMAIL;
 }
 
 let mine: Entitlement = FREE;

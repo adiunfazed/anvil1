@@ -50,7 +50,7 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
         </Button>
       }
     >
-      <div className="sticky top-0 bg-surface pb-3 z-10 -mx-5 px-5">
+      <div className="sticky top-0 glass-flat pb-3 z-10 -mx-5 px-5">
         <div className="relative">
           <Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-dim" />
           <input

@@ -42,7 +42,9 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.get('email', '') == 'unfazed.adibiz@gmail.com'
-        && request.auth.token.get('email_verified', false) == true;
+        && request.auth.token.get('email_verified', false) == true
+        // only through Google sign-in: an email/password account can never become the admin
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com';
     }
     // A suspended account can still read its data, but can't change anything in the cloud.
     function active(uid) {
@@ -58,7 +60,7 @@ service cloud.firestore {
 
       match /templates/{id} {
         allow read: if signedIn(uid);
-        allow delete: if own(uid);
+        allow delete: if signedIn(uid); // deleting your own data is always allowed, even when paused
         allow create, update: if own(uid)
           && idMatches(request.resource.data, id)
           && stamped(request.resource.data)
@@ -68,7 +70,7 @@ service cloud.firestore {
 
       match /workouts/{id} {
         allow read: if signedIn(uid);
-        allow delete: if own(uid);
+        allow delete: if signedIn(uid); // deleting your own data is always allowed, even when paused
         allow create, update: if own(uid)
           && idMatches(request.resource.data, id)
           && stamped(request.resource.data)
@@ -80,7 +82,7 @@ service cloud.firestore {
 
       match /bodyweight/{id} {
         allow read: if signedIn(uid);
-        allow delete: if own(uid);
+        allow delete: if signedIn(uid); // deleting your own data is always allowed, even when paused
         allow create, update: if own(uid)
           && idMatches(request.resource.data, id)
           && stamped(request.resource.data)
@@ -91,7 +93,7 @@ service cloud.firestore {
 
       match /exercises/{id} {
         allow read: if signedIn(uid);
-        allow delete: if own(uid);
+        allow delete: if signedIn(uid); // deleting your own data is always allowed, even when paused
         allow create, update: if own(uid)
           && idMatches(request.resource.data, id)
           && str(request.resource.data.get('name', null), 60)
@@ -100,6 +102,7 @@ service cloud.firestore {
 
       match /profile/{doc} {
         allow read: if signedIn(uid);
+        allow delete: if signedIn(uid) && doc == 'main';
         allow write: if own(uid) && doc == 'main'
           && stamped(request.resource.data)
           && str(request.resource.data.get('name', ''), 40)
@@ -114,6 +117,7 @@ service cloud.firestore {
 
       match /settings/{doc} {
         allow read: if signedIn(uid);
+        allow delete: if signedIn(uid) && doc == 'main';
         allow write: if own(uid) && doc == 'main'
           && stamped(request.resource.data)
           && request.resource.data.get('unit', null) in ['kg', 'lb']
@@ -130,7 +134,7 @@ service cloud.firestore {
     match /accounts/{uid} {
       allow get: if signedIn(uid) || isAdmin();
       allow list: if isAdmin();
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || signedIn(uid);
       allow create, update: if signedIn(uid)
         && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'createdAt', 'lastSeenAt', 'sessions', 'sessionsWeek', 'firstSessionAt', 'lastSessionAt', 'platform', 'installed', 'version', 'updatedAt'])
         && request.resource.data.get('uid', '') == uid

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Pencil, ShieldCheck, Upload } from 'lucide-react';
+import { APP_VERSION } from '../lib/version';
+import { APK_URL, canOfferApk, openExternal } from '../store/native';
+import { Camera, Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Pencil, ShieldCheck, Smartphone, Upload } from 'lucide-react';
 import { EXPERIENCE, GOALS, profileAdvice, setsTargetFor } from '../lib/advice';
 import { buildRecords } from '../lib/records';
 import type { Goal, Experience, Unit } from '../lib/types';
 import { fmtBody, fromDisplay, LB_PER_KG, toDisplay, trim } from '../lib/units';
 import { cleanBuys, DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, alive, getState, normaliseDoc, saveProfile, saveSettings, useStore, putDoc, type CollectionName } from '../store/store';
-import { authErrorText, firebaseConfigured, onAuth, resendVerification, signInGoogle, signOut, type AuthUser } from '../store/sync';
+import { authErrorText, deleteAccount, firebaseConfigured, onAuth, resendVerification, signInGoogle, signOut, type AuthUser } from '../store/sync';
+import { LegalLinks, LegalSheet, type LegalDoc } from '../ui/Legal';
 import { Button, Card, Chip, cx, H2, Label, Segmented, Sheet, TextInput, toast, Toggle } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
 import { SpotrFace } from '../ui/SpotrFace';
@@ -36,6 +39,7 @@ export function YouTab() {
   const [email, setEmail] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false);
+  const [legal, setLegal] = useState<LegalDoc | null>(null);
   const plan = usePlan();
   useEffect(() => onAuth(setUser), []);
   const advice = profileAdvice(p, book.best, st.unit, st.setsPerMuscleTarget);
@@ -129,6 +133,9 @@ export function YouTab() {
                 </Button>
                 <Button onClick={() => setEmail(true)}>Email</Button>
               </div>
+              <p className="text-[12px] text-dim mt-3 leading-snug">
+                By signing in you agree to the <LegalLinks open={setLegal} />.
+              </p>
             </>
           ) : (
             <div className="flex items-start gap-3">
@@ -138,6 +145,25 @@ export function YouTab() {
           )}
         </Card>
       </section>
+
+      {canOfferApk() && (
+        <section className="mt-8">
+          <Card className="p-4">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-[14px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">
+                <Smartphone size={20} />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[15px] font-semibold text-ink">Get the Android app</div>
+                <div className="text-[13px] text-dim leading-snug">Reminders that always arrive, and updates in one tap</div>
+              </div>
+              <Button size="sm" kind="primary" onClick={() => (toast('Downloading. Open it when it’s done and tap Install.'), void openExternal(APK_URL))}>
+                Download
+              </Button>
+            </div>
+          </Card>
+        </section>
+      )}
 
       {isAdmin(user) && (
         <section className="mt-8">
@@ -160,11 +186,17 @@ export function YouTab() {
       )}
 
       <Settings />
-      <Data />
+      <Data user={user} />
 
       <p className="text-center text-[13px] text-dim mt-10 flex items-center justify-center gap-2">
-        <AnvilGlyph size={16} /> ANVIL
+        <AnvilGlyph size={16} /> ANVIL <span className="num">{APP_VERSION}</span>
       </p>
+      <p className="text-center text-[12px] text-dim mt-2 flex items-center justify-center gap-3">
+        <button type="button" className="active:text-ink" onClick={() => setLegal('privacy')}>Privacy</button>
+        <button type="button" className="active:text-ink" onClick={() => setLegal('terms')}>Terms</button>
+        <button type="button" className="active:text-ink" onClick={() => setLegal('licenses')}>Licences</button>
+      </p>
+      <LegalSheet doc={legal} onClose={() => setLegal(null)} />
       <ProfileSheet open={edit} onOpenChange={setEdit} />
       <EmailSheet open={email} onOpenChange={setEmail} />
       <AdminScreen open={admin} onOpenChange={setAdmin} />
@@ -658,8 +690,9 @@ export function buildCsv(): string {
   return rows.map((r) => r.map(csvCell).join(',')).join('\n');
 }
 
-function Data() {
+function Data({ user }: { user: AuthUser | null }) {
   const input = useRef<HTMLInputElement>(null);
+  const [del, setDel] = useState(false);
   const stamp = new Date().toISOString().slice(0, 10);
   return (
     <section className="mt-8">
@@ -684,6 +717,12 @@ function Data() {
           <Upload size={17} /> Restore a backup
         </Button>
         <p className="text-[13px] text-dim mt-3">Importing adds to what you have. Nothing gets deleted.</p>
+        {user && (
+          <button type="button" onClick={() => (play('select'), setDel(true))} className="btn mt-4 w-full h-11 rounded-[12px] text-[15px] font-semibold text-danger active:bg-danger/10">
+            Delete account
+          </button>
+        )}
+        <DeleteAccountSheet open={del} onOpenChange={setDel} />
         <input
           ref={input}
           type="file"
@@ -733,3 +772,40 @@ function Data() {
   );
 }
 
+
+/** Delete the account and its cloud data. Needs a sign-in in the last few minutes (Firebase's rule). */
+function DeleteAccountSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      if (getReminder().on) await disableReminder();
+      await deleteAccount();
+      onOpenChange(false);
+      toast('Account deleted');
+    } catch (e: any) {
+      toast(e?.code === 'recent' ? 'For your safety, sign out, sign in again, then delete within a few minutes.' : e?.code?.includes?.('network') ? 'No connection. Nothing was deleted. Try again online.' : 'Couldn’t delete the account. Try again.');
+    }
+    setBusy(false);
+  };
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Delete account?"
+      footer={
+        <div className="flex gap-2">
+          <Button size="lg" className="flex-1" disabled={busy} onClick={() => onOpenChange(false)}>
+            Keep it
+          </Button>
+          <Button kind="danger" size="lg" className="flex-1" disabled={busy} onClick={go}>
+            {busy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </div>
+      }
+    >
+      <p className="text-[15px] text-muted leading-snug">This permanently deletes your account and everything it backed up: workouts, saved workouts, exercises, bodyweight, profile and settings. It can’t be undone.</p>
+      <p className="text-[14px] text-dim leading-snug mt-3">Want a copy first? Close this and tap Backup. Food, water, sleep and photos on this phone aren’t part of your account; deleting the app removes them.</p>
+    </Sheet>
+  );
+}

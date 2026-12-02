@@ -88,7 +88,7 @@ function FoodCard({ today }: { today: string }) {
           {goal.protein ? <span className="text-dim"> / {goal.protein} g</span> : null}
         </span>
         <span className="text-dim text-[13px]">
-          C {t.carbs} · F {t.fat}
+          Carbs {t.carbs} g · Fat {t.fat} g
         </span>
       </div>
       {goal.protein ? <Track frac={t.protein / goal.protein} tone="food" className="mt-2" thin /> : null}
@@ -491,7 +491,7 @@ export function LogFood() {
   return (
     <>
       <Sheet open={!!date} onOpenChange={(v) => !v && setUI({ logFood: null })} title={date && date !== today ? `Log food · ${new Date(date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Log food'} tall>
-        <div className="sticky top-0 bg-surface z-10 -mx-5 px-5 pb-3">
+        <div className="sticky top-0 glass-flat z-10 -mx-5 px-5 pb-3">
           <FoodSearchBox q={q} setQ={setQ} />
         </div>
 

@@ -1,0 +1,110 @@
+# Builds the ANVIL Android app (APK) and publishes it as a GitHub Release whenever the version in
+# package.json changes on main. The APK checks this repo's latest release to offer updates, and the
+# website's "Get the Android app" button downloads it. The repo must be PUBLIC so phones can
+# download the APK without a GitHub login.
+#
+# Secrets (Settings -> Secrets and variables -> Actions):
+#   ANVIL_KEYSTORE_B64        base64 of anvil-release.jks (see ANDROID.md; keep the same file forever)
+#   ANVIL_KEYSTORE_PASSWORD   keystore password
+#   ANVIL_KEY_ALIAS           anvil
+#   ANVIL_KEY_PASSWORD        key password
+#   VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID,
+#   VITE_FIREBASE_STORAGE_BUCKET, VITE_FIREBASE_MESSAGING_SENDER_ID, VITE_FIREBASE_APP_ID,
+#   VITE_COACH_ENDPOINT, VITE_GOOGLE_WEB_CLIENT_ID, VITE_APPCHECK_SITE_KEY (optional)
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: v
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this version is already released
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1 && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.exists.outputs.skip == 'false'
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        if: steps.exists.outputs.skip == 'false'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+        if: steps.exists.outputs.skip == 'false'
+
+      - name: Build the web app
+        if: steps.exists.outputs.skip == 'false'
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_COACH_ENDPOINT: ${{ secrets.VITE_COACH_ENDPOINT }}
+          VITE_GOOGLE_WEB_CLIENT_ID: ${{ secrets.VITE_GOOGLE_WEB_CLIENT_ID }}
+          VITE_APPCHECK_SITE_KEY: ${{ secrets.VITE_APPCHECK_SITE_KEY }}
+          VITE_APK_REPO: ${{ github.repository }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npx cap sync android
+
+      - name: Build and sign the APK
+        if: steps.exists.outputs.skip == 'false'
+        env:
+          ANVIL_KEYSTORE_B64: ${{ secrets.ANVIL_KEYSTORE_B64 }}
+          ANVIL_KEYSTORE_PASSWORD: ${{ secrets.ANVIL_KEYSTORE_PASSWORD }}
+          ANVIL_KEY_ALIAS: ${{ secrets.ANVIL_KEY_ALIAS }}
+          ANVIL_KEY_PASSWORD: ${{ secrets.ANVIL_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANVIL_KEYSTORE_B64" ]; then echo "::error::ANVIL_KEYSTORE_B64 secret is missing (see ANDROID.md)"; exit 1; fi
+          echo "$ANVIL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/anvil-release.jks"
+          export ANVIL_KEYSTORE="$RUNNER_TEMP/anvil-release.jks"
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ANVIL.apk"
+          rm -f "$ANVIL_KEYSTORE"
+
+      - name: Publish the release
+        if: steps.exists.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v${{ steps.v.outputs.version }}"
+          if gh release view "$V" >/dev/null 2>&1; then
+            gh release upload "$V" ANVIL.apk --clobber
+          else
+            gh release create "$V" ANVIL.apk --title "ANVIL ${{ steps.v.outputs.version }}" --notes "ANVIL ${{ steps.v.outputs.version }} for Android." --latest
+          fi

@@ -8,6 +8,7 @@ import { dayKey } from '../lib/streak';
 import type { Settings, Template } from '../lib/types';
 import { getState, subscribe as subscribeStore } from './store';
 import { idToken } from './sync';
+import { isNative, nativeNotifyPermission, nativeScheduleReminders } from './native';
 
 const ENDPOINT = import.meta.env.VITE_COACH_ENDPOINT as string | undefined;
 const KEY = 'anvil:reminder';
@@ -42,6 +43,7 @@ export const useReminder = () =>
 
 /** Can this phone get reminders at all? (iPhone: only once ANVIL is added to the Home Screen.) */
 export function reminderSupport(): 'ok' | 'no-server' | 'unsupported' | 'install' {
+  if (isNative) return 'ok'; // the Android app schedules them on the phone itself
   if (!ENDPOINT) return 'no-server';
   const standalone = matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone) return 'install';
@@ -97,7 +99,20 @@ function payload(sub: PushSubscription, time: string, skip = '') {
  * Turn the reminder on (or change its time). Throws with `code`: 'denied' (notifications blocked),
  * 'auth' (not signed in), 'server' (the worker isn't set up for reminders), or another failure.
  */
+/** The Android app: (re)schedule this phone's reminders for the next weeks. */
+async function scheduleNative(on: boolean, time: string) {
+  const st = getState();
+  const names = st.settings.schedule.week.map((id) => (id ? st.templates.find((t) => t.id === id && !t.deleted)?.name ?? null : null));
+  await nativeScheduleReminders({ on, time, days: reminderDays(st.settings.schedule), names, skipToday: trainedToday() });
+}
+
 export async function enableReminder(time: string): Promise<void> {
+  if (isNative) {
+    if (!(await nativeNotifyPermission())) throw Object.assign(new Error('denied'), { code: 'denied' });
+    await scheduleNative(true, time);
+    write({ on: true, time });
+    return;
+  }
   const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (perm !== 'granted') throw Object.assign(new Error('denied'), { code: 'denied' });
   const sub = await subscription(true);
@@ -109,6 +124,11 @@ export async function enableReminder(time: string): Promise<void> {
 }
 
 export async function disableReminder(): Promise<void> {
+  if (isNative) {
+    await scheduleNative(false, state.time).catch(() => {});
+    write({ ...state, on: false });
+    return;
+  }
   try {
     const sub = await subscription(false);
     if (sub) await post({ subscription: sub.toJSON(), on: false });
@@ -121,6 +141,10 @@ const trainedToday = () => getState().workouts.some((w) => !w.deleted && w.ended
 /** Re-send the settings (split changed, or a session was finished today so today's reminder is skipped). */
 export async function syncReminder(): Promise<void> {
   if (!state.on || reminderSupport() !== 'ok') return;
+  if (isNative) {
+    await scheduleNative(true, state.time).catch(() => {});
+    return;
+  }
   try {
     const sub = await subscription(false);
     if (!sub) return;
@@ -146,4 +170,6 @@ if (typeof window !== 'undefined') {
   };
   check();
   subscribeStore(check);
+  // the phone holds 4 weeks of reminders; top them up on every launch
+  if (isNative && state.on) setTimeout(() => void syncReminder(), 2500);
 }

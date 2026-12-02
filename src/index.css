@@ -445,3 +445,96 @@ button:active:not(:disabled),
   .pr-wave, .pr-spark, .pr-shine, .ru-flash, .ru-ring { opacity: 0 !important; }
   .ru-bolt { stroke-dashoffset: 0; opacity: .35; }
 }
+
+/* ===== Glass (v6.9): Apple-style translucent layers. Only surfaces that float above content
+   (sheets, the tab bar, banners, sticky headers inside sheets) are glass; cards stay solid so
+   numbers are always easy to read. Falls back to solid where backdrop-filter isn't supported. */
+.glass,
+.glass-strong,
+.glass-bar {
+  background-color: rgb(var(--surface));
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background-color: rgb(var(--surface) / 0.86);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    backdrop-filter: blur(30px) saturate(180%);
+  }
+  .glass-strong {
+    background-color: rgb(var(--surface) / 0.78);
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    backdrop-filter: blur(24px) saturate(190%);
+  }
+  .glass-bar {
+    background-color: rgb(var(--ground) / 0.72);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
+  .scrim-blur {
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+}
+/* a hairline of light along the top edge of floating glass, like a lit pane */
+.glass,
+.glass-strong {
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.1), 0 20px 50px -12px rgb(0 0 0 / 0.5);
+}
+[data-theme='light'] .glass,
+[data-theme='light'] .glass-strong {
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.9), 0 20px 50px -16px rgb(0 0 0 / 0.18);
+}
+/* solid cards get the faintest top light in dark mode, so they read as raised, not flat */
+[data-theme='dark'] .bg-surface.rounded-card,
+:root:not([data-theme='light']) .bg-surface.rounded-card {
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.06);
+}
+/* sheets rise on the iOS sheet curve */
+.sheet-in {
+  animation: sheet 480ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+/* the selected tab's icon gives one small spring */
+.tab-pop {
+  animation: tab-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes tab-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-in,
+  .tab-pop {
+    animation-duration: 1ms;
+  }
+}
+/* sticky headers inside a glass sheet: the same pane, so no band shows */
+.glass-flat {
+  background-color: rgb(var(--surface));
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-flat {
+    background-color: rgb(var(--surface) / 0.86);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    backdrop-filter: blur(30px) saturate(180%);
+  }
+}
+
+/* the selected tab's capsule: a brighter pane inside the glass bar, sliding on a spring */
+.tab-lit {
+  background: rgb(var(--ink) / 0.08);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.12);
+  transition: transform 460ms cubic-bezier(0.34, 1.32, 0.64, 1);
+}
+[data-theme='light'] .tab-lit {
+  background: rgb(var(--ink) / 0.06);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.9), 0 1px 3px rgb(0 0 0 / 0.06);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-lit {
+    transition: none;
+  }
+}

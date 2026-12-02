@@ -111,7 +111,7 @@ export function FoodPickSheet({ open, title, onPick, onClose }: { open: boolean;
   }, [open]);
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()} title={title} tall>
-      <div className="sticky top-0 bg-surface z-10 -mx-5 px-5 pb-3">
+      <div className="sticky top-0 glass-flat z-10 -mx-5 px-5 pb-3">
         <FoodSearchBox q={q} setQ={setQ} autoFocus={open} />
       </div>
       {q.trim() ? <FoodResults q={q} onPick={onPick} /> : <p className="text-[13.5px] text-dim text-center mt-8 px-6 leading-relaxed">Search over 250 foods and dishes. For anything else, Spotr can look it up.</p>}

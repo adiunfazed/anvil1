@@ -170,6 +170,8 @@ When a new version is deployed, open apps check for it every 30 minutes and when
 
 It never touches training data, photos, the sign-in session or unsent sync. A session in progress resumes where it was.
 
+The Android app gets updates as a new APK instead: see **ANDROID.md**.
+
 ## Spotr's face
 
 Spotr is a character: the avatar in `src/ui/freddy.json` (a rounded head, two round ears and a crown, two white eyes), drawn on a `<canvas>` by `src/ui/SpotrFace.tsx` in ANVIL orange from the theme (canvas, not SVG, so an animating face costs no style or layout work and taps on it answer at once). Every expression and animation in the file plays as defined (holds, smooth transitions, blinks, head turns), and the two expressions with their own colours fade to them: red with dark eyes when furious, blue when uneasy. It lives in the floating button (there's no fixed Spotr button; tapping the floating one opens the chat), and appears in the chat header and empty chat, the voice sheet, and the workout menu.
@@ -266,6 +268,23 @@ The tips work offline and need no setup. They read your training, food log, wate
 - **The mic opens again by itself** only in a spoken conversation, only when Spotr's reply ends with a question, and only when the reply is short and chatty (`reopenAfter` in `src/lib/askBack.ts`, unit-tested): up to 260 characters and no list or paragraphs. It waits for reading time first, 2.5 to 8 seconds depending on the reply's length, while a thin ring fills round the mic (tap it to open now). A long reply, a plan or a list leaves the mic closed so you can read; so does a straight answer. Touching or scrolling the chat while it waits, typing, or starting a new chat cancels it, and a mic that opened by itself and hears nothing closes quietly. Typed conversations never open the mic.
 
 The model is `openai/gpt-oss-120b` with `reasoning_effort: medium` on Groq's free plan, which allows about 1,000 requests a day for the whole app. Spotr sees the user's training log and food log (today's meals, targets and the last 7 days), so it can say exactly what to eat to close the gap. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
+
+## Security (v6.9) and getting ready for payments
+
+Audit of v6.8 (rules, auth, admin, worker, headers, dependencies, secrets in code). Fixed in this version:
+
+- **Admin can only be your Google account.** Before, any account with the admin email and a verified address passed; now the rules and the app also require **Google** sign-in (`sign_in_provider == google.com`), so an email/password account can never become the admin. **Publish the new `firestore.rules`** (Firebase console → Firestore → Rules, or `firebase deploy --only firestore:rules`). The rules test covers it.
+- **Headers:** `Strict-Transport-Security` (HTTPS only) and `Cross-Origin-Opener-Policy: same-origin-allow-popups` added to `render.yaml`.
+- **Node 24** on Render (Firebase 13 requires it; Node 20 builds were running unsupported).
+- **Android app:** no cleartext traffic, no backups of app data to other devices, release builds not debuggable, and update downloads accepted only from `https://github.com/`.
+- Checked and fine: no keys or secrets in the code; 0 known vulnerabilities in shipped packages (`npm audit --omit=dev`); no unsafe HTML; every user reads and writes only their own data; plans and suspensions are written only by the admin; records and ranks can't be written by any client; the worker verifies Firebase tokens (signature, project, issuer, expiry) and caps size and rate.
+
+**Before taking payments:**
+1. A payment must never be trusted from the app. The flow is: app opens checkout (Razorpay or Stripe) → the provider calls **your server** (a webhook on the Cloudflare worker) → the server checks the provider's **signature** → the server writes `entitlements/{uid}` with a Firebase service account. The app only reads its entitlement, as it does now, so Premium can't be faked.
+2. Keep entitlement writes server-only: the rules already allow writes only by the admin (and the service account bypasses rules), so no rule change is needed.
+3. Store the provider's secret key and webhook secret as **worker secrets**, never `VITE_` variables (anything starting with `VITE_` ends up inside the app).
+4. Turn on **App Check enforcement** (steps below) and a Google Cloud **budget alert** before launch.
+5. Selling digital subscriptions inside an app installed from Google Play requires Google Play Billing. This APK is installed directly from your site, so a web checkout is fine for it.
 
 ## Security (v4.8)
 

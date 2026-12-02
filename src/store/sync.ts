@@ -5,6 +5,7 @@
  * Merge rule: newest updatedAt wins, per document. A stale server copy can never delete newer
  * local work, because deletions are tombstones with their own updatedAt.
  */
+import { isNative, nativeGoogleIdToken, nativeGoogleSignOut } from './native';
 import { cleanBuys, getState, migrateGuestInto, normaliseDoc, normaliseProfile, normaliseSettings, putDoc, remote, saveSettings, switchSpace, type CollectionName } from './store';
 import type { Settings } from '../lib/types';
 
@@ -17,6 +18,8 @@ export interface AuthUser {
   name: string | null;
   emailVerified: boolean;
   createdAt: number | null;
+  /** signed in with Google (the admin must be) */
+  google?: boolean;
 }
 
 /**
@@ -85,10 +88,11 @@ function load() {
           console.warn('ANVIL App Check failed to start', e);
         }
       }
-      const a = auth.getAuth(app);
+      // the Android app keeps the session in IndexedDB and never loads Google's sign-in iframe
+      const a = isNative ? auth.initializeAuth(app, { persistence: auth.indexedDBLocalPersistence }) : auth.getAuth(app);
       const db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
-      auth.onAuthStateChanged(a, (u: any) => onUser(u ? { uid: u.uid, email: u.email, name: u.displayName, emailVerified: !!u.emailVerified, createdAt: Date.parse(u.metadata?.creationTime ?? '') || null } : null));
-      auth.getRedirectResult(a).catch((e: any) => {
+      auth.onAuthStateChanged(a, (u: any) => onUser(u ? { uid: u.uid, email: u.email, name: u.displayName, emailVerified: !!u.emailVerified, createdAt: Date.parse(u.metadata?.creationTime ?? '') || null, google: (u.providerData ?? []).some((p: any) => p?.providerId === 'google.com') } : null));
+      if (!isNative) auth.getRedirectResult(a).catch((e: any) => {
         console.warn('ANVIL redirect sign-in failed', e);
         window.dispatchEvent(new CustomEvent('anvil:auth-error', { detail: authErrorText(e) }));
       });
@@ -224,6 +228,13 @@ async function onUser(u: AuthUser | null) {
 export async function signInGoogle(): Promise<void> {
   const f = await load();
   if (!f) throw new Error('Sign-in is not configured yet.');
+  if (isNative) {
+    // the Android app: the phone's own Google account picker, then Firebase with that token
+    const token = await nativeGoogleIdToken();
+    if (!token) return;
+    await f.auth.signInWithCredential(f.a, f.auth.GoogleAuthProvider.credential(token));
+    return;
+  }
   const provider = new f.auth.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   // An installed app (home-screen icon) opens the Google popup in a separate browser tab that
@@ -300,6 +311,7 @@ export async function idToken(): Promise<string | null> {
 export async function signOut(): Promise<void> {
   const f = await load();
   if (f) await f.auth.signOut(f.a);
+  await nativeGoogleSignOut();
 }
 
 export function authErrorText(e: any): string {
@@ -315,4 +327,54 @@ export function authErrorText(e: any): string {
   if (code.includes('unauthorized-domain')) return 'This web address is not allowed to sign in yet. Add it in Firebase → Authentication → Settings → Authorized domains.';
   if (code.includes('operation-not-allowed')) return 'This sign-in method is turned off in Firebase → Authentication → Sign-in method.';
   return e?.message ?? 'Something went wrong.';
+}
+
+/**
+ * Delete the signed-in account: its cloud data (training, profile, settings, account summary),
+ * then the sign-in itself, then this phone's copy of that account's data. Firebase only deletes a
+ * sign-in that happened in the last few minutes, so that is checked FIRST: nothing is deleted
+ * unless the whole deletion can finish. Throws { code: 'recent' } when the user must sign in again.
+ */
+export async function deleteAccount(): Promise<void> {
+  const f = await load();
+  const u = f?.a.currentUser;
+  if (!f || !u) throw Object.assign(new Error('Not signed in.'), { code: 'auth' });
+  const t = await f.auth.getIdTokenResult(u, true);
+  if (Date.now() - Date.parse(t.authTime) > 4 * 60000) throw Object.assign(new Error('recent'), { code: 'recent' });
+  const uid = u.uid;
+  const { fs, db } = f;
+  setCloudWritesPaused(true); // nothing on this phone may write back while it's being deleted
+  try {
+    for (const name of ['templates', 'workouts', 'bodyweight', 'exercises']) {
+      const snap = await fs.getDocs(fs.collection(db, 'users', uid, name));
+      let batch = fs.writeBatch(db);
+      let n = 0;
+      for (const d of snap.docs) {
+        batch.delete(d.ref);
+        if (++n % 400 === 0) {
+          await batch.commit();
+          batch = fs.writeBatch(db);
+        }
+      }
+      if (n % 400) await batch.commit();
+    }
+    await fs.deleteDoc(fs.doc(db, 'users', uid, 'profile', 'main'));
+    await fs.deleteDoc(fs.doc(db, 'users', uid, 'settings', 'main'));
+    await fs.deleteDoc(fs.doc(db, 'accounts', uid));
+    await f.auth.deleteUser(u);
+  } catch (e) {
+    setCloudWritesPaused(false);
+    throw e;
+  }
+  await nativeGoogleSignOut();
+  // this phone's copy of that account (the guest space and other accounts stay)
+  setTimeout(() => {
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith(`anvil:${uid}:`) || k === `anvil:acct:${uid}`)) localStorage.removeItem(k);
+      }
+    } catch {}
+    setCloudWritesPaused(false);
+  }, 1500);
 }

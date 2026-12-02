@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LegalLinks, LegalSheet, type LegalDoc } from '../ui/Legal';
 import { Activity, ArrowLeft, Building2, Check, Dumbbell, HeartPulse, House, Mail, PersonStanding, Target, TrendingUp } from 'lucide-react';
 import { EXPERIENCE, GOALS, setsTargetFor } from '../lib/advice';
 import { GEARS } from '../lib/gear';
@@ -25,6 +26,7 @@ export function Onboarding() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [ready, setReady] = useState(isProfileReady());
   const [emailOpen, setEmailOpen] = useState(false);
+  const [legal, setLegal] = useState<LegalDoc | null>(null);
   const [err, setErr] = useState('');
 
   useEffect(() => onAuth(setUser), []);
@@ -100,8 +102,12 @@ export function Onboarding() {
               <p className="text-[13px] text-dim text-center">
                 {firebaseConfigured ? 'Without an account, your training stays on this phone. You can sign in later and keep everything.' : 'Your training stays on this phone. Works offline.'}
               </p>
+              <p className="text-[12px] text-dim text-center leading-snug">
+                By continuing you agree to the <LegalLinks open={setLegal} />. ANVIL gives general fitness guidance, not medical advice.
+              </p>
             </div>
             <EmailSheet open={emailOpen} onOpenChange={setEmailOpen} />
+            <LegalSheet doc={legal} onClose={() => setLegal(null)} />
           </div>
         )}
 

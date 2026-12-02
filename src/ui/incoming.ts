@@ -60,6 +60,11 @@ export function usePending(): Pending | null {
   );
 }
 
+/** Open something from inside the app (a tapped reminder in the Android app). */
+export function queueGo(go: Go) {
+  if (GO.includes(go)) save({ ...(pending ?? {}), go, at: Date.now() });
+}
+
 /** Hand over (and forget) what's waiting. */
 export function takeShare(): string | null {
   const s = pending?.share ?? null;

@@ -1,0 +1,170 @@
+/**
+ * The Android app (Capacitor). Everything here is a no-op on the web.
+ *
+ *  - Google sign-in: Google blocks its sign-in page inside app WebViews, so the APK signs in
+ *    with the phone's own Google account picker and hands the ID token to Firebase.
+ *  - Reminders: scheduled on the phone itself (no server, works offline).
+ *  - Updates: the APK checks GitHub Releases for a newer version and offers the download.
+ */
+import { Capacitor } from '@capacitor/core';
+import { useSyncExternalStore } from 'react';
+import { APP_VERSION, cmpVersion } from '../lib/version';
+
+export const isNative = Capacitor.isNativePlatform();
+
+const env = import.meta.env as Record<string, string | undefined>;
+/** owner/repo that publishes the APK (GitHub Releases). Must be a public repo. */
+const REPO = (env.VITE_APK_REPO || '').trim();
+export const APK_URL = env.VITE_APK_URL || (REPO ? `https://github.com/${REPO}/releases/latest/download/ANVIL.apk` : '');
+
+/** Show "Get the Android app" on Android phones using the website. */
+export function canOfferApk(): boolean {
+  return !isNative && !!APK_URL && /Android/i.test(navigator.userAgent);
+}
+
+export async function openExternal(url: string): Promise<void> {
+  if (!isNative) {
+    location.href = url;
+    return;
+  }
+  const { Browser } = await import('@capacitor/browser');
+  await Browser.open({ url });
+}
+
+// ---------- Google sign-in ----------
+
+let socialReady: Promise<void> | null = null;
+/** Returns a Google ID token from the phone's account picker, or null if the user backed out. */
+export async function nativeGoogleIdToken(): Promise<string | null> {
+  const clientId = env.VITE_GOOGLE_WEB_CLIENT_ID;
+  if (!clientId) throw new Error('Google sign-in is not set up in this app build yet. Use email for now.');
+  const { SocialLogin } = await import('@capgo/capacitor-social-login');
+  socialReady ??= SocialLogin.initialize({ google: { webClientId: clientId } });
+  await socialReady;
+  try {
+    const r: any = await SocialLogin.login({ provider: 'google', options: { scopes: ['email', 'profile'] } as any });
+    return r?.result?.idToken ?? null;
+  } catch (e: any) {
+    if (/cancel/i.test(String(e?.message ?? e))) return null;
+    throw e;
+  }
+}
+
+export async function nativeGoogleSignOut(): Promise<void> {
+  if (!isNative || !socialReady) return;
+  try {
+    const { SocialLogin } = await import('@capgo/capacitor-social-login');
+    await SocialLogin.logout({ provider: 'google' });
+  } catch {}
+}
+
+// ---------- reminders (scheduled on the phone) ----------
+
+const DAYS_AHEAD = 28; // refreshed every time the app opens or the plan changes
+const BASE_ID = 7100;
+
+/** Ask for notification permission. Returns false if the user refused. */
+export async function nativeNotifyPermission(): Promise<boolean> {
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  let p = await LocalNotifications.checkPermissions();
+  if (p.display !== 'granted') p = await LocalNotifications.requestPermissions();
+  return p.display === 'granted';
+}
+
+/**
+ * Replace the scheduled reminders. `days` is Mon–Sun, `names` the workout name per weekday,
+ * `skipToday` drops today's reminder (already trained). Pass on=false to clear them all.
+ */
+export async function nativeScheduleReminders(o: { on: boolean; time: string; days: boolean[]; names: (string | null)[]; skipToday: boolean }): Promise<void> {
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  const pending = await LocalNotifications.getPending();
+  const ours = pending.notifications.filter((n) => n.id >= BASE_ID && n.id < BASE_ID + 100);
+  if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((n) => ({ id: n.id })) });
+  if (!o.on) return;
+  await LocalNotifications.createChannel({ id: 'reminders', name: 'Training reminders', importance: 4, vibration: true }).catch(() => {});
+  const [h, m] = o.time.split(':').map(Number);
+  const now = new Date();
+  const list = [];
+  for (let i = 0; i < DAYS_AHEAD; i++) {
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, h, m, 0, 0);
+    if (at.getTime() <= now.getTime() + 30000) continue;
+    if (i === 0 && o.skipToday) continue;
+    const wd = (at.getDay() + 6) % 7; // Mon = 0
+    if (!o.days[wd]) continue;
+    const name = o.names[wd];
+    list.push({
+      id: BASE_ID + i,
+      channelId: 'reminders',
+      title: name ? `${name} today` : 'Time to train',
+      body: name ? 'Your session is ready. Tap to start.' : 'Open ANVIL and log your session.',
+      schedule: { at, allowWhileIdle: true },
+      smallIcon: 'ic_stat_anvil',
+      iconColor: '#FF5B1F',
+      extra: { go: 'start' },
+    });
+  }
+  if (list.length) await LocalNotifications.schedule({ notifications: list });
+}
+
+/** Tapping a reminder opens today's workout. */
+export function onReminderTap(go: (where: string) => void): void {
+  if (!isNative) return;
+  void import('@capacitor/local-notifications').then(({ LocalNotifications }) =>
+    LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
+      const w = a.notification?.extra?.go;
+      if (typeof w === 'string') go(w);
+    }),
+  );
+}
+
+// ---------- updates (APK) ----------
+
+export interface AppUpdate {
+  version: string;
+  url: string;
+  notes: string;
+}
+let update: AppUpdate | null = null;
+const uls = new Set<() => void>();
+export const useAppUpdate = () =>
+  useSyncExternalStore(
+    (l) => (uls.add(l), () => uls.delete(l)),
+    () => update,
+  );
+export function dismissAppUpdate() {
+  try {
+    if (update) localStorage.setItem('anvil:skipUpdate', update.version);
+  } catch {}
+  update = null;
+  uls.forEach((l) => l());
+}
+
+let lastCheck = 0;
+async function checkUpdate(force = false) {
+  if (!isNative || !REPO || !navigator.onLine) return;
+  if (!force && Date.now() - lastCheck < 3 * 3600000) return;
+  lastCheck = Date.now();
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const v = String(j.tag_name ?? '').replace(/^v/, '');
+    const asset = (j.assets ?? []).find((a: any) => typeof a?.name === 'string' && a.name.endsWith('.apk'));
+    const url = asset?.browser_download_url;
+    // only ever download from GitHub itself
+    if (!v || typeof url !== 'string' || !/^https:\/\/github\.com\//.test(url)) return;
+    if (cmpVersion(v, APP_VERSION) <= 0) return;
+    let skipped = '';
+    try {
+      skipped = localStorage.getItem('anvil:skipUpdate') ?? '';
+    } catch {}
+    if (skipped === v && !force) return;
+    update = { version: v, url, notes: String(j.body ?? '').slice(0, 600) };
+    uls.forEach((l) => l());
+  } catch {}
+}
+
+if (isNative && typeof window !== 'undefined') {
+  setTimeout(() => void checkUpdate(true), 4000);
+  void import('@capacitor/app').then(({ App }) => App.addListener('resume', () => void checkUpdate()));
+}

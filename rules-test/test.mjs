@@ -5,7 +5,9 @@ import { doc, setDoc, getDoc, deleteDoc, getDocs, collection } from 'firebase/fi
 const env = await initializeTestEnvironment({ projectId: 'anvil-test', firestore: { rules: readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8085 } });
 const now = Date.now();
 const me = env.authenticatedContext('alice', { email: 'alice@example.com', email_verified: true }).firestore();
-const admin = env.authenticatedContext('boss', { email: 'unfazed.adibiz@gmail.com', email_verified: true }).firestore();
+const admin = env.authenticatedContext('boss', { email: 'unfazed.adibiz@gmail.com', email_verified: true, firebase: { sign_in_provider: 'google.com' } }).firestore();
+// same verified email, but an email/password account: must NOT be the admin
+const pwAdmin = env.authenticatedContext('eve', { email: 'unfazed.adibiz@gmail.com', email_verified: true, firebase: { sign_in_provider: 'password' } }).firestore();
 const fakeAdmin = env.authenticatedContext('mallory', { email: 'unfazed.adibiz@gmail.com', email_verified: false }).firestore();
 const them = env.authenticatedContext('bob').firestore();
 const anon = env.unauthenticatedContext().firestore();
@@ -61,6 +63,7 @@ await t('user cannot list accounts', assertFails(getDocs(collection(me, 'account
 await t('user cannot give themselves Premium', assertFails(setDoc(A(me, 'entitlements'), { plan: 'premium', until: null, suspended: false, updatedAt: now, updatedBy: 'alice' })));
 await t('admin lists accounts', assertSucceeds(getDocs(collection(admin, 'accounts'))));
 await t('unverified admin email is not admin', assertFails(getDocs(collection(fakeAdmin, 'accounts'))));
+await t('password account with the admin email cannot grant Premium', assertFails(setDoc(A(pwAdmin, 'entitlements'), { plan: 'premium', until: now + 30 * 864e5, suspended: false, updatedAt: now, updatedBy: 'x' })));
 await t('admin grants Premium', assertSucceeds(setDoc(A(admin, 'entitlements'), { plan: 'premium', until: now + 30 * 864e5, suspended: false, updatedAt: now, updatedBy: 'unfazed.adibiz@gmail.com' })));
 await t('user reads own plan', assertSucceeds(getDoc(A(me, 'entitlements'))));
 await t('other user cannot read the plan', assertFails(getDoc(A(them, 'entitlements'))));
@@ -72,6 +75,13 @@ await t('paused user cannot write training', assertFails(setDoc(P(me, 'workouts'
 await t('paused user can still read', assertSucceeds(getDoc(P(me, 'workouts', 'w1'))));
 await t('admin restores', assertSucceeds(setDoc(A(admin, 'entitlements'), { plan: 'free', until: null, suspended: false, updatedAt: now, updatedBy: 'unfazed.adibiz@gmail.com' })));
 await t('restored user can write again', assertSucceeds(setDoc(P(me, 'workouts', 'w1'), { ...workout, updatedAt: now + 6 })));
+
+// account deletion (Delete account in You)
+await t('someone else cannot delete my training', assertFails(deleteDoc(P(them, 'workouts', 'w1'))));
+await t('user deletes own training', assertSucceeds(deleteDoc(P(me, 'workouts', 'w1'))));
+await t('user deletes own profile', assertSucceeds(deleteDoc(doc(me, 'users', 'alice', 'profile', 'main'))));
+await t('someone else cannot delete my account summary', assertFails(deleteDoc(A(them, 'accounts'))));
+await t('user deletes own account summary', assertSucceeds(deleteDoc(A(me, 'accounts'))));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 await env.cleanup();
