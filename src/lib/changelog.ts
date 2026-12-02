@@ -9,6 +9,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.16.0',
+    points: [
+      { title: '3D demos for 43 exercises', text: 'Deadlifts, rows, pull-ups, dips, hip thrusts, presses and more now show a looping 3D demo.' },
+      { title: 'A how-to for every exercise', text: 'All 301 exercises now have step-by-step instructions and the most common mistake to avoid.' },
+    ],
+  },
+  {
     version: '6.15.0',
     points: [
       { title: 'Add water from your home screen', text: 'The Water widget now has +250 and +500 buttons. It’s in your log next time you open ANVIL.' },

@@ -1,4 +1,5 @@
 import type { Equipment, Exercise, Mode, Section } from './types';
+import { HOW_MORE } from './howto';
 
 /** Stable id from a name. "Bench Press", "bench press" and " Bench-press " are the same exercise. */
 export function slug(name: string): string {
@@ -445,7 +446,7 @@ function build(): Exercise[] {
       mode: mode ?? 'reps',
       aliases: aliases ? aliases.split(',').map((a) => a.trim()) : [],
       cue,
-      how: HOW[id],
+      how: HOW[id] ?? HOW_MORE[id],
     });
   }
   return out;

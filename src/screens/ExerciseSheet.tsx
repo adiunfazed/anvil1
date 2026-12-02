@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { GUIDES, guideUrl } from '../lib/guides';
+import { guideUrl, hasGuide } from '../lib/guides';
 import { Trophy } from 'lucide-react';
 import { bestSet, exerciseSessions, itemVolume } from '../lib/history';
 import { buildRecords, epley, type Dim } from '../lib/records';
@@ -50,8 +50,8 @@ export function ExerciseSheet() {
           {isTime ? ', timed' : ''}
         </div>
       )}
-      {ex && GUIDES.has(ex.id) && <GuideVideo id={ex.id} name={ex.name} />}
-      {ex && !GUIDES.has(ex.id) && POSES[ex.id] && (
+      {ex && hasGuide(ex.id) && <GuideVideo id={ex.id} name={ex.name} />}
+      {ex && !hasGuide(ex.id) && POSES[ex.id] && (
         <div className="mt-4 rounded-[16px] bg-sunk flex justify-center pt-2 px-2">
           <Figure id={ex.id} size={220} animate />
         </div>
