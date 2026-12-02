@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
-import { APK_URL, canOfferApk, openExternal } from '../store/native';
-import { Camera, Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Pencil, ShieldCheck, Smartphone, Upload } from 'lucide-react';
+import { APK_URL, canOfferApk, isNative, openExternal } from '../store/native';
+import { WidgetGallery } from '../ui/WidgetGallery';
+import { Camera, Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LayoutGrid, LogOut, Pencil, ShieldCheck, Smartphone, Upload } from 'lucide-react';
 import { EXPERIENCE, GOALS, profileAdvice, setsTargetFor } from '../lib/advice';
 import { buildRecords } from '../lib/records';
 import type { Goal, Experience, Unit } from '../lib/types';
@@ -40,6 +41,7 @@ export function YouTab() {
   const [why, setWhy] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false);
   const [legal, setLegal] = useState<LegalDoc | null>(null);
+  const [widgets, setWidgets] = useState(false);
   const plan = usePlan();
   useEffect(() => onAuth(setUser), []);
   const advice = profileAdvice(p, book.best, st.unit, st.setsPerMuscleTarget);
@@ -145,6 +147,24 @@ export function YouTab() {
           )}
         </Card>
       </section>
+
+      {isNative && (
+        <section className="mt-8">
+          <button onClick={() => (play('select'), setWidgets(true))} className="btn w-full text-left">
+            <Card className="p-4 flex items-center gap-3">
+              <span className="w-10 h-10 rounded-[14px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">
+                <LayoutGrid size={20} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[15px] font-semibold text-ink">Home-screen widgets</span>
+                <span className="block text-[13px] text-dim leading-snug">Today, your week, food and water at a glance</span>
+              </span>
+              <ChevronRight size={18} className="text-dim shrink-0" />
+            </Card>
+          </button>
+          <WidgetGallery open={widgets} onOpenChange={setWidgets} />
+        </section>
+      )}
 
       {canOfferApk() && (
         <section className="mt-8">

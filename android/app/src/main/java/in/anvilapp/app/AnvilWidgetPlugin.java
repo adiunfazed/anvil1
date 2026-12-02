@@ -1,7 +1,11 @@
 package in.anvilapp.app;
 
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -26,8 +30,40 @@ public class AnvilWidgetPlugin extends Plugin {
         e.putInt("weekTarget", call.getInt("weekTarget", 3));
         e.putInt("protein", call.getInt("protein", 0));
         e.putInt("proteinTarget", call.getInt("proteinTarget", 0));
+        e.putInt("kcal", call.getInt("kcal", 0));
+        e.putInt("kcalTarget", call.getInt("kcalTarget", 0));
+        e.putInt("water", call.getInt("water", 0));
+        e.putInt("waterTarget", call.getInt("waterTarget", 0));
         e.apply();
         Widgets.refreshAll(ctx);
         call.resolve();
+    }
+
+    /** Can this launcher add a widget from inside the app? (Android 8+, most launchers.) */
+    @PluginMethod
+    public void canPin(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("value", Build.VERSION.SDK_INT >= 26 && AppWidgetManager.getInstance(getContext()).isRequestPinAppWidgetSupported());
+        call.resolve(r);
+    }
+
+    /** Ask the launcher to put one widget on the home screen. kind: today, week, protein, water, calories. */
+    @PluginMethod
+    public void pin(PluginCall call) {
+        String kind = call.getString("kind", "today");
+        Class<?> k;
+        switch (kind) {
+            case "week": k = Widgets.WeekWidget.class; break;
+            case "protein": k = Widgets.ProteinWidget.class; break;
+            case "water": k = Widgets.WaterWidget.class; break;
+            case "calories": k = Widgets.CaloriesWidget.class; break;
+            default: k = Widgets.TodayWidget.class;
+        }
+        Context ctx = getContext();
+        AppWidgetManager m = AppWidgetManager.getInstance(ctx);
+        boolean ok = Build.VERSION.SDK_INT >= 26 && m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(ctx, k), null, null);
+        JSObject r = new JSObject();
+        r.put("value", ok);
+        call.resolve(r);
     }
 }

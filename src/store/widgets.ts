@@ -9,6 +9,8 @@ import { templateSummary, today } from '../lib/programs';
 import { dayKey } from '../lib/streak';
 import { queueGo } from '../ui/incoming';
 import { effectiveTargets, getFood, subscribeFood } from './food';
+import { getWater, getWaterGoal, subscribeWater, waterOn } from './daily';
+import { isTrainingDay, waterTarget } from '../lib/daily';
 import { isNative } from './native';
 import { alive, getState, lookupExercise, subscribe } from './store';
 
@@ -22,8 +24,31 @@ interface WidgetData {
   weekTarget: number;
   protein: number;
   proteinTarget: number;
+  kcal: number;
+  kcalTarget: number;
+  water: number;
+  waterTarget: number;
 }
-const AnvilWidget = registerPlugin<{ update(d: WidgetData): Promise<void> }>('AnvilWidget');
+export type WidgetKind = 'today' | 'week' | 'protein' | 'water' | 'calories';
+const AnvilWidget = registerPlugin<{ update(d: WidgetData): Promise<void>; canPin(): Promise<{ value: boolean }>; pin(o: { kind: WidgetKind }): Promise<{ value: boolean }> }>('AnvilWidget');
+
+/** Can the app put a widget on the home screen itself (Android 8+, most launchers)? */
+export async function canPinWidget(): Promise<boolean> {
+  if (!isNative) return false;
+  try {
+    return (await AnvilWidget.canPin()).value;
+  } catch {
+    return false;
+  }
+}
+/** Ask the launcher to add one widget; Android shows its own confirm. */
+export async function pinWidget(kind: WidgetKind): Promise<boolean> {
+  try {
+    return (await AnvilWidget.pin({ kind })).value;
+  } catch {
+    return false;
+  }
+}
 
 function snapshot(): WidgetData {
   const s = getState();
@@ -32,7 +57,9 @@ function snapshot(): WidgetData {
   const td = today(s.settings.schedule, templates, s.workouts, now);
   const t = td.kind === 'train' ? templates.find((x) => x.id === td.templateId) : undefined;
   const streak = weekStreak(s.workouts, s.settings.weeklyTarget, now.getTime());
-  const food = dayTotals(getFood(), dayKey(now));
+  const day = dayKey(now);
+  const food = dayTotals(getFood(), day);
+  const wGoal = getWaterGoal() ?? waterTarget(s.profile, isTrainingDay(s.settings.schedule, templates, s.workouts, s.active, day));
   const goal = effectiveTargets(s.profile);
   let label = 'TODAY';
   let title = 'Open ANVIL';
@@ -65,6 +92,10 @@ function snapshot(): WidgetData {
     weekTarget: s.settings.weeklyTarget,
     protein: Math.round(food.protein),
     proteinTarget: goal.protein ?? 0,
+    kcal: Math.round(food.kcal),
+    kcalTarget: goal.kcal ?? 0,
+    water: Math.round(waterOn(getWater(), day)),
+    waterTarget: Math.round(wGoal),
   };
 }
 
@@ -86,6 +117,7 @@ function push() {
 if (isNative && typeof window !== 'undefined') {
   subscribe(push);
   subscribeFood(push);
+  subscribeWater(push);
   push();
   // a new day changes "today": refresh when the app comes back to the front
   void import('@capacitor/app').then(({ App }) => {

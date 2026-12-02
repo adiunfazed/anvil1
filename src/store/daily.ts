@@ -49,6 +49,7 @@ function makeLog<T extends { id: string }>(name: string, clean: (x: any) => T | 
   }
   return {
     get: () => items,
+    subscribe: (l: () => void) => (ls.add(l), () => void ls.delete(l)),
     use: () =>
       useSyncExternalStore(
         (l) => (ls.add(l), () => ls.delete(l)),
@@ -81,6 +82,7 @@ const water = makeLog<WaterDay>(
 );
 export const useWater = water.use;
 export const getWater = water.get;
+export const subscribeWater = water.subscribe;
 export const importWater = water.importAll;
 export const waterOn = (days: WaterDay[], date: string) => days.find((d) => d.date === date)?.ml ?? 0;
 /** Add (or with a negative amount, take away) water for a day. Never below 0 or above 10 L. */

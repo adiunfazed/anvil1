@@ -43,6 +43,14 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_protein_info" />
         </receiver>
+        <receiver android:name=".Widgets$WaterWidget" android:exported="false" android:label="ANVIL Water">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_water_info" />
+        </receiver>
+        <receiver android:name=".Widgets$CaloriesWidget" android:exported="false" android:label="ANVIL Calories">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_calories_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

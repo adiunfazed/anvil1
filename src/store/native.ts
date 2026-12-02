@@ -37,17 +37,35 @@ let socialReady: Promise<void> | null = null;
 /** Returns a Google ID token from the phone's account picker, or null if the user backed out. */
 export async function nativeGoogleIdToken(): Promise<string | null> {
   const clientId = env.VITE_GOOGLE_WEB_CLIENT_ID;
-  if (!clientId) throw new Error('Google sign-in is not set up in this app build yet. Use email for now.');
+  if (!clientId) throw new Error('Google sign-in isn’t set up in this app build: the VITE_GOOGLE_WEB_CLIENT_ID GitHub secret is missing. Use email for now.');
   const { SocialLogin } = await import('@capgo/capacitor-social-login');
-  socialReady ??= SocialLogin.initialize({ google: { webClientId: clientId } });
-  await socialReady;
+  // stock BridgeActivity: no custom scopes (email and profile come by default; passing any
+  // scopes makes Android reject the login) and skip the extra authorise step, which can hang
+  socialReady ??= SocialLogin.initialize({ google: { webClientId: clientId, skipAuthOnlyAuthorizationAfterSignIn: true } as any });
   try {
-    const r: any = await SocialLogin.login({ provider: 'google', options: { scopes: ['email', 'profile'] } as any });
-    return r?.result?.idToken ?? null;
-  } catch (e: any) {
-    if (/cancel/i.test(String(e?.message ?? e))) return null;
+    await socialReady;
+  } catch (e) {
+    socialReady = null;
     throw e;
   }
+  try {
+    const r: any = await SocialLogin.login({ provider: 'google', options: {} as any });
+    const token = r?.result?.idToken ?? null;
+    if (!token) throw new Error('Google didn’t return a sign-in token. Try again.');
+    return token;
+  } catch (e: any) {
+    const m = String(e?.message ?? e);
+    if (/cancel/i.test(m) && !/28444|developer console/i.test(m)) return null;
+    throw new Error(nativeGoogleError(m));
+  }
+}
+
+/** Plain words for Android's Google sign-in errors. */
+export function nativeGoogleError(m: string): string {
+  if (/28444|developer console|\b10\b|DEVELOPER_ERROR/i.test(m)) return 'Google sign-in isn’t linked to this app yet. In Firebase, add the app’s SHA-1 and SHA-256 fingerprints (PUBLISH.md, step 2), wait 5 minutes, then try again.';
+  if (/no credential|NoCredential/i.test(m)) return 'No Google account on this phone. Add one in Settings → Accounts, or sign in with email.';
+  if (/network|timeout|offline/i.test(m)) return 'No connection. Try again when you’re online.';
+  return `Google sign-in failed: ${m.slice(0, 140)}`;
 }
 
 export async function nativeGoogleSignOut(): Promise<void> {

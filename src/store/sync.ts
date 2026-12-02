@@ -232,7 +232,14 @@ export async function signInGoogle(): Promise<void> {
     // the Android app: the phone's own Google account picker, then Firebase with that token
     const token = await nativeGoogleIdToken();
     if (!token) return;
-    await f.auth.signInWithCredential(f.a, f.auth.GoogleAuthProvider.credential(token));
+    try {
+      await f.auth.signInWithCredential(f.a, f.auth.GoogleAuthProvider.credential(token));
+    } catch (e: any) {
+      const c = String(e?.code ?? '');
+      if (c.includes('invalid-credential') || c.includes('invalid-idp-response'))
+        throw Object.assign(new Error('Firebase rejected the Google sign-in. The VITE_GOOGLE_WEB_CLIENT_ID GitHub secret must be the Web client ID from this same Firebase project (Authentication → Sign-in method → Google → Web SDK configuration).'), { code: 'native-google' });
+      throw e;
+    }
     return;
   }
   const provider = new f.auth.GoogleAuthProvider();

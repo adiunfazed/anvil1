@@ -7,4 +7,6 @@
     <string name="widget_today_desc">Today\'s workout with a Start button</string>
     <string name="widget_week_desc">Sessions this week</string>
     <string name="widget_protein_desc">Protein today</string>
+    <string name="widget_water_desc">Water today</string>
+    <string name="widget_calories_desc">Calories left today</string>
 </resources>

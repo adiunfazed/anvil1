@@ -9,6 +9,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.12.0',
+    points: [
+      { title: 'Google sign-in fixed', text: 'Sign in with Google now works in the Android app, using your phone’s own account picker.' },
+      { title: 'Add widgets from the app', text: 'You → Home-screen widgets: pick one and tap Add to put it on your home screen.' },
+      { title: 'Two new widgets', text: 'Calories left today and Water, alongside Today, This week and Protein.' },
+    ],
+  },
+  {
     version: '6.11.0',
     points: [
       { title: 'Muscle map', text: 'Tap This week on Train to see which muscles you trained, front and back.' },

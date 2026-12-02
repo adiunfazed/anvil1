@@ -14,7 +14,7 @@ import android.graphics.RectF;
 import android.net.Uri;
 import android.widget.RemoteViews;
 
-/** ANVIL's three home-screen widgets: Today, This week and Protein. */
+/** ANVIL's home-screen widgets: Today, This week, Protein, Water and Calories. */
 public final class Widgets {
 
     private Widgets() {}
@@ -22,6 +22,7 @@ public final class Widgets {
     static final int HEAT = 0xFFFF6324;
     static final int TRACK = 0xFF38383A;
     static final int FOOD = 0xFF30D158;
+    static final int WATER = 0xFF0A84FF;
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(AnvilWidgetPlugin.PREFS, Context.MODE_PRIVATE);
@@ -39,6 +40,8 @@ public final class Widgets {
         update(c, m, m.getAppWidgetIds(new ComponentName(c, TodayWidget.class)), 0);
         update(c, m, m.getAppWidgetIds(new ComponentName(c, WeekWidget.class)), 1);
         update(c, m, m.getAppWidgetIds(new ComponentName(c, ProteinWidget.class)), 2);
+        update(c, m, m.getAppWidgetIds(new ComponentName(c, WaterWidget.class)), 3);
+        update(c, m, m.getAppWidgetIds(new ComponentName(c, CaloriesWidget.class)), 4);
     }
 
     static void update(Context c, AppWidgetManager m, int[] ids, int kind) {
@@ -61,6 +64,22 @@ public final class Widgets {
             v.setImageViewBitmap(R.id.w_ring, ring(Math.min(1f, done / (float) target), HEAT));
             v.setTextViewText(R.id.w_count, done + "/" + target);
             v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 42));
+        } else if (kind == 3) {
+            int ml = p.getInt("water", 0);
+            int t = p.getInt("waterTarget", 0);
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_water);
+            v.setTextViewText(R.id.w_water, litres(ml));
+            v.setTextViewText(R.id.w_water_of, t > 0 ? " / " + litres(t) + " L" : " L");
+            v.setProgressBar(R.id.w_bar, 100, t > 0 ? Math.min(100, Math.round(ml * 100f / t)) : 0, false);
+            v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 44));
+        } else if (kind == 4) {
+            int k = p.getInt("kcal", 0);
+            int t = p.getInt("kcalTarget", 0);
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_calories);
+            v.setImageViewBitmap(R.id.w_ring, ring(t > 0 ? Math.min(1f, k / (float) t) : 0f, FOOD));
+            v.setTextViewText(R.id.w_count, t > 0 ? String.valueOf(Math.max(0, t - k)) : String.valueOf(k));
+            v.setTextViewText(R.id.w_unit, t > 0 ? (k > t ? "over" : "kcal left") : "kcal");
+            v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 45));
         } else {
             int g = p.getInt("protein", 0);
             int t = p.getInt("proteinTarget", 0);
@@ -71,6 +90,11 @@ public final class Widgets {
             v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 43));
         }
         for (int id : ids) m.updateAppWidget(id, v);
+    }
+
+    static String litres(int ml) {
+        float l = ml / 1000f;
+        return (Math.round(l * 10) % 10 == 0) ? String.valueOf(Math.round(l)) : String.format(java.util.Locale.US, "%.1f", l);
     }
 
     /** A progress ring as a bitmap (widgets can't draw arcs themselves). */
@@ -103,6 +127,20 @@ public final class Widgets {
         @Override
         public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
             update(c, m, ids, 1);
+        }
+    }
+
+    public static class WaterWidget extends AppWidgetProvider {
+        @Override
+        public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+            update(c, m, ids, 3);
+        }
+    }
+
+    public static class CaloriesWidget extends AppWidgetProvider {
+        @Override
+        public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+            update(c, m, ids, 4);
         }
     }
 
