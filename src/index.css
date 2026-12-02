@@ -538,3 +538,59 @@ button:active:not(:disabled),
     transition: none;
   }
 }
+
+/* rings draw themselves in when they appear */
+.ring-in {
+  animation: ring-in 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ring-in {
+  from {
+    stroke-dasharray: 0 1000;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring-in {
+    animation: none;
+  }
+}
+
+/* ticking a set: the box squeezes, pops and sends out one soft ring in the theme colour */
+.tick-on {
+  animation: tick-pop 440ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.tick-on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: tick-ring 560ms ease-out forwards;
+}
+.btn.tick-on {
+  position: relative;
+}
+@keyframes tick-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  45% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes tick-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgb(var(--heat) / 0.55), 0 0 18px 2px rgb(var(--heat) / 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgb(var(--heat) / 0), 0 0 18px 2px rgb(var(--heat) / 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tick-on,
+  .tick-on::after {
+    animation: none;
+  }
+}

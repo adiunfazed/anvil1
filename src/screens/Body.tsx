@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Lock, Plus, ScanLine, Trash2, Columns2 } from 'lucide-react';
+import { Camera, Lock, Plus, ScanLine, Trash2, Columns2, ChevronsLeftRight } from 'lucide-react';
 import { dayKey } from '../lib/history';
 import type { BodyEntry } from '../lib/types';
 import { fromLen, lenUnit, MEASURES, measureChange, measureLog, toLen, type MeasureKey } from '../lib/measures';
@@ -356,7 +356,7 @@ function Photos() {
         {view && urls[view.id] && !cmp && !choosing && <img src={urls[view.id]} alt="" className="w-full rounded-ctl" />}
         {view && !cmp && !choosing && photos.length > 1 && (
           <Button className="w-full mt-3" onClick={() => setChoosing(true)}>
-            <Columns2 size={17} /> Compare side by side
+            <Columns2 size={17} /> Compare
           </Button>
         )}
         {view && choosing && (
@@ -376,16 +376,11 @@ function Photos() {
         )}
         {view && cmp && (
           <>
-            <div className="grid grid-cols-2 gap-2">
-              {[cmp, view]
-                .sort((a, b) => a.date.localeCompare(b.date))
-                .map((p) => (
-                  <figure key={p.id}>
-                    {urls[p.id] && <img src={urls[p.id]} alt={`Progress photo ${p.date}`} className="w-full aspect-[3/4] object-cover rounded-[12px]" />}
-                    <figcaption className="text-[12px] text-muted mt-1.5 text-center">{new Date(p.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</figcaption>
-                  </figure>
-                ))}
-            </div>
+            {(() => {
+              const [a, b] = [cmp, view].sort((x, y) => x.date.localeCompare(y.date));
+              const d = (p: Photo) => new Date(p.date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+              return urls[a.id] && urls[b.id] ? <CompareSlider before={urls[a.id]} after={urls[b.id]} beforeLabel={d(a)} afterLabel={d(b)} /> : null;
+            })()}
             <Button kind="ghost" className="w-full mt-2" onClick={() => setCmp(null)}>
               Done comparing
             </Button>
@@ -405,5 +400,42 @@ function Photos() {
         }}
       />
     </section>
+  );
+}
+
+/** Drag the line to wipe between an older and a newer photo. Older on the left. */
+function CompareSlider({ before, after, beforeLabel, afterLabel }: { before: string; after: string; beforeLabel: string; afterLabel: string }) {
+  const [pos, setPos] = useState(50);
+  const box = useRef<HTMLDivElement>(null);
+  const move = (x: number) => {
+    const r = box.current?.getBoundingClientRect();
+    if (r) setPos(Math.min(100, Math.max(0, ((x - r.left) / r.width) * 100)));
+  };
+  return (
+    <div>
+      <div
+        ref={box}
+        className="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-sunk select-none touch-none cursor-ew-resize"
+        onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), move(e.clientX))}
+        onPointerMove={(e) => e.buttons && move(e.clientX)}
+        role="slider"
+        aria-label="Compare photos"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pos)}
+        tabIndex={0}
+        onKeyDown={(e) => (e.key === 'ArrowLeft' ? setPos((p) => Math.max(0, p - 5)) : e.key === 'ArrowRight' ? setPos((p) => Math.min(100, p + 5)) : null)}
+      >
+        <img src={after} alt={`Newer photo, ${afterLabel}`} className="absolute inset-0 w-full h-full object-cover" draggable={false} />
+        <img src={before} alt={`Older photo, ${beforeLabel}`} className="absolute inset-0 w-full h-full object-cover" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} draggable={false} />
+        <div className="absolute inset-y-0 w-[2px] -ml-px bg-white shadow-[0_0_8px_rgb(0_0_0/0.4)]" style={{ left: `${pos}%` }} />
+        <div className="absolute top-1/2 w-10 h-10 -ml-5 -mt-5 rounded-full bg-white text-black flex items-center justify-center shadow-lg" style={{ left: `${pos}%` }} aria-hidden>
+          <ChevronsLeftRight size={20} strokeWidth={2.4} />
+        </div>
+        <span className="absolute left-2 top-2 text-[11px] font-semibold px-2 py-1 rounded-full bg-black/55 text-white">{beforeLabel}</span>
+        <span className="absolute right-2 top-2 text-[11px] font-semibold px-2 py-1 rounded-full bg-black/55 text-white">{afterLabel}</span>
+      </div>
+      <p className="text-[12px] text-dim text-center mt-2">Drag to compare</p>
+    </div>
   );
 }

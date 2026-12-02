@@ -1,0 +1,115 @@
+package in.anvilapp.app;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.net.Uri;
+import android.widget.RemoteViews;
+
+/** ANVIL's three home-screen widgets: Today, This week and Protein. */
+public final class Widgets {
+
+    private Widgets() {}
+
+    static final int HEAT = 0xFFFF6324;
+    static final int TRACK = 0xFF38383A;
+    static final int FOOD = 0xFF30D158;
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences(AnvilWidgetPlugin.PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Opens the app; anvil://start also opens today's workout. */
+    static PendingIntent open(Context c, String path, int code) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("anvil://" + path), c, MainActivity.class);
+        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    static void refreshAll(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        update(c, m, m.getAppWidgetIds(new ComponentName(c, TodayWidget.class)), 0);
+        update(c, m, m.getAppWidgetIds(new ComponentName(c, WeekWidget.class)), 1);
+        update(c, m, m.getAppWidgetIds(new ComponentName(c, ProteinWidget.class)), 2);
+    }
+
+    static void update(Context c, AppWidgetManager m, int[] ids, int kind) {
+        if (ids == null || ids.length == 0) return;
+        SharedPreferences p = prefs(c);
+        RemoteViews v;
+        if (kind == 0) {
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_today);
+            v.setTextViewText(R.id.w_label, p.getString("label", "TODAY"));
+            v.setTextViewText(R.id.w_streak, p.getString("streak", ""));
+            v.setTextViewText(R.id.w_title, p.getString("title", "Open ANVIL"));
+            v.setTextViewText(R.id.w_sub, p.getString("sub", "Your training, one tap away"));
+            v.setTextViewText(R.id.w_start, p.getString("action", "Open"));
+            v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 40));
+            v.setOnClickPendingIntent(R.id.w_start, open(c, "start", 41));
+        } else if (kind == 1) {
+            int done = p.getInt("weekDone", 0);
+            int target = Math.max(1, p.getInt("weekTarget", 3));
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_week);
+            v.setImageViewBitmap(R.id.w_ring, ring(Math.min(1f, done / (float) target), HEAT));
+            v.setTextViewText(R.id.w_count, done + "/" + target);
+            v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 42));
+        } else {
+            int g = p.getInt("protein", 0);
+            int t = p.getInt("proteinTarget", 0);
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_protein);
+            v.setTextViewText(R.id.w_protein, String.valueOf(g));
+            v.setTextViewText(R.id.w_protein_of, t > 0 ? " / " + t + " g" : " g");
+            v.setProgressBar(R.id.w_bar, 100, t > 0 ? Math.min(100, Math.round(g * 100f / t)) : 0, false);
+            v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 43));
+        }
+        for (int id : ids) m.updateAppWidget(id, v);
+    }
+
+    /** A progress ring as a bitmap (widgets can't draw arcs themselves). */
+    static Bitmap ring(float frac, int color) {
+        int s = 240;
+        Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pt.setStyle(Paint.Style.STROKE);
+        pt.setStrokeWidth(26f);
+        pt.setStrokeCap(Paint.Cap.ROUND);
+        RectF r = new RectF(20, 20, s - 20, s - 20);
+        pt.setColor(TRACK);
+        cv.drawArc(r, 0, 360, false, pt);
+        if (frac > 0) {
+            pt.setColor(color);
+            cv.drawArc(r, -90, Math.max(4f, 360f * frac), false, pt);
+        }
+        return b;
+    }
+
+    public static class TodayWidget extends AppWidgetProvider {
+        @Override
+        public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+            update(c, m, ids, 0);
+        }
+    }
+
+    public static class WeekWidget extends AppWidgetProvider {
+        @Override
+        public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+            update(c, m, ids, 1);
+        }
+    }
+
+    public static class ProteinWidget extends AppWidgetProvider {
+        @Override
+        public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+            update(c, m, ids, 2);
+        }
+    }
+}

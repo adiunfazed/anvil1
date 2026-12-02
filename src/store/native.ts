@@ -106,6 +106,23 @@ export async function nativeScheduleReminders(o: { on: boolean; time: string; da
   if (list.length) await LocalNotifications.schedule({ notifications: list });
 }
 
+/**
+ * The weekly recap notification: this Sunday at 7 pm, with the week so far. Replaced each time
+ * training changes. Never asks for permission itself (reminders do); does nothing without it.
+ */
+const RECAP_ID = 7290;
+export async function nativeScheduleRecap(r: { at: Date; body: string } | null): Promise<void> {
+  if (!isNative) return;
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
+  await LocalNotifications.cancel({ notifications: [{ id: RECAP_ID }] }).catch(() => {});
+  if (!r || r.at.getTime() <= Date.now() + 60000) return;
+  await LocalNotifications.createChannel({ id: 'reminders', name: 'Training reminders', importance: 4, vibration: true }).catch(() => {});
+  await LocalNotifications.schedule({
+    notifications: [{ id: RECAP_ID, channelId: 'reminders', title: 'Your week is in', body: r.body, schedule: { at: r.at, allowWhileIdle: true }, smallIcon: 'ic_stat_anvil', iconColor: '#FF5B1F' }],
+  });
+}
+
 /** Tapping a reminder opens today's workout. */
 export function onReminderTap(go: (where: string) => void): void {
   if (!isNative) return;

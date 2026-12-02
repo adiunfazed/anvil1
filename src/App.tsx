@@ -17,7 +17,9 @@ import { WorkoutsTab } from './screens/Workouts';
 import { YouTab } from './screens/You';
 import { Celebration, Runner } from './screens/Runner';
 import { RankUpOverlay } from './ui/Celebrate';
+import './store/widgets';
 import { WhatsNew } from './ui/WhatsNew';
+import { Recap } from './ui/Recap';
 import { Summary } from './screens/Summary';
 import { Builder } from './screens/Builder';
 import { ExerciseSheet } from './screens/ExerciseSheet';
@@ -161,6 +163,7 @@ function Shell() {
       <SharedWorkoutSheet />
       <Tour />
       <WhatsNew />
+      <Recap />
       <QuestWatcher />
       {isNative ? <ApkUpdate /> : <UpdateBanner />}
       <Toaster />

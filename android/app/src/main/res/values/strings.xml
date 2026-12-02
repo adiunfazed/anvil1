@@ -4,4 +4,7 @@
     <string name="title_activity_main">ANVIL</string>
     <string name="package_name">in.anvilapp.app</string>
     <string name="custom_url_scheme">in.anvilapp.app</string>
+    <string name="widget_today_desc">Today\'s workout with a Start button</string>
+    <string name="widget_week_desc">Sessions this week</string>
+    <string name="widget_protein_desc">Protein today</string>
 </resources>

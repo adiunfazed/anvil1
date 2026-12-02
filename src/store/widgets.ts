@@ -1,0 +1,100 @@
+/**
+ * Feeds the Android home-screen widgets (Today, This week, Protein) whenever training or food
+ * changes, and opens today's workout when the widget's button is tapped. No-op on the web.
+ */
+import { registerPlugin } from '@capacitor/core';
+import { sessionsInWeek, weekStreak } from '../lib/history';
+import { dayTotals } from '../lib/nutrition';
+import { templateSummary, today } from '../lib/programs';
+import { dayKey } from '../lib/streak';
+import { queueGo } from '../ui/incoming';
+import { effectiveTargets, getFood, subscribeFood } from './food';
+import { isNative } from './native';
+import { alive, getState, lookupExercise, subscribe } from './store';
+
+interface WidgetData {
+  label: string;
+  title: string;
+  sub: string;
+  action: string;
+  streak: string;
+  weekDone: number;
+  weekTarget: number;
+  protein: number;
+  proteinTarget: number;
+}
+const AnvilWidget = registerPlugin<{ update(d: WidgetData): Promise<void> }>('AnvilWidget');
+
+function snapshot(): WidgetData {
+  const s = getState();
+  const now = new Date();
+  const templates = alive(s.templates);
+  const td = today(s.settings.schedule, templates, s.workouts, now);
+  const t = td.kind === 'train' ? templates.find((x) => x.id === td.templateId) : undefined;
+  const streak = weekStreak(s.workouts, s.settings.weeklyTarget, now.getTime());
+  const food = dayTotals(getFood(), dayKey(now));
+  const goal = effectiveTargets(s.profile);
+  let label = 'TODAY';
+  let title = 'Open ANVIL';
+  let sub = 'Start a workout or log your food';
+  let action = 'Start workout';
+  if (s.active) {
+    title = s.active.name;
+    sub = 'In progress';
+    action = 'Resume';
+  } else if (t) {
+    const sum = templateSummary(t, lookupExercise);
+    title = t.name;
+    sub = `${t.items.length} exercises · ${sum.sets} sets · ${sum.minutes} min`;
+    if (td.kind === 'train' && td.doneToday) {
+      label = 'DONE TODAY';
+      action = 'Train again';
+    }
+  } else if (td.kind === 'rest') {
+    title = 'Rest day';
+    sub = 'Recovery is when you get stronger';
+    action = 'Open';
+  }
+  return {
+    label,
+    title,
+    sub,
+    action,
+    streak: streak > 1 ? `${streak} weeks in a row` : '',
+    weekDone: sessionsInWeek(s.workouts, now.getTime()).length,
+    weekTarget: s.settings.weeklyTarget,
+    protein: Math.round(food.protein),
+    proteinTarget: goal.protein ?? 0,
+  };
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+let last = '';
+function push() {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    try {
+      const d = snapshot();
+      const k = JSON.stringify(d);
+      if (k === last) return;
+      last = k;
+      void AnvilWidget.update(d).catch(() => {});
+    } catch {}
+  }, 1500);
+}
+
+if (isNative && typeof window !== 'undefined') {
+  subscribe(push);
+  subscribeFood(push);
+  push();
+  // a new day changes "today": refresh when the app comes back to the front
+  void import('@capacitor/app').then(({ App }) => {
+    App.addListener('resume', () => ((last = ''), push()));
+    // the widget's button: anvil://start opens today's workout
+    const handle = (url?: string | null) => {
+      if (url && /^anvil:\/\/start/.test(url)) queueGo('start');
+    };
+    App.addListener('appUrlOpen', (e) => handle(e.url));
+    void App.getLaunchUrl().then((r) => handle(r?.url));
+  });
+}

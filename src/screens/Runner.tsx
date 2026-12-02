@@ -431,8 +431,11 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
   const showSug = sug && !dismissSug && !it.sets.some((s) => s.done) && it.sets.some((s) => !s.done && !s.warmup && s.weight !== null && Math.abs(s.weight - sug.fromKg) < 0.01);
   const isTime = it.mode === 'time';
   let wi = 0;
+  // only the set just ticked animates (not every done set when the screen opens)
+  const [justTicked, setJustTicked] = useState<string | null>(null);
 
   const onTick = (s: LoggedSet) => {
+    if (!s.done) setJustTicked(s.uid);
     if (!s.done) {
       const needsWeight = s.weight === null && ex?.equipment !== 'bodyweight';
       if (needsWeight) return setKeypad({ itemUid: it.uid, setUid: s.uid, field: 'weight' });
@@ -571,7 +574,7 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
                   onClick={() => (timed ? (play('select'), setTiming(timing === s.uid ? null : s.uid)) : onTick(s))}
                   aria-label={s.done ? `Undo set ${n}` : timed ? `Start ${s.reps} second timer for set ${n}` : `Log set ${n}`}
                   aria-pressed={s.done}
-                  className={cx('btn h-11 rounded-[12px] flex items-center justify-center', live ? 'bg-gold text-on-gold' : s.done ? 'btn-primary' : timed && timing === s.uid ? 'bg-accent/15 text-accent-ink' : 'border border-rule-strong text-dim')}
+                  className={cx('btn h-11 rounded-[12px] flex items-center justify-center', live ? 'bg-gold text-on-gold' : s.done ? 'btn-primary' : timed && timing, s.done && justTicked === s.uid && 'tick-on' === s.uid ? 'bg-accent/15 text-accent-ink' : 'border border-rule-strong text-dim')}
                 >
                   <span key={String(s.done) + String(!!live)} className={s.done ? 'pop' : ''}>
                     {live ? <Trophy size={18} strokeWidth={2.4} /> : timed ? <Play size={17} fill="currentColor" className="translate-x-px" /> : <Check size={19} strokeWidth={3} />}
@@ -1287,7 +1290,7 @@ function PlateSheet({ open, onOpenChange, kg, unit }: { open: boolean; onOpenCha
         {r.perSide.map((p, i) => {
           const h = 40 + Math.min(1, p / st.plates[0]) * 50;
           return (
-            <div key={i} className="w-[26px] rounded-[6px] bg-accent text-on-accent flex items-center justify-center text-[11px] font-bold num [writing-mode:vertical-rl]" style={{ height: h }}>
+            <div key={i} className="w-[26px] rounded-[6px] flex items-center justify-center text-[11px] font-bold num [writing-mode:vertical-rl] shadow-[inset_0_0.5px_0_rgb(255_255_255/0.25)]" style={{ height: h, ...plateColour(p, unit) }}>
               {trim(p)}
             </div>
           );
@@ -1302,6 +1305,18 @@ function PlateSheet({ open, onOpenChange, kg, unit }: { open: boolean; onOpenCha
       <p className="text-[13px] text-dim text-center mt-4">Set your bar and plates in You, under Settings.</p>
     </Sheet>
   );
+}
+
+/** Competition plate colours (kg): 25 red, 20 blue, 15 yellow, 10 green, 5 white; small plates dark. */
+function plateColour(p: number, unit: Unit): { background: string; color: string } {
+  const kg = unit === 'kg' ? p : p * 0.4536;
+  const near = (x: number) => Math.abs(kg - x) < 0.6;
+  if (near(25)) return { background: '#E5372C', color: '#fff' };
+  if (near(20)) return { background: '#1F6FE0', color: '#fff' };
+  if (near(15)) return { background: '#F2C230', color: '#1a1404' };
+  if (near(10)) return { background: '#2DB55D', color: '#fff' };
+  if (near(5)) return { background: '#F2F2F4', color: '#111' };
+  return { background: '#4A4A4E', color: '#fff' };
 }
 
 // ---------- finishing ----------

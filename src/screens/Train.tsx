@@ -1,4 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { heatLevel, MAP_GROUPS, setsPerGroup, trainNext } from '../lib/muscleMap';
+import { BodyMap } from '../ui/BodyMap';
+import { useCountUp } from '../ui/countUp';
 import { Accessibility, CalendarDays, Check, ChevronRight, Footprints, Moon, Play, Plus, Repeat2, ScanLine, Target } from 'lucide-react';
 import { sessionsInWeek, workoutSets, workoutVolume, weekStreak } from '../lib/history';
 import { DAY_SHORT, mondayIndex, templateSummary, today } from '../lib/programs';
@@ -6,7 +9,7 @@ import { startWorkout } from '../lib/session';
 import { qualifies } from '../lib/streak';
 import { useStretches } from '../store/recovery';
 import { todayKey } from '../ui/useToday';
-import type { Template } from '../lib/types';
+import type { Template, Workout } from '../lib/types';
 import { fmtDuration, fmtVolume } from '../lib/units';
 import { alive, getState, lookupExercise, setActive, useStore } from '../store/store';
 import { useNow } from '../store/rest';
@@ -237,29 +240,34 @@ function ThisWeek() {
   const trained = new Set(week.map((w) => mondayIndex(new Date(w.startedAt))));
   const todayIdx = mondayIndex(now);
   const target = s.settings.weeklyTarget;
+  const nSets = Math.round(useCountUp(sets));
+  const nVol = useCountUp(vol);
+  const nWeek = Math.round(useCountUp(week.length, 600));
+  const [map, setMap] = useState(false);
   return (
     <section className="mt-8">
       <H2 right={streak > 1 ? <span className="text-[14px] font-semibold text-accent-ink num">{streak} weeks in a row</span> : undefined}>This week</H2>
       <Card className="p-4">
-        <div className="flex items-center gap-4">
+        <button onClick={() => (play('select'), setMap(true))} aria-label="Muscles trained this week" className="w-full flex items-center gap-4 text-left">
           <SquareRing frac={week.length / target} size={96} stroke={9} radius={24}>
-            <span className="strong text-[22px] text-ink num">{week.length}</span>
+            <span className="strong text-[22px] text-ink num">{nWeek}</span>
             <span className="text-[12px] font-semibold text-muted -mt-0.5">of {target}</span>
           </SquareRing>
           <div className="flex-1 grid grid-cols-2 gap-3">
             <div>
-              <div className="strong text-[20px] text-ink num">{sets}</div>
+              <div className="strong text-[20px] text-ink num">{nSets}</div>
               <div className="text-[13px] text-muted mt-1">sets</div>
             </div>
             <div>
               <div className="strong text-[20px] text-ink num">
-                {fmtVolume(vol, unit)}
+                {fmtVolume(nVol, unit)}
                 <span className="text-[15px] text-muted ml-0.5">{unit}</span>
               </div>
               <div className="text-[13px] text-muted mt-1">lifted</div>
             </div>
           </div>
-        </div>
+          <ChevronRight size={18} className="text-dim shrink-0 -mr-1" />
+        </button>
         <div className="mt-5 grid grid-cols-7 gap-1.5">
           {DAY_SHORT.map((d, i) => {
             const hasSplit = s.settings.schedule.week.some(Boolean);
@@ -278,7 +286,43 @@ function ThisWeek() {
           })}
         </div>
       </Card>
+      <MuscleSheet open={map} onOpenChange={setMap} week={week} />
     </section>
+  );
+}
+
+/** Which muscle groups this week's sets went to, on a front and back figure. */
+function MuscleSheet({ open, onOpenChange, week }: { open: boolean; onOpenChange: (v: boolean) => void; week: Workout[] }) {
+  const target = useStore((s) => s.settings.setsPerMuscleTarget);
+  const sets = useMemo(() => setsPerGroup(week), [week]);
+  const next = trainNext(sets);
+  const rows = MAP_GROUPS.filter((g) => (sets.get(g) ?? 0) > 0).sort((a, b) => (sets.get(b) ?? 0) - (sets.get(a) ?? 0));
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="Muscles this week">
+      <BodyMap sets={sets} target={target} />
+      {rows.length === 0 ? (
+        <p className="text-[15px] text-muted text-center mt-4">Log a workout and the muscles you train light up here.</p>
+      ) : (
+        <>
+          {next && (
+            <p className="text-[14px] text-muted mt-4 text-center">
+              Least trained: <span className="font-semibold text-heat">{next}</span>, {sets.get(next) ?? 0} of {target} sets
+            </p>
+          )}
+          <ul className="mt-4 divide-y divide-rule">
+            {rows.map((g) => (
+              <li key={g} className="flex items-center gap-3 py-2.5">
+                <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: ['rgb(var(--rule))', 'rgb(var(--heat) / 0.35)', 'rgb(var(--heat) / 0.65)', 'rgb(var(--heat))'][heatLevel(sets.get(g) ?? 0, target)] }} />
+                <span className="flex-1 text-[15px] text-ink">{g}</span>
+                <span className="text-[14px] text-muted num">
+                  {sets.get(g)} / {target} sets
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Sheet>
   );
 }
 

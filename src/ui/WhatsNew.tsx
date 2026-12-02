@@ -30,6 +30,12 @@ const atLaunch = seen();
 const fresh = !getState().profile.onboarded;
 if (fresh) markVersionSeen();
 
+/** Will the What's new window open this launch (and hasn't been closed yet)? */
+let closedThisLaunch = false;
+export function whatsNewDue(): boolean {
+  return !fresh && !closedThisLaunch && releasesSince(atLaunch ?? '0.0.0', APP_VERSION, cmpVersion).length > 0;
+}
+
 export function WhatsNew() {
   const active = useStore((s) => s.active);
   const [done, setDone] = useState(false);
@@ -39,6 +45,8 @@ export function WhatsNew() {
   const close = () => {
     markVersionSeen();
     setDone(true);
+    closedThisLaunch = true;
+    window.dispatchEvent(new Event('anvil:whatsnew-closed'));
   };
   if (!list.length) return null;
   return (

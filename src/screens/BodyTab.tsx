@@ -2,6 +2,8 @@
  * Body: today's food, water and sleep, and bodyweight, measurements and photos. Food logging (search, saved meals, recent meals,
  * photo scan, manual entry) lives here; Spotr is the coach.
  */
+import { last7 } from '../lib/trend';
+import { Spark } from '../ui/Spark';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, ChevronRight, Droplet, Image as ImageIcon, Minus, Moon, PencilLine, Plus, ScanLine, Star, Sun, Utensils } from 'lucide-react';
 import { dayTotals, dayGoal, KCAL_BAND, type FoodEntry } from '../lib/nutrition';
@@ -65,6 +67,7 @@ function FoodCard({ today }: { today: string }) {
   const tg = useTargets(profile);
   const goal = dayGoal(entries, today, { kcal: tg.kcal, protein: tg.protein });
   const t = dayTotals(entries, today);
+  const kTrend = useMemo(() => last7(today, (d) => dayTotals(entries, d).kcal), [entries, today]);
   const meals = entries.filter((e) => e.date === today).sort((a, b) => a.at - b.at);
   const over = !!goal.kcal && t.kcal > goal.kcal * (1 + KCAL_BAND);
   return (
@@ -77,9 +80,12 @@ function FoodCard({ today }: { today: string }) {
           Details <ChevronRight size={15} />
         </span>
       </button>
-      <div className="mt-2 flex items-baseline gap-1.5 num">
-        <span className="display-num text-[34px] leading-none text-ink">{en(t.kcal)}</span>
-        <span className="text-[14px] text-muted">{goal.kcal ? `/ ${en(goal.kcal)} kcal` : 'kcal'}</span>
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="flex items-baseline gap-1.5 num">
+          <span className="display-num text-[34px] leading-none text-ink">{en(t.kcal)}</span>
+          <span className="text-[14px] text-muted">{goal.kcal ? `/ ${en(goal.kcal)} kcal` : 'kcal'}</span>
+        </div>
+        {kTrend.days >= 3 && <Spark values={kTrend.values} kind="line" tone="food" label={`Calories, last 7 days, average ${en(Math.round(kTrend.avg))} kcal`} />}
       </div>
       {goal.kcal ? <Track frac={t.kcal / goal.kcal} tone={over ? 'danger' : 'food'} className="mt-3" /> : null}
       <div className="mt-3.5 flex items-baseline justify-between text-[14px] num">
@@ -179,6 +185,7 @@ const SIZES = [
 
 function WaterCard({ today }: { today: string }) {
   const days = useWater();
+  const wTrend = useMemo(() => last7(today, (d) => waterOn(days, d)), [days, today]);
   const { target, own, training } = useWaterTarget(today);
   const ml = waterOn(days, today);
   const [lastAdd, setLastAdd] = useState<number[]>([]);
@@ -214,9 +221,12 @@ function WaterCard({ today }: { today: string }) {
           <ChevronRight size={14} />
         </button>
       </div>
-      <div className="mt-2 flex items-baseline gap-1.5 num">
-        <span className="display-num text-[34px] leading-none text-ink">{fmtWater(ml)}</span>
-        <span className="text-[14px] text-muted">of {fmtWater(target)}</span>
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="flex items-baseline gap-1.5 num">
+          <span className="display-num text-[34px] leading-none text-ink">{fmtWater(ml)}</span>
+          <span className="text-[14px] text-muted">of {fmtWater(target)}</span>
+        </div>
+        {wTrend.days >= 3 && <Spark values={wTrend.values} kind="bars" tone="water" label={`Water, last 7 days, average ${fmtWater(Math.round(wTrend.avg))}`} />}
       </div>
       <div className="mt-3 flex gap-1" aria-hidden>
         {Array.from({ length: segs }, (_, i) => (

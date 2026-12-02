@@ -48,7 +48,7 @@ export function SquareRing({ frac, size = 132, stroke = 10, radius, track = 'rgb
             strokeLinecap="round"
             pathLength={1000}
             strokeDasharray={`${f * 1000} 1000`}
-            className={className}
+            className={`${className} ring-in`}
             style={{ transition: 'stroke-dasharray 250ms linear' }}
           />
         )}

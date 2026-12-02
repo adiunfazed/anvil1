@@ -9,10 +9,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.11.0',
+    points: [
+      { title: 'Muscle map', text: 'Tap This week on Train to see which muscles you trained, front and back.' },
+      { title: 'Form demos in 3D', text: 'Squat, bench, push-up, curls and more show a looping 3D demo in their exercise page.' },
+      { title: 'Your week, every Sunday', text: 'A short recap of sessions, kg lifted and new records. In the app it arrives as a notification.' },
+      { title: 'Home-screen widgets', text: 'Android: add Today, This week or Protein to your home screen.' },
+    ],
+  },
+  {
     version: '6.10.0',
     points: [
+      { title: 'A livelier week', text: 'Your week’s ring draws in and its numbers count up as you open Today.' },
       { title: 'A new tab bar', text: 'A floating glass bar with a sliding highlight, and page titles that stay in view as you scroll.' },
-      { title: 'What’s new, every update', text: 'This window shows what changed each time ANVIL updates.' },
       { title: 'Your data, your call', text: 'Delete your account and its cloud data any time from You → Your data.' },
       { title: 'Privacy and terms', text: 'Read exactly what’s stored and where, in plain words, from the You tab.' },
     ],

@@ -63,6 +63,10 @@ function saveFood(next: FoodEntry[]) {
   emit();
 }
 
+export function subscribeFood(l: () => void): () => void {
+  fl.add(l);
+  return () => fl.delete(l);
+}
 export function getFood(): FoodEntry[] {
   return food;
 }

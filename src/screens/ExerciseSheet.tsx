@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { GUIDES, guideUrl } from '../lib/guides';
 import { Trophy } from 'lucide-react';
 import { bestSet, exerciseSessions, itemVolume } from '../lib/history';
 import { buildRecords, epley, type Dim } from '../lib/records';
@@ -49,7 +50,8 @@ export function ExerciseSheet() {
           {isTime ? ', timed' : ''}
         </div>
       )}
-      {ex && POSES[ex.id] && (
+      {ex && GUIDES.has(ex.id) && <GuideVideo id={ex.id} name={ex.name} />}
+      {ex && !GUIDES.has(ex.id) && POSES[ex.id] && (
         <div className="mt-4 rounded-[16px] bg-sunk flex justify-center pt-2 px-2">
           <Figure id={ex.id} size={220} animate />
         </div>
@@ -100,6 +102,22 @@ export function ExerciseSheet() {
             {loaded && !isTime && (
               <Segmented value={metric} onChange={setMetric} className="mb-3" options={[{ value: 'e1rm', label: 'Est. 1RM' }, { value: 'best', label: 'Best set' }, { value: 'volume', label: 'Volume' }]} />
             )}
+            {metric === 'e1rm' && loaded && !isTime && pts.length >= 2 && (() => {
+              const first = pts[0];
+              const last = pts[pts.length - 1];
+              const gain = Math.round((last.y - first.y) * 10) / 10;
+              return (
+                <div className="flex items-baseline gap-2 mb-2 num">
+                  <span className="display-num text-[28px] leading-none text-ink">{last.y}</span>
+                  <span className="text-[14px] text-muted">{unit}</span>
+                  {gain > 0 && (
+                    <span className="text-[13px] font-semibold text-food">
+                      +{gain} {unit} since {new Date(first.x).toLocaleDateString('en-GB', { month: 'short', year: new Date(first.x).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })}
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
             <LineChart points={pts} />
             <p className="text-[11px] text-dim mt-2">Gold points are records.{metric === 'e1rm' && loaded ? ' Est. 1RM uses Epley: weight × (1 + reps ÷ 30).' : ''}</p>
           </Card>
@@ -149,5 +167,16 @@ export function ExerciseSheet() {
         </section>
       )}
     </Sheet>
+  );
+}
+
+/** A looping 3D form demo. Hidden if the clip can't load (for example offline on the website). */
+function GuideVideo({ id, name }: { id: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <div className="mt-4 rounded-[16px] bg-black overflow-hidden aspect-square max-w-[360px] mx-auto">
+      <video key={id} src={guideUrl(id)} className="w-full h-full object-cover" autoPlay muted loop playsInline preload="auto" aria-label={`${name}, form demo`} onError={() => setFailed(true)} />
+    </div>
   );
 }
