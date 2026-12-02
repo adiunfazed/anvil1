@@ -61,8 +61,14 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      # GitHub's Ubuntu machines come with the Android SDK installed; just accept its licences
+      - name: Android SDK
         if: steps.exists.outputs.skip == 'false'
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          test -d "$ANDROID_HOME" || { echo "::error::Android SDK not found on this runner"; exit 1; }
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Build the web app
         if: steps.exists.outputs.skip == 'false'
