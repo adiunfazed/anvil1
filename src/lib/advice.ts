@@ -67,7 +67,7 @@ export function profileAdvice(p: Profile, best: BestMap, unit: Unit, setsTarget:
       const ratio = (e.value / p.weightKg).toFixed(2);
       out.push({
         title: `${CATALOGUE_BY_ID.get(id)!.name} vs bodyweight`,
-        text: `Estimated 1-rep max ${fmtWeight(e.value, unit)} ${unit} = ${ratio}× your bodyweight.`,
+        text: `Estimated 1-rep max ${fmtWeight(unit === 'kg' ? Math.round(e.value) : e.value, unit)} ${unit} = ${ratio}× your bodyweight.`,
         basis: `Best set ${fmtWeight(e.weight, unit)} ${unit} × ${e.reps}, bodyweight ${fmtBody(p.weightKg, unit)} ${unit}.`,
       });
     }

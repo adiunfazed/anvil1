@@ -3,7 +3,7 @@ import { CircleUserRound, ClipboardList, PersonStanding, RefreshCw, X } from 'lu
 import { useNow } from './store/rest';
 import { fmtDuration } from './lib/units';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { dismissAppUpdate, isNative, onReminderTap, openExternal, useAppUpdate } from './store/native';
+import { dismissAppUpdate, installUpdate, isNative, onReminderTap, openExternal, useAppUpdate } from './store/native';
 import { queueGo, type Go } from './ui/incoming';
 import { getState, useStore } from './store/store';
 import { Button, cx, toast, Toaster } from './ui/kit';
@@ -290,7 +290,21 @@ function UpdateBanner() {
 /** The Android app: a newer APK is on GitHub. Download opens it; Android asks to install. */
 function ApkUpdate() {
   const u = useAppUpdate();
+  const [pct, setPct] = useState<number | null>(null);
   useEffect(() => onReminderTap((g) => queueGo(g as Go)), []);
+  const update = async () => {
+    if (!u || pct !== null) return;
+    play('select');
+    setPct(0);
+    try {
+      const r = await installUpdate(u.url, setPct);
+      if (r === 'permission') toast('Allow “Install unknown apps” for ANVIL, come back, then tap Update again.');
+    } catch {
+      // the in-app download failed: fall back to the browser download
+      void openExternal(u.url);
+    }
+    setPct(null);
+  };
   useEffect(() => {
     if (u) play('swell');
   }, [u?.version]);
@@ -303,10 +317,10 @@ function ApkUpdate() {
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-[15px] font-bold text-ink leading-tight">ANVIL <span className="num">{u.version}</span> is ready</span>
-          <span className="block text-[12.5px] text-muted leading-snug mt-0.5">Download, then tap Install. Your data stays.</span>
+          <span className="block text-[12.5px] text-muted leading-snug mt-0.5">{pct !== null ? `Downloading… ${pct}%` : 'Tap Update, then Install. Your data stays.'}</span>
         </span>
-        <Button kind="primary" size="sm" onClick={() => (play('select'), void openExternal(u.url))}>
-          Update
+        <Button kind="primary" size="sm" disabled={pct !== null} onClick={() => void update()}>
+          {pct !== null ? `${pct}%` : 'Update'}
         </Button>
         <button aria-label="Later" onClick={() => (play('select'), dismissAppUpdate())} className="btn w-8 h-8 -ml-1 rounded-full text-dim active:text-ink flex items-center justify-center shrink-0">
           <X size={17} strokeWidth={2.4} />

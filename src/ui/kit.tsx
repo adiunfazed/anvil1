@@ -60,7 +60,7 @@ export function IconButton({ label, onClick, children, className, filled }: { la
 export function Card({ children, className, onClick, tone = 'surface' }: { children: ReactNode; className?: string; onClick?: () => void; tone?: 'surface' | 'sunk' }) {
   const C = onClick ? 'button' : 'div';
   return (
-    <C onClick={onClick} className={cx('block w-full text-left rounded-card border', tone === 'sunk' ? 'bg-sunk border-transparent' : 'bg-surface border-rule', onClick && 'btn', className)}>
+    <C onClick={onClick} className={cx('block w-full text-left rounded-card border', tone === 'sunk' ? 'bg-sunk border-transparent' : 'bg-surface border-rule card-glass', onClick && 'btn', className)}>
       {children}
     </C>
   );

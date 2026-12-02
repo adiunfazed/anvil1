@@ -6,7 +6,7 @@
  *  - Reminders: scheduled on the phone itself (no server, works offline).
  *  - Updates: the APK checks GitHub Releases for a newer version and offers the download.
  */
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useSyncExternalStore } from 'react';
 import { APP_VERSION, cmpVersion } from '../lib/version';
 
@@ -172,6 +172,29 @@ export function dismissAppUpdate() {
   } catch {}
   update = null;
   uls.forEach((l) => l());
+}
+
+const AnvilUpdate = registerPlugin<{
+  install(o: { url: string }): Promise<void>;
+  addListener(e: 'progress', f: (d: { percent: number }) => void): Promise<{ remove: () => Promise<void> }>;
+}>('AnvilUpdate');
+
+/**
+ * Download the new APK inside the app and open Android's "Update" prompt (keeps all data).
+ * Resolves 'opened' when the installer is showing, 'permission' when Android first needs
+ * "Allow from this source" (Settings opens; tap Update again), or throws on a failed download.
+ */
+export async function installUpdate(url: string, onProgress: (p: number) => void): Promise<'opened' | 'permission'> {
+  const sub = await AnvilUpdate.addListener('progress', (d) => onProgress(d.percent));
+  try {
+    await AnvilUpdate.install({ url });
+    return 'opened';
+  } catch (e: any) {
+    if (e?.code === 'permission') return 'permission';
+    throw e;
+  } finally {
+    void sub.remove();
+  }
 }
 
 let lastCheck = 0;

@@ -9,6 +9,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.13.0',
+    points: [
+      { title: 'Updates in one tap', text: 'Tap Update and ANVIL downloads and installs the new version itself. Your data stays.' },
+      { title: 'A cleaner look', text: 'Cards are frosted glass with a fine edge, on a deeper black.' },
+    ],
+  },
+  {
     version: '6.12.0',
     points: [
       { title: 'Google sign-in fixed', text: 'Sign in with Google now works in the Android app, using your phone’s own account picker.' },

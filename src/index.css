@@ -484,11 +484,6 @@ button:active:not(:disabled),
 [data-theme='light'] .glass-strong {
   box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.9), 0 20px 50px -16px rgb(0 0 0 / 0.18);
 }
-/* solid cards get the faintest top light in dark mode, so they read as raised, not flat */
-[data-theme='dark'] .bg-surface.rounded-card,
-:root:not([data-theme='light']) .bg-surface.rounded-card {
-  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.06);
-}
 /* sheets rise on the iOS sheet curve */
 .sheet-in {
   animation: sheet 480ms cubic-bezier(0.32, 0.72, 0, 1);
@@ -593,4 +588,22 @@ button:active:not(:disabled),
   .tick-on::after {
     animation: none;
   }
+}
+
+/* ===== Frosted cards (v6.13): cards are a pane of frosted glass, lit faintly from above, with a
+   hairline edge. The page behind is black with a gradient too faint to see, only felt as depth.
+   No colour washes. Light mode keeps clean white cards with the same hairline and top light. */
+:root:not([data-theme='light']) body,
+[data-theme='dark'] body {
+  background: linear-gradient(180deg, #0b0b0c 0%, #050505 38%, #000 100%) fixed;
+}
+[data-theme='dark'] .card-glass,
+:root:not([data-theme='light']) .card-glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.085), rgb(255 255 255 / 0.06));
+  border-color: rgb(255 255 255 / 0.085);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.12);
+}
+[data-theme='light'] .card-glass {
+  border-color: rgb(0 0 0 / 0.06);
+  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 1), 0 1px 2px rgb(0 0 0 / 0.04);
 }
