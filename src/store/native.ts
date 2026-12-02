@@ -171,7 +171,7 @@ export function dismissAppUpdate() {
 }
 
 const AnvilUpdate = registerPlugin<{
-  install(o: { url: string }): Promise<void>;
+  install(o: { url: string; version: string }): Promise<void>;
   addListener(e: 'progress', f: (d: { percent: number }) => void): Promise<{ remove: () => Promise<void> }>;
 }>('AnvilUpdate');
 
@@ -180,10 +180,10 @@ const AnvilUpdate = registerPlugin<{
  * Resolves 'opened' when the installer is showing, 'permission' when Android first needs
  * "Allow from this source" (Settings opens; tap Update again), or throws on a failed download.
  */
-export async function installUpdate(url: string, onProgress: (p: number) => void): Promise<'opened' | 'permission'> {
+export async function installUpdate(url: string, version: string, onProgress: (p: number) => void): Promise<'opened' | 'permission'> {
   const sub = await AnvilUpdate.addListener('progress', (d) => onProgress(d.percent));
   try {
-    await AnvilUpdate.install({ url });
+    await AnvilUpdate.install({ url, version });
     return 'opened';
   } catch (e: any) {
     if (e?.code === 'permission') return 'permission';

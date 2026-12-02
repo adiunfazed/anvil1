@@ -9,6 +9,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.15.0',
+    points: [
+      { title: 'Add water from your home screen', text: 'The Water widget now has +250 and +500 buttons. It’s in your log next time you open ANVIL.' },
+      { title: 'Smoother updates', text: 'Updates are checked before installing, so “App not installed” can’t come from a broken download.' },
+    ],
+  },
+  {
     version: '6.14.0',
     points: [
       { title: 'Training alarms', text: 'Set a reminder to ring as a real alarm, even on silent, with Stop and Snooze on the lock screen.' },

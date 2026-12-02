@@ -9,7 +9,7 @@ import { templateSummary, today } from '../lib/programs';
 import { dayKey } from '../lib/streak';
 import { queueGo } from '../ui/incoming';
 import { effectiveTargets, getFood, subscribeFood } from './food';
-import { getWater, getWaterGoal, subscribeWater, waterOn } from './daily';
+import { addWater, getWater, getWaterGoal, subscribeWater, waterOn } from './daily';
 import { isTrainingDay, waterTarget } from '../lib/daily';
 import { isNative } from './native';
 import { alive, getState, lookupExercise, subscribe } from './store';
@@ -27,10 +27,11 @@ interface WidgetData {
   kcal: number;
   kcalTarget: number;
   water: number;
+  waterDate: string;
   waterTarget: number;
 }
 export type WidgetKind = 'today' | 'week' | 'protein' | 'water' | 'calories';
-const AnvilWidget = registerPlugin<{ update(d: WidgetData): Promise<void>; canPin(): Promise<{ value: boolean }>; pin(o: { kind: WidgetKind }): Promise<{ value: boolean }> }>('AnvilWidget');
+const AnvilWidget = registerPlugin<{ update(d: WidgetData): Promise<void>; canPin(): Promise<{ value: boolean }>; takeWater(): Promise<{ items: { date: string; ml: number }[] }>; pin(o: { kind: WidgetKind }): Promise<{ value: boolean }> }>('AnvilWidget');
 
 /** Can the app put a widget on the home screen itself (Android 8+, most launchers)? */
 export async function canPinWidget(): Promise<boolean> {
@@ -95,8 +96,19 @@ function snapshot(): WidgetData {
     kcal: Math.round(food.kcal),
     kcalTarget: goal.kcal ?? 0,
     water: Math.round(waterOn(getWater(), day)),
+    waterDate: day,
     waterTarget: Math.round(wGoal),
   };
+}
+
+/** Water added with the widget's + buttons while the app was closed: add it to the log. */
+async function takeWidgetWater() {
+  try {
+    const { items } = await AnvilWidget.takeWater();
+    for (const w of items ?? []) {
+      if (typeof w?.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(w.date) && w.ml > 0 && w.ml <= 2000) addWater(w.date, w.ml);
+    }
+  } catch {}
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -118,10 +130,13 @@ if (isNative && typeof window !== 'undefined') {
   subscribe(push);
   subscribeFood(push);
   subscribeWater(push);
-  push();
+  void takeWidgetWater().then(push);
   // a new day changes "today": refresh when the app comes back to the front
   void import('@capacitor/app').then(({ App }) => {
-    App.addListener('resume', () => ((last = ''), push()));
+    App.addListener('resume', () => {
+      last = '';
+      void takeWidgetWater().then(push);
+    });
     // the widget's button: anvil://start opens today's workout
     const handle = (url?: string | null) => {
       if (url && /^anvil:\/\/start/.test(url)) queueGo('start');

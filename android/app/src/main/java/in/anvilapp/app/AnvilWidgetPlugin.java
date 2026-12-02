@@ -33,10 +33,26 @@ public class AnvilWidgetPlugin extends Plugin {
         e.putInt("kcal", call.getInt("kcal", 0));
         e.putInt("kcalTarget", call.getInt("kcalTarget", 0));
         e.putInt("water", call.getInt("water", 0));
+        e.putString("waterDate", call.getString("waterDate", ""));
         e.putInt("waterTarget", call.getInt("waterTarget", 0));
         e.apply();
         Widgets.refreshAll(ctx);
         call.resolve();
+    }
+
+    /** Water added from the widget since the app last looked; clears the queue. */
+    @PluginMethod
+    public void takeWater(PluginCall call) {
+        SharedPreferences p = getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String q = p.getString("pendingWater", "[]");
+        p.edit().putString("pendingWater", "[]").apply();
+        JSObject r = new JSObject();
+        try {
+            r.put("items", new com.getcapacitor.JSArray(q));
+        } catch (Exception e) {
+            r.put("items", new com.getcapacitor.JSArray());
+        }
+        call.resolve(r);
     }
 
     /** Can this launcher add a widget from inside the app? (Android 8+, most launchers.) */

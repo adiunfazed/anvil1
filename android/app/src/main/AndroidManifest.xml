@@ -52,6 +52,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_calories_info" />
         </receiver>
 
+        <receiver android:name=".Widgets$WaterAdd" android:exported="false" />
         <receiver android:name=".AlarmReceiver" android:exported="false" android:directBootAware="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

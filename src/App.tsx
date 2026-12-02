@@ -297,11 +297,14 @@ function ApkUpdate() {
     play('select');
     setPct(0);
     try {
-      const r = await installUpdate(u.url, setPct);
+      const r = await installUpdate(u.url, u.version, setPct);
       if (r === 'permission') toast('Allow “Install unknown apps” for ANVIL, come back, then tap Update again.');
-    } catch {
+      // Android's installer is open: keep the button quiet for a moment so a second tap can't race it
+      else await new Promise((res) => setTimeout(res, 8000));
+    } catch (e: any) {
+      if (e?.code === 'signature') toast(e.message);
       // the in-app download failed: fall back to the browser download
-      void openExternal(u.url);
+      else void openExternal(u.url);
     }
     setPct(null);
   };
@@ -317,7 +320,7 @@ function ApkUpdate() {
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-[15px] font-bold text-ink leading-tight">ANVIL <span className="num">{u.version}</span> is ready</span>
-          <span className="block text-[12.5px] text-muted leading-snug mt-0.5">{pct !== null ? `Downloading… ${pct}%` : 'Tap Update, then Install. Your data stays.'}</span>
+          <span className="block text-[12.5px] text-muted leading-snug mt-0.5">{pct === null ? 'Tap Update, then Install. Your data stays.' : pct >= 100 ? 'Opening the installer…' : `Downloading… ${pct}%`}</span>
         </span>
         <Button kind="primary" size="sm" disabled={pct !== null} onClick={() => void update()}>
           {pct !== null ? `${pct}%` : 'Update'}

@@ -12,7 +12,7 @@ const LIST: { kind: WidgetKind; name: string; text: string; size: string }[] = [
   { kind: 'week', name: 'This week', text: 'Sessions done against your weekly target', size: '2 × 2' },
   { kind: 'calories', name: 'Calories', text: 'Calories left today', size: '2 × 2' },
   { kind: 'protein', name: 'Protein', text: 'Protein eaten against your target', size: '2 × 2' },
-  { kind: 'water', name: 'Water', text: 'Water drunk against your target', size: '2 × 2' },
+  { kind: 'water', name: 'Water', text: 'Water against your target, with +250 and +500 buttons', size: '2 × 2' },
 ];
 
 function Preview({ kind }: { kind: WidgetKind }) {

@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="12dp">
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Water"
         android:textColor="#FF0A84FF" android:textSize="12sp" android:textStyle="bold" />
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
@@ -17,4 +17,13 @@
     </LinearLayout>
     <ProgressBar android:id="@+id/w_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp"
         android:layout_marginTop="8dp" android:max="100" android:progress="0" android:progressDrawable="@drawable/widget_progress_water" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+        <TextView android:id="@+id/w_add250" android:layout_width="0dp" android:layout_weight="1" android:layout_height="34dp"
+            android:background="@drawable/widget_chip" android:gravity="center" android:text="+250 ml"
+            android:textColor="#FF0A84FF" android:textSize="12sp" android:textStyle="bold" android:contentDescription="Add 250 millilitres" />
+        <FrameLayout android:layout_width="8dp" android:layout_height="1dp" />
+        <TextView android:id="@+id/w_add500" android:layout_width="0dp" android:layout_weight="1" android:layout_height="34dp"
+            android:background="@drawable/widget_chip" android:gravity="center" android:text="+500 ml"
+            android:textColor="#FF0A84FF" android:textSize="12sp" android:textStyle="bold" android:contentDescription="Add 500 millilitres" />
+    </LinearLayout>
 </LinearLayout>

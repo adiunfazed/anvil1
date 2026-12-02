@@ -65,13 +65,15 @@ public final class Widgets {
             v.setTextViewText(R.id.w_count, done + "/" + target);
             v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 42));
         } else if (kind == 3) {
-            int ml = p.getInt("water", 0);
+            int ml = waterToday(c);
             int t = p.getInt("waterTarget", 0);
             v = new RemoteViews(c.getPackageName(), R.layout.widget_water);
             v.setTextViewText(R.id.w_water, litres(ml));
             v.setTextViewText(R.id.w_water_of, t > 0 ? " / " + litres(t) + " L" : " L");
             v.setProgressBar(R.id.w_bar, 100, t > 0 ? Math.min(100, Math.round(ml * 100f / t)) : 0, false);
             v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 44));
+            v.setOnClickPendingIntent(R.id.w_add250, addWater(c, 250));
+            v.setOnClickPendingIntent(R.id.w_add500, addWater(c, 500));
         } else if (kind == 4) {
             int k = p.getInt("kcal", 0);
             int t = p.getInt("kcalTarget", 0);
@@ -90,6 +92,55 @@ public final class Widgets {
             v.setOnClickPendingIntent(R.id.w_root, open(c, "open", 43));
         }
         for (int id : ids) m.updateAppWidget(id, v);
+    }
+
+    static final String ACTION_WATER = "in.anvilapp.app.WATER_ADD";
+
+    static String today() {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+    }
+
+    /** Water today: what the app last reported (if it's still today) plus taps on the widget since. */
+    static int waterToday(Context c) {
+        SharedPreferences p = prefs(c);
+        String d = today();
+        int base = d.equals(p.getString("waterDate", "")) ? p.getInt("water", 0) : 0;
+        int extra = 0;
+        try {
+            org.json.JSONArray q = new org.json.JSONArray(p.getString("pendingWater", "[]"));
+            for (int i = 0; i < q.length(); i++) {
+                org.json.JSONObject o = q.getJSONObject(i);
+                if (d.equals(o.optString("date"))) extra += o.optInt("ml");
+            }
+        } catch (Exception ignored) {}
+        return Math.max(0, base + extra);
+    }
+
+    static PendingIntent addWater(Context c, int ml) {
+        Intent i = new Intent(c, WaterAdd.class).setAction(ACTION_WATER);
+        i.putExtra("ml", ml);
+        return PendingIntent.getBroadcast(c, 4600 + ml, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** A + button on the Water widget: note it (the app adds it to your log when it next opens). */
+    public static class WaterAdd extends android.content.BroadcastReceiver {
+        @Override
+        public void onReceive(Context c, Intent intent) {
+            int ml = intent.getIntExtra("ml", 0);
+            if (ml <= 0 || ml > 2000) return;
+            SharedPreferences p = prefs(c);
+            try {
+                org.json.JSONArray q = new org.json.JSONArray(p.getString("pendingWater", "[]"));
+                if (q.length() >= 100) return;
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("date", today());
+                o.put("ml", ml);
+                o.put("at", System.currentTimeMillis());
+                q.put(o);
+                p.edit().putString("pendingWater", q.toString()).apply();
+            } catch (Exception ignored) {}
+            refreshAll(c);
+        }
     }
 
     static String litres(int ml) {
