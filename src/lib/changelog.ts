@@ -9,6 +9,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.20.1',
+    points: [
+      { title: 'Clear of the status bar', text: 'Yoga and Run screens no longer sit under the phone’s clock and icons.' },
+      { title: 'Clearer yoga diagrams', text: 'Raised arms, forward bends, camel and cat pose are redrawn so each reads at a glance.' },
+    ],
+  },
+  {
     version: '6.20.0',
     points: [
       { title: 'Spotr has more feelings', text: 'Carry him for a while and he sweats, then sighs “phew” when you let go.' },

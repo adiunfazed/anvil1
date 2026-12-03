@@ -172,7 +172,7 @@ function RunBody({ close }: { close: () => void }) {
   const route = live.route.map((p) => [p[0], p[1]] as [number, number]);
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="flex items-center justify-between px-4 pt-4 pb-2">
+      <div className="flex items-center justify-between px-4 pt-safe-4 pb-2">
         <IconButton label="Close (the run keeps going)" onClick={() => (toast('Your run keeps going. The notification brings you back.'), close())}>
           <X size={22} />
         </IconButton>
@@ -235,7 +235,7 @@ function RunBody({ close }: { close: () => void }) {
 
 function Top({ close, title }: { close: () => void; title: string }) {
   return (
-    <div className="flex items-center gap-2 px-4 pt-4 pb-3">
+    <div className="flex items-center gap-2 px-4 pt-safe-4 pb-3">
       <IconButton label="Close" onClick={close}>
         <X size={22} />
       </IconButton>
@@ -265,7 +265,7 @@ function SummaryBody({ r, close }: { r: Run; close: () => void }) {
   const slowest = r.splits.length ? Math.max(...r.splits) : 0;
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+      <div className="flex items-center gap-2 px-4 pt-safe-4 pb-2">
         <IconButton label="Close" onClick={close}>
           <X size={22} />
         </IconButton>

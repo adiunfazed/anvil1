@@ -117,7 +117,7 @@ export const ASANAS: Asana[] = [
   },
   // ---------- on your front ----------
   {
-    id: 'marjaryasana', sanskrit: 'Marjaryasana–Bitilasana', english: 'Cat–cow', group: 'On your front', hold: 45, sides: false, pose: 'cat-cow',
+    id: 'marjaryasana', sanskrit: 'Marjaryasana–Bitilasana', english: 'Cat–cow', group: 'On your front', hold: 45, sides: false, pose: 'yoga-marjaryasana',
     steps: ['Come onto hands and knees, wrists under shoulders, knees under hips.', 'Breathing in, drop your belly and lift your chest and gaze (cow).', 'Breathing out, round your back up and tuck your chin (cat).', 'Keep moving slowly with your breath.'],
     breath: 'In for cow, out for cat.',
     benefits: 'Warms up and mobilises the whole spine.',

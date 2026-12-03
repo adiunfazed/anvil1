@@ -1,5 +1,5 @@
 /** Shown in You and reported in the admin panel. Bump with package.json on each release. */
-export const APP_VERSION = '6.20.0';
+export const APP_VERSION = '6.20.1';
 
 /** Compare "6.10.2"-style versions (a leading "v" is fine): -1, 0 or 1. */
 export function cmpVersion(a: string, b: string): number {

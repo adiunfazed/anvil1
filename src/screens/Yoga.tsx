@@ -62,7 +62,7 @@ export function Yoga() {
 
 function Header({ close, title, right }: { close: () => void; title: string; right?: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2 px-4 pt-4 pb-3">
+    <div className="flex items-center gap-2 px-4 pt-safe-4 pb-3">
       <IconButton label="Close" onClick={close}>
         <X size={22} />
       </IconButton>
@@ -436,7 +436,7 @@ function PoseInfo({ a, onClose }: { a: Asana | null; onClose: () => void }) {
         <>
           <p className="text-[15px] text-muted -mt-1">{a.english}</p>
           <div className="rounded-[20px] bg-sunk flex items-center justify-center py-3 mt-3">
-            <Figure id={a.pose} size={210} animate={a.pose === 'cat-cow'} />
+            <Figure id={a.pose} size={210} animate={a.pose === 'yoga-marjaryasana'} />
           </div>
           <ol className="mt-4 space-y-2.5">
             {a.steps.map((t, k) => (
@@ -547,7 +547,7 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
 
   return (
     <div className="flex-1 flex flex-col min-h-0" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-      <div className="flex items-center gap-2 px-4 pt-4">
+      <div className="flex items-center gap-2 px-4 pt-safe-4">
         <IconButton label="End practice" onClick={close}>
           <X size={22} />
         </IconButton>
@@ -563,7 +563,7 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
             <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(var(--heat))" strokeWidth={6} strokeLinecap="round" strokeDasharray={`${c * frac} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
           </svg>
           <div className="absolute inset-0 flex items-center justify-center">
-            <Figure id={step.pose} size={190} animate={step.pose === 'cat-cow'} />
+            <Figure id={step.pose} size={190} animate={step.pose === 'yoga-marjaryasana'} />
           </div>
         </div>
         <h2 className="display text-[26px] text-ink mt-5 text-center leading-tight">{step.name}</h2>
