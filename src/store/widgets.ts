@@ -30,7 +30,7 @@ interface WidgetData {
   waterDate: string;
   waterTarget: number;
 }
-export type WidgetKind = 'today' | 'week' | 'protein' | 'water' | 'calories';
+export type WidgetKind = 'today' | 'week' | 'protein' | 'water' | 'calories' | 'steps' | 'stepsWeek' | 'stepsBar';
 const AnvilWidget = registerPlugin<{ update(d: WidgetData): Promise<void>; canPin(): Promise<{ value: boolean }>; takeWater(): Promise<{ items: { date: string; ml: number }[] }>; pin(o: { kind: WidgetKind }): Promise<{ value: boolean }> }>('AnvilWidget');
 
 /** Can the app put a widget on the home screen itself (Android 8+, most launchers)? */
@@ -139,7 +139,10 @@ if (isNative && typeof window !== 'undefined') {
     });
     // the widget's button: anvil://start opens today's workout
     const handle = (url?: string | null) => {
-      if (url && /^anvil:\/\/start/.test(url)) queueGo('start');
+      if (!url) return;
+      if (/^anvil:\/\/start/.test(url)) queueGo('start');
+      else if (/^anvil:\/\/steps/.test(url)) queueGo('steps');
+      else if (/^anvil:\/\/run/.test(url)) queueGo('run');
     };
     App.addListener('appUrlOpen', (e) => handle(e.url));
     void App.getLaunchUrl().then((r) => handle(r?.url));

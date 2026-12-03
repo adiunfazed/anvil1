@@ -85,7 +85,7 @@ export function Spotr() {
   const ui = useUI((u) => u);
   const active = useStore((x) => !!x.active);
   // on every tab; out of the way of full-screen flows (workout, camera, editors, summary)
-  const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay || ui.spotrChat || !!ui.cooldown;
+  const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay || ui.spotrChat || !!ui.cooldown || ui.run || !!ui.runId;
   return (
     <>
       {!hidden && <Bubble insight={insight} onTap={() => setUI({ spotrChat: true })} />}
@@ -274,6 +274,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
           setDrag({ x: Math.min(window.innerWidth - size / 2, Math.max(size / 2, e.clientX)), y: Math.min(window.innerHeight - size / 2, Math.max(size / 2, e.clientY)) });
           if (meter.current.feed(e.clientX, e.clientY, e.timeStamp) && !angry) {
             setAngry(true);
+            play('steam');
             try {
               navigator.vibrate?.([30, 40, 30]);
             } catch {}
@@ -285,7 +286,10 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
           if (angry) {
             setAngry(false);
             setReact([['furious', 2400], ['suspicious', 4600]]);
-          } else if (moved) setReact([['happy', 2300]]);
+          } else if (moved) {
+            setReact([['happy', 2300]]);
+            play('twinkle');
+          }
           if (moved) {
             dragged.current = true;
             const next = { side: e.clientX < window.innerWidth / 2 ? 'left' : 'right', bottom: Math.round(Math.min(maxBottom(), Math.max(84, window.innerHeight - e.clientY - size / 2))) } as const;

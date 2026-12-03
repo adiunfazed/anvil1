@@ -21,13 +21,15 @@
  *   toggleOn/Off switches
  *   thud         camera rejected a rep
  *   select       taps on navigation
+ *   steam        Spotr gets angry (shaken): a hiss of steam
+ *   twinkle      Spotr is happy (dropped gently): three bright little bells
  */
 import { getState } from '../store/store';
 
 export type Sfx =
   | 'tick' | 'select' | 'log' | 'exerciseDone' | 'stepUp' | 'stepDown' | 'undo' | 'add' | 'remove' | 'next'
   | 'restStart' | 'pip1' | 'pip2' | 'pip3' | 'chime' | 'levelUp' | 'fanfare' | 'triad' | 'weekGoal'
-  | 'thud' | 'swell' | 'toggleOn' | 'toggleOff' | 'rankUp';
+  | 'thud' | 'swell' | 'toggleOn' | 'toggleOff' | 'rankUp' | 'steam' | 'twinkle';
 
 
 const HAPTIC: Partial<Record<Sfx, number | number[]>> = {
@@ -208,6 +210,13 @@ function build(c: AudioContext) {
 
   set('thud', [{ f: 140, sweepTo: 70, at: 0, dur: 0.12, gain: 0.5 }], 0.13);
   set('swell', [{ f: 110, sweepTo: 220, at: 0, dur: 0.45, gain: 0.32 }, { f: 220, sweepTo: 440, at: 0.05, dur: 0.4, gain: 0.1 }, { f: N.G5, at: 0.38, dur: 0.5, gain: 0.1, type: 'bell', decay: 6 }], 0.9);
+  // Spotr's feelings: a hiss of steam (noise with a low huff), and a little run of bells
+  set('steam', [{ f: 180, sweepTo: 90, at: 0, dur: 0.22, gain: 0.22 }, { f: 160, sweepTo: 80, at: 0.32, dur: 0.2, gain: 0.16 }], 0.8, { at: 0, dur: 0.75, gain: 0.32 });
+  set('twinkle', [
+    { f: N.E6, at: 0, dur: 0.35, gain: 0.12, type: 'bell', decay: 9 },
+    { f: N.G6, at: 0.07, dur: 0.35, gain: 0.12, type: 'bell', decay: 9 },
+    { f: N.C7, at: 0.14, dur: 0.5, gain: 0.11, type: 'bell', decay: 7 },
+  ], 0.7);
   set('toggleOn', [{ f: 900, at: 0, dur: 0.03, gain: 0.16 }, { f: 1350, at: 0.035, dur: 0.035, gain: 0.16 }], 0.08);
   set('toggleOff', [{ f: 1350, at: 0, dur: 0.03, gain: 0.14 }, { f: 900, at: 0.035, dur: 0.035, gain: 0.14 }], 0.08);
 }
@@ -228,13 +237,14 @@ export function unlockAudio() {
 }
 
 /**
- * Only three sounds are ever heard:
+ * Only a few sounds are ever heard:
  *   tick    ± on reps / weight / sets, adding a set, and each rep the camera counts
  *   ding    rest is over
  *   record  a new personal record
+ *   steam / twinkle  Spotr angry / happy
  * Every other call site stays silent (kept so a sound can be brought back in one place).
  */
-const AUDIBLE: Partial<Record<Sfx, Sfx>> = { tick: 'tick', stepUp: 'tick', stepDown: 'tick', add: 'tick', chime: 'chime', fanfare: 'fanfare' };
+const AUDIBLE: Partial<Record<Sfx, Sfx>> = { tick: 'tick', stepUp: 'tick', stepDown: 'tick', add: 'tick', chime: 'chime', fanfare: 'fanfare', steam: 'steam', twinkle: 'twinkle' };
 
 export function play(s: Sfx, opts: { force?: boolean } = {}) {
   const real = AUDIBLE[s];
@@ -246,7 +256,7 @@ export function play(s: Sfx, opts: { force?: boolean } = {}) {
     const src = ctx.createBufferSource();
     src.buffer = buffers.get(real)!;
     const g = ctx.createGain();
-    g.gain.value = real === 'tick' ? 0.6 : 0.9;
+    g.gain.value = real === 'tick' ? 0.6 : real === 'steam' || real === 'twinkle' ? 0.7 : 0.9;
     src.connect(g).connect(ctx.destination);
     src.start();
   } catch {}

@@ -9,6 +9,22 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.18.0',
+    points: [
+      { title: 'Share your run two ways', text: 'Pick your route card or a splits card, see it first, then share.' },
+      { title: 'A cleaner You tab', text: 'Just your profile, account and settings. Steps and widgets now sit in Settings.' },
+    ],
+  },
+  {
+    version: '6.17.0',
+    points: [
+      { title: 'Steps', text: 'Tap the ring next to your streak. It counts all day with the app closed and uses almost no battery.' },
+      { title: 'Runs', text: 'Track a run with GPS from Train: distance, pace, your route and splits, with a card to share.' },
+      { title: 'Yoga', text: 'Classical asanas with diagrams and steps, plus guided Surya Namaskar with a timer.' },
+      { title: 'A new look', text: 'A new ANVIL logo, three Steps widgets, and Spotr shows how he feels.' },
+    ],
+  },
+  {
     version: '6.16.0',
     points: [
       { title: '3D demos for 43 exercises', text: 'Deadlifts, rows, pull-ups, dips, hip thrusts, presses and more now show a looping 3D demo.' },

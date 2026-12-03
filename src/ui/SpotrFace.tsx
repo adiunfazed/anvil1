@@ -230,13 +230,13 @@ const GOLD = '#FFC23D';
 
 // ---------- theme colours, read once and again when the theme changes ----------
 
-let colours: { heat: string; dim: string } | null = null;
+let colours: { heat: string; dim: string; smoke: string } | null = null;
 const themeSubs = new Set<() => void>();
 function themeColours() {
   if (!colours) {
     const cs = getComputedStyle(document.documentElement);
     const rgb = (v: string, fb: string) => `rgb(${cs.getPropertyValue(v).trim() || fb})`;
-    colours = { heat: rgb('--heat', '255 99 36'), dim: rgb('--ink-dim', '140 140 150') };
+    colours = { heat: rgb('--heat', '255 99 36'), dim: rgb('--ink-dim', '140 140 150'), smoke: rgb('--ink-muted', '161 161 166') };
   }
   return colours;
 }
@@ -290,7 +290,7 @@ function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number,
   const c = cv.getContext('2d');
   if (!c) return;
   const px = cv.width;
-  const { heat, dim } = themeColours();
+  const { heat, dim, smoke } = themeColours();
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, px, px);
   const u = px / VB;
@@ -417,6 +417,61 @@ function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number,
         c.restore();
       }
     }
+  }
+  // feelings you can see (only on faces big enough to read them, not the tiny ones in chat)
+  if (k > 0 && (parseFloat(cv.style.width) || px) >= 40) {
+    c.save();
+    c.translate(m.x, m.y);
+    if (mood === 'furious' || mood === 'angry') {
+      // steam puffing out of both ears
+      for (const side of [-1, 1])
+        for (let i = 0; i < 3; i++) {
+          const f = ((t + i * 0.4) % 1.2) / 1.2;
+          const r = 7 + f * 17;
+          c.globalAlpha = k * 0.85 * Math.sin(Math.PI * Math.min(1, f * 1.15));
+          c.fillStyle = smoke;
+          c.beginPath();
+          c.arc(side * (104 + f * 24), -100 - f * 44, r, 0, Math.PI * 2);
+          c.fill();
+          dbg.sparks++;
+        }
+      c.globalAlpha = 1;
+    }
+    if (mood === 'happy' || mood === 'laughing') {
+      // a ring of little stars circling over the head
+      for (let i = 0; i < 5; i++) {
+        const a = t * 1.8 + (i * Math.PI * 2) / 5;
+        const depth = (Math.sin(a) + 1) / 2; // 0 behind, 1 in front
+        c.save();
+        c.globalAlpha = k * (0.45 + 0.55 * depth);
+        c.translate(Math.cos(a) * 84, -140 + Math.sin(a) * 16);
+        c.rotate(t * 2 + i);
+        const sc = 9 + depth * 5;
+        c.scale(sc, sc);
+        star(c);
+        c.fillStyle = i % 2 ? heat : GOLD;
+        c.fill();
+        c.restore();
+        dbg.sparks++;
+      }
+    }
+    if (mood === 'sad' || mood === 'surprised' || mood === 'scared') {
+      // a tear rolling down, or a drop of sweat on the side of the head
+      const sad = mood === 'sad';
+      const f = (t % 1.6) / 1.6;
+      const x = sad ? -46 : 112;
+      const y = sad ? -6 + f * 58 : -112 + f * 40;
+      c.globalAlpha = k * 0.85 * Math.sin(Math.PI * f);
+      c.fillStyle = '#FFFFFF';
+      c.beginPath();
+      c.moveTo(x, y - 13);
+      c.bezierCurveTo(x + 9, y - 2, x + 8, y + 8, x, y + 8);
+      c.bezierCurveTo(x - 8, y + 8, x - 9, y - 2, x, y - 13);
+      c.fill();
+      c.globalAlpha = 1;
+      dbg.sparks++;
+    }
+    c.restore();
   }
   (cv as HTMLCanvasElement & { __face?: FaceDebug }).__face = dbg;
 }

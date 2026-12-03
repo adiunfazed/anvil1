@@ -33,6 +33,10 @@ function run(g: ReturnType<typeof takeGo>) {
     else toast(td.kind === 'rest' ? 'Rest day today. Train anyway from here.' : td.kind === 'train' ? 'Today’s workout is done.' : 'Nothing planned today. Pick a workout here.');
   } else if (g === 'food') {
     setUI({ tab: 'body', bodySeg: 'today', logFood: day });
+  } else if (g === 'steps') {
+    setUI({ tab: 'train', steps: true });
+  } else if (g === 'run') {
+    setUI({ run: true });
   } else if (g === 'water') {
     const ml = addWater(day, 250);
     const target = getWaterGoal() ?? waterTarget(st.profile, isTrainingDay(st.settings.schedule, alive(st.templates), st.workouts, st.active, day));

@@ -53,6 +53,11 @@ the release appears under Releases with `ANVIL.apk`.
 - **Google sign-in** uses the phone's own account picker (Google blocks its web sign-in page inside apps).
   Email sign-in works the same as on the web.
 - **Camera** (Hands-free, scans): Android asks for camera permission the first time.
+- **Steps** read the phone's step-counter chip once an hour and around midnight (no background
+  service). Android asks for "Physical activity" when you switch Steps on. Phones without the chip
+  don't show Steps.
+- **Runs** use GPS in a foreground service (location type) only between Start and Finish, so they
+  keep going with the screen off. Android asks for location when you first start a run.
 - **Back button**: closes the open sheet. On the Train tab, pressing back again leaves the app.
 - No service worker: the app's files are inside the APK, and updates come as a new APK.
 

@@ -70,19 +70,22 @@ export function ground(ctx: CanvasRenderingContext2D, color: string, x: number, 
   ctx.fillRect(0, 0, W, H);
 }
 
-/** the app icon's anvil, in its 32-unit box (made when first drawn) */
-const ANVIL_D = 'M3 9.5h18.5c0 2.6 2.4 4.2 7.5 4.5v1.5h-8.2c-1.6 0-2.8 1.2-2.8 2.8v2.2h3.5V24H10.5v-3.5H14v-2.2c0-1.6-1.2-2.8-2.8-2.8H9.5C6 15.5 3.4 13.3 3 9.5z';
+/** the app icon's mark, in its 100-unit box */
+const ANVIL_D = 'M4.0 45.68L78.76 45.68L78.76 56.12L27.47 56.12C14.43 56.12 7.48 52.64 4.0 45.68ZM38.77 61.33L59.63 61.33L73.54 85.67L56.16 85.67L49.2 73.5L42.25 85.67L24.86 85.67ZM71.7 31.48L75.99 27.19L83.14 34.34L78.85 38.63ZM84.56 18.62L88.85 14.33L96.0 21.48L91.71 25.77ZM78.49 29.7L87.07 21.12L89.21 23.26L80.63 31.84Z';
 
 /** The app's mark (its icon) and name, top left; the date, top right. */
 export function header(ctx: CanvasRenderingContext2D, date: string) {
   const s = 60;
   const y = 92;
-  ctx.fillStyle = '#141312';
+  ctx.fillStyle = '#141414';
   round(ctx, PAD, y, s, s, 15);
   ctx.fill();
   ctx.save();
-  ctx.translate(PAD + s * 0.125, y + s * 0.125);
-  ctx.scale((s * 0.75) / 32, (s * 0.75) / 32);
+  // the mark at 62% of its tile, like the app icon
+  const k = (s * 0.62) / 92;
+  ctx.translate(PAD + s / 2, y + s / 2);
+  ctx.scale(k, k);
+  ctx.translate(-50, -50);
   ctx.fillStyle = C.accent;
   ctx.fill(new Path2D(ANVIL_D));
   ctx.restore();

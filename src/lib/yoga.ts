@@ -1,0 +1,239 @@
+/**
+ * Yoga: classical asanas from the Hatha yoga tradition, each with its Sanskrit and English name,
+ * a posture diagram (src/lib/poses.ts), how to get into it, the breath, what it does and who
+ * should leave it out. Plus Surya Namaskar, the 12-step sun salutation, as a guided sequence.
+ */
+export type YogaGroup = 'Standing' | 'Seated and kneeling' | 'On your front' | 'On your back';
+
+export interface Asana {
+  id: string;
+  sanskrit: string;
+  english: string;
+  group: YogaGroup;
+  /** seconds to hold (each side when `sides`) */
+  hold: number;
+  sides: boolean;
+  /** posture diagram id in POSES */
+  pose: string;
+  steps: string[];
+  breath: string;
+  benefits: string;
+  avoid: string;
+}
+
+export const ASANAS: Asana[] = [
+  // ---------- standing ----------
+  {
+    id: 'tadasana', sanskrit: 'Tadasana', english: 'Mountain pose', group: 'Standing', hold: 30, sides: false, pose: 'yoga-tadasana',
+    steps: ['Stand with your feet together or hip-width apart, weight even across both feet.', 'Lift your kneecaps gently and lengthen your spine upward.', 'Relax your shoulders down, arms by your sides, palms facing in.', 'Keep your chin level and look straight ahead.'],
+    breath: 'Breathe slowly and evenly through the nose.',
+    benefits: 'Builds posture and balance; the starting point for every standing pose.',
+    avoid: 'Low blood pressure or dizziness: stand with feet apart and near a wall.',
+  },
+  {
+    id: 'vrikshasana', sanskrit: 'Vrikshasana', english: 'Tree pose', group: 'Standing', hold: 30, sides: true, pose: 'yoga-vrikshasana',
+    steps: ['Stand in Tadasana and shift your weight onto your left foot.', 'Place your right sole on the inner left thigh or calf, never on the knee.', 'Join your palms at your chest, then raise them overhead.', 'Fix your gaze on one still point and stay tall.'],
+    breath: 'Slow, steady breaths. If you wobble, breathe out and reset.',
+    benefits: 'Improves balance and focus, strengthens the ankles, calves and thighs.',
+    avoid: 'Vertigo, low blood pressure or a knee injury: keep a hand on a wall.',
+  },
+  {
+    id: 'utkatasana', sanskrit: 'Utkatasana', english: 'Chair pose', group: 'Standing', hold: 30, sides: false, pose: 'yoga-utkatasana',
+    steps: ['Stand with your feet together or hip-width apart.', 'Bend your knees and sit your hips back as if onto a chair.', 'Keep your weight in your heels and your knees behind your toes.', 'Raise your arms alongside your ears and lengthen your back.'],
+    breath: 'Breathe in as you lift the arms, then breathe steadily.',
+    benefits: 'Strengthens the thighs, glutes and back; builds heat and stamina.',
+    avoid: 'Knee pain or low blood pressure: bend less and keep your hands at your chest.',
+  },
+  {
+    id: 'trikonasana', sanskrit: 'Utthita Trikonasana', english: 'Triangle pose', group: 'Standing', hold: 30, sides: true, pose: 'yoga-trikonasana',
+    steps: ['Step your feet about a leg-length apart. Turn the right foot out 90°, the left in slightly.', 'Raise your arms to shoulder height.', 'Reach right, then hinge at the hip and lower your right hand to the shin or ankle.', 'Stretch your left arm up and look at your left hand. Keep both legs straight.'],
+    breath: 'Breathe out as you lower; breathe evenly while you hold.',
+    benefits: 'Stretches the hamstrings, hips and sides of the body; strengthens the legs.',
+    avoid: 'Low blood pressure or a neck injury: look ahead or down instead of up.',
+  },
+  {
+    id: 'virabhadrasana-1', sanskrit: 'Virabhadrasana I', english: 'Warrior I', group: 'Standing', hold: 30, sides: true, pose: 'yoga-virabhadrasana-1',
+    steps: ['Step your left foot back about a leg-length, toes turned out 45°.', 'Square your hips to the front.', 'Bend your right knee over the right ankle; keep the back leg straight.', 'Raise your arms overhead and lift your chest.'],
+    breath: 'Breathe in as you reach up; keep the breath long and even.',
+    benefits: 'Strengthens the legs and back, opens the hips and chest.',
+    avoid: 'High blood pressure or heart trouble: keep your hands on your hips.',
+  },
+  {
+    id: 'virabhadrasana-2', sanskrit: 'Virabhadrasana II', english: 'Warrior II', group: 'Standing', hold: 30, sides: true, pose: 'yoga-virabhadrasana-2',
+    steps: ['Step your feet wide apart. Turn your right foot out 90°, the left in slightly.', 'Stretch your arms out at shoulder height, palms down.', 'Bend your right knee over the right ankle; keep the left leg straight.', 'Turn your head and look past your right fingertips.'],
+    breath: 'Breathe evenly; let your shoulders stay soft.',
+    benefits: 'Builds strength and stamina in the legs, opens the hips, strengthens the shoulders.',
+    avoid: 'A knee injury: bend the front knee only a little.',
+  },
+  {
+    id: 'padahastasana', sanskrit: 'Padahastasana', english: 'Standing forward bend', group: 'Standing', hold: 30, sides: false, pose: 'yoga-padahastasana',
+    steps: ['Stand in Tadasana and raise your arms overhead.', 'Breathing out, fold forward from the hips with a long back.', 'Bring your palms to the floor beside your feet, or hold your shins.', 'Let your head hang. Bend the knees if your back rounds.'],
+    breath: 'Breathe out as you fold; with each out-breath, relax a little deeper.',
+    benefits: 'Stretches the hamstrings and back, calms the mind.',
+    avoid: 'Back injury, glaucoma or high blood pressure: skip it, or fold only halfway with hands on the thighs.',
+  },
+  // ---------- seated and kneeling ----------
+  {
+    id: 'sukhasana', sanskrit: 'Sukhasana', english: 'Easy pose', group: 'Seated and kneeling', hold: 60, sides: false, pose: 'yoga-sukhasana',
+    steps: ['Sit on the floor and cross your legs, each foot under the opposite knee.', 'Sit up tall on your sit bones; use a folded blanket if your knees are high.', 'Rest your hands on your knees.', 'Relax your face and shoulders and close your eyes if you like.'],
+    breath: 'Breathe slowly through the nose, letting the belly rise and fall.',
+    benefits: 'A steady seat for breathing and meditation; opens the hips gently.',
+    avoid: 'A knee injury: sit on a cushion or a chair instead.',
+  },
+  {
+    id: 'padmasana', sanskrit: 'Padmasana', english: 'Lotus pose', group: 'Seated and kneeling', hold: 60, sides: false, pose: 'yoga-padmasana',
+    steps: ['Sit with your legs out in front.', 'Bend your right knee and place the right foot on top of the left thigh, sole up.', 'Bend your left knee and place the left foot on top of the right thigh.', 'Sit tall, hands on your knees. Change the leg on top next time.'],
+    breath: 'Breathe slowly and evenly.',
+    benefits: 'The classical seat for meditation and pranayama; keeps the spine upright.',
+    avoid: 'Knee or ankle injuries, or tight hips: use Sukhasana. Never force the knees.',
+  },
+  {
+    id: 'vajrasana', sanskrit: 'Vajrasana', english: 'Thunderbolt pose', group: 'Seated and kneeling', hold: 60, sides: false, pose: 'yoga-vajrasana',
+    steps: ['Kneel with your knees together and the tops of your feet on the floor.', 'Sit back on your heels, big toes touching.', 'Rest your hands on your thighs.', 'Sit tall with your head straight.'],
+    breath: 'Breathe slowly through the nose.',
+    benefits: 'Traditionally practised after meals; stretches the ankles and thighs, steadies the posture.',
+    avoid: 'Knee or ankle problems: put a cushion between your heels and hips.',
+  },
+  {
+    id: 'baddha-konasana', sanskrit: 'Baddha Konasana', english: 'Bound angle pose', group: 'Seated and kneeling', hold: 45, sides: false, pose: 'yoga-baddha-konasana',
+    steps: ['Sit tall and bring the soles of your feet together.', 'Draw your heels in towards you as far as is comfortable.', 'Hold your feet with your hands.', 'Let your knees fall out towards the floor; don’t press them down.'],
+    breath: 'Breathe out to let the hips soften.',
+    benefits: 'Opens the hips and inner thighs.',
+    avoid: 'Groin or knee injury: put cushions under your knees.',
+  },
+  {
+    id: 'paschimottanasana', sanskrit: 'Paschimottanasana', english: 'Seated forward bend', group: 'Seated and kneeling', hold: 45, sides: false, pose: 'yoga-paschimottanasana',
+    steps: ['Sit with your legs straight out in front, feet flexed.', 'Breathing in, raise your arms and lengthen your spine.', 'Breathing out, fold forward from the hips.', 'Hold your shins, ankles or feet, keeping your back long.'],
+    breath: 'Lengthen as you breathe in; fold a little more as you breathe out.',
+    benefits: 'Stretches the whole back of the body, calms the mind.',
+    avoid: 'Back injury or asthma: keep your knees bent and fold only a little.',
+  },
+  {
+    id: 'ustrasana', sanskrit: 'Ustrasana', english: 'Camel pose', group: 'Seated and kneeling', hold: 20, sides: false, pose: 'yoga-ustrasana',
+    steps: ['Kneel with your knees hip-width apart, hips over the knees.', 'Place your hands on your lower back, fingers down.', 'Lift your chest and lean back slowly.', 'If it feels easy, reach your hands to your heels. Come up slowly.'],
+    breath: 'Breathe in to lift the chest; keep breathing, never hold it.',
+    benefits: 'Opens the chest, shoulders and front of the hips; strengthens the back.',
+    avoid: 'High or low blood pressure, migraines, or a back or neck injury: skip it.',
+  },
+  // ---------- on your front ----------
+  {
+    id: 'marjaryasana', sanskrit: 'Marjaryasana–Bitilasana', english: 'Cat–cow', group: 'On your front', hold: 45, sides: false, pose: 'cat-cow',
+    steps: ['Come onto hands and knees, wrists under shoulders, knees under hips.', 'Breathing in, drop your belly and lift your chest and gaze (cow).', 'Breathing out, round your back up and tuck your chin (cat).', 'Keep moving slowly with your breath.'],
+    breath: 'In for cow, out for cat.',
+    benefits: 'Warms up and mobilises the whole spine.',
+    avoid: 'Wrist pain: rest on your fists or forearms.',
+  },
+  {
+    id: 'balasana', sanskrit: 'Balasana', english: 'Child’s pose', group: 'On your front', hold: 60, sides: false, pose: 'childs-pose',
+    steps: ['Kneel and sit back on your heels, knees together or apart.', 'Fold forward and rest your forehead on the floor.', 'Stretch your arms forward, or rest them by your sides.', 'Let your whole back relax.'],
+    breath: 'Breathe into your back and feel it widen.',
+    benefits: 'A resting pose: relaxes the back, hips and mind.',
+    avoid: 'Knee injury or late pregnancy: widen the knees or put a cushion under your hips.',
+  },
+  {
+    id: 'adho-mukha-svanasana', sanskrit: 'Adho Mukha Svanasana', english: 'Downward-facing dog', group: 'On your front', hold: 30, sides: false, pose: 'yoga-adho-mukha-svanasana',
+    steps: ['Start on hands and knees, hands a little ahead of your shoulders.', 'Tuck your toes and lift your hips up and back.', 'Straighten your arms and lengthen your back; bend the knees if you need to.', 'Let your head hang between your arms and press your heels towards the floor.'],
+    breath: 'Breathe out to lift the hips; breathe evenly while you hold.',
+    benefits: 'Stretches the hamstrings, calves and shoulders; strengthens the arms.',
+    avoid: 'Wrist injury, high blood pressure or late pregnancy: skip it or rest on your forearms.',
+  },
+  {
+    id: 'bhujangasana', sanskrit: 'Bhujangasana', english: 'Cobra pose', group: 'On your front', hold: 20, sides: false, pose: 'cobra',
+    steps: ['Lie on your front, legs together, tops of the feet on the floor.', 'Place your palms under your shoulders, elbows close to your body.', 'Breathing in, lift your head and chest, using your back more than your arms.', 'Keep your hips on the floor and your shoulders down.'],
+    breath: 'Breathe in to rise; breathe out to lower.',
+    benefits: 'Strengthens the back, opens the chest.',
+    avoid: 'Pregnancy, a recent abdominal surgery, or a back injury: skip it.',
+  },
+  {
+    id: 'shalabhasana', sanskrit: 'Shalabhasana', english: 'Locust pose', group: 'On your front', hold: 20, sides: false, pose: 'yoga-shalabhasana',
+    steps: ['Lie on your front, arms by your sides, palms down, chin on the floor.', 'Breathing in, lift your legs, keeping them straight.', 'Lift your chest and head too if it’s comfortable.', 'Hold, then breathe out and lower slowly.'],
+    breath: 'Breathe in to lift; keep the breath going while you hold.',
+    benefits: 'Strengthens the lower back, glutes and backs of the legs.',
+    avoid: 'Pregnancy, heart trouble or a back injury: skip it.',
+  },
+  {
+    id: 'dhanurasana', sanskrit: 'Dhanurasana', english: 'Bow pose', group: 'On your front', hold: 15, sides: false, pose: 'yoga-dhanurasana',
+    steps: ['Lie on your front. Bend your knees and hold your ankles from the outside.', 'Breathing in, kick your feet back into your hands.', 'Let that lift your chest and thighs off the floor.', 'Look ahead, hold, then lower slowly.'],
+    breath: 'Breathe in to rise; short, even breaths while you hold.',
+    benefits: 'Opens the whole front of the body, strengthens the back.',
+    avoid: 'Pregnancy, high blood pressure, hernia, or a back or neck injury: skip it.',
+  },
+  // ---------- on your back ----------
+  {
+    id: 'setu-bandhasana', sanskrit: 'Setu Bandhasana', english: 'Bridge pose', group: 'On your back', hold: 30, sides: false, pose: 'yoga-setu-bandhasana',
+    steps: ['Lie on your back, knees bent, feet flat and hip-width apart.', 'Arms by your sides, palms down.', 'Breathing in, press through your feet and lift your hips.', 'Keep your knees in line with your feet. Lower slowly.'],
+    breath: 'Breathe in to lift; breathe evenly while you hold.',
+    benefits: 'Strengthens the glutes and back, opens the chest and hips.',
+    avoid: 'A neck injury: don’t turn your head while you’re up.',
+  },
+  {
+    id: 'naukasana', sanskrit: 'Naukasana', english: 'Boat pose', group: 'On your back', hold: 20, sides: false, pose: 'yoga-naukasana',
+    steps: ['Sit with your knees bent and feet on the floor.', 'Lean back a little and lift your feet; keep your back straight.', 'Straighten your legs if you can, making a V shape.', 'Reach your arms forward, parallel to the floor.'],
+    breath: 'Keep breathing; don’t hold your breath.',
+    benefits: 'Strengthens the core and hip flexors, improves balance.',
+    avoid: 'Pregnancy, low back pain or a recent abdominal surgery: skip it, or keep the knees bent.',
+  },
+  {
+    id: 'shavasana', sanskrit: 'Shavasana', english: 'Corpse pose', group: 'On your back', hold: 180, sides: false, pose: 'yoga-shavasana',
+    steps: ['Lie on your back, legs slightly apart, arms a little away from your body, palms up.', 'Close your eyes.', 'Let your whole body go heavy, from your feet to your face.', 'Stay still. Come out slowly by rolling to one side.'],
+    breath: 'Let the breath be natural; don’t control it.',
+    benefits: 'Deep rest; ends every practice and lets the body take in the work.',
+    avoid: 'Late pregnancy: lie on your left side instead.',
+  },
+];
+
+export const YOGA_GROUPS: YogaGroup[] = ['Standing', 'Seated and kneeling', 'On your front', 'On your back'];
+
+export const asanaById = (id: string) => ASANAS.find((a) => a.id === id) ?? null;
+
+/** One position in a guided session. */
+export interface YogaStep {
+  pose: string;
+  name: string;
+  sub: string;
+  cue: string;
+  secs: number;
+}
+
+/** Surya Namaskar: 12 positions, each on one breath. A round leads with the right leg, then the left. */
+export const SURYA: { pose: string; name: string; english: string; cue: string }[] = [
+  { pose: 'yoga-pranamasana', name: 'Pranamasana', english: 'Prayer pose', cue: 'Breathe out. Palms together at your chest.' },
+  { pose: 'yoga-hasta-uttanasana', name: 'Hasta Uttanasana', english: 'Raised arms', cue: 'Breathe in. Arms up, lean back gently.' },
+  { pose: 'yoga-padahastasana', name: 'Padahastasana', english: 'Standing forward bend', cue: 'Breathe out. Fold forward, hands beside your feet.' },
+  { pose: 'yoga-ashwa-sanchalanasana', name: 'Ashwa Sanchalanasana', english: 'Low lunge', cue: 'Breathe in. Step the {back} leg back, knee down, look up.' },
+  { pose: 'yoga-plank', name: 'Dandasana', english: 'Plank', cue: 'Hold the breath. Step back into a straight line.' },
+  { pose: 'yoga-ashtanga-namaskara', name: 'Ashtanga Namaskara', english: 'Eight-limbed salute', cue: 'Breathe out. Knees, chest and chin to the floor, hips up.' },
+  { pose: 'cobra', name: 'Bhujangasana', english: 'Cobra', cue: 'Breathe in. Slide forward and lift your chest.' },
+  { pose: 'yoga-adho-mukha-svanasana', name: 'Adho Mukha Svanasana', english: 'Downward dog', cue: 'Breathe out. Hips up and back, heels down.' },
+  { pose: 'yoga-ashwa-sanchalanasana', name: 'Ashwa Sanchalanasana', english: 'Low lunge', cue: 'Breathe in. Step the {front} foot forward between your hands.' },
+  { pose: 'yoga-padahastasana', name: 'Padahastasana', english: 'Standing forward bend', cue: 'Breathe out. Bring the back foot forward and fold.' },
+  { pose: 'yoga-hasta-uttanasana', name: 'Hasta Uttanasana', english: 'Raised arms', cue: 'Breathe in. Rise up, arms overhead.' },
+  { pose: 'yoga-tadasana', name: 'Tadasana', english: 'Mountain pose', cue: 'Breathe out. Arms down. Stand tall.' },
+];
+
+export const SURYA_SECS = 5;
+export const SURYA_ROUNDS = [1, 3, 6, 12] as const;
+
+/** The steps of Surya Namaskar: each round is the 12 positions leading with the right leg, then with the left. */
+export function suryaPlan(rounds: number, secs = SURYA_SECS): YogaStep[] {
+  const out: YogaStep[] = [];
+  for (let r = 0; r < rounds; r++)
+    for (const side of ['right', 'left'] as const)
+      for (const p of SURYA)
+        out.push({ pose: p.pose, name: p.name, sub: `${p.english} · round ${r + 1} of ${rounds}, ${side} leg`, cue: p.cue.replace('{back}', side).replace('{front}', side), secs });
+  return out;
+}
+
+/** One asana: a few seconds to get into it, then the hold (both sides when it has two). */
+export function asanaPlan(a: Asana): YogaStep[] {
+  const ready: YogaStep = { pose: a.pose, name: a.sanskrit, sub: a.english, cue: 'Get into position.', secs: 5 };
+  if (!a.sides) return [ready, { pose: a.pose, name: a.sanskrit, sub: a.english, cue: a.breath, secs: a.hold }];
+  return [
+    { ...ready, sub: `${a.english} · right side` },
+    { pose: a.pose, name: a.sanskrit, sub: `${a.english} · right side`, cue: a.breath, secs: a.hold },
+    { pose: a.pose, name: a.sanskrit, sub: `${a.english} · left side`, cue: 'Change sides.', secs: 5 },
+    { pose: a.pose, name: a.sanskrit, sub: `${a.english} · left side`, cue: a.breath, secs: a.hold },
+  ];
+}
+
+export const planSeconds = (p: YogaStep[]) => p.reduce((s, x) => s + x.secs, 0);

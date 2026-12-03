@@ -6,8 +6,8 @@
 import { useSyncExternalStore } from 'react';
 import { codeFromHash } from '../lib/shareWorkout';
 
-export type Go = 'start' | 'food' | 'water';
-const GO: Go[] = ['start', 'food', 'water'];
+export type Go = 'start' | 'food' | 'water' | 'steps' | 'run';
+const GO: Go[] = ['start', 'food', 'water', 'steps', 'run'];
 const KEY = 'anvil:incoming';
 const TTL = 864e5; // a link opened yesterday and never finished is stale
 

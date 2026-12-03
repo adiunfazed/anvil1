@@ -11,6 +11,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AnvilWidgetPlugin.class);
         registerPlugin(AnvilUpdatePlugin.class);
         registerPlugin(AnvilAlarmPlugin.class);
+        registerPlugin(AnvilStepsPlugin.class);
+        registerPlugin(AnvilRunPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

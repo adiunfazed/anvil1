@@ -13,6 +13,9 @@ const LIST: { kind: WidgetKind; name: string; text: string; size: string }[] = [
   { kind: 'calories', name: 'Calories', text: 'Calories left today', size: '2 × 2' },
   { kind: 'protein', name: 'Protein', text: 'Protein eaten against your target', size: '2 × 2' },
   { kind: 'water', name: 'Water', text: 'Water against your target, with +250 and +500 buttons', size: '2 × 2' },
+  { kind: 'steps', name: 'Steps', text: 'Steps today on a ring, against your goal', size: '2 × 2' },
+  { kind: 'stepsWeek', name: 'Steps and week', text: 'Steps today and your last 7 days', size: '4 × 2' },
+  { kind: 'stepsBar', name: 'Steps bar', text: 'Steps today in one slim line', size: '4 × 1' },
 ];
 
 function Preview({ kind }: { kind: WidgetKind }) {
@@ -27,12 +30,22 @@ function Preview({ kind }: { kind: WidgetKind }) {
         </span>
       </span>
     );
-  if (kind === 'week' || kind === 'calories')
+  if (kind === 'stepsWeek')
+    return (
+      <span className={tile}>
+        <span className="flex items-end gap-[3px] h-[26px]" aria-hidden>
+          {[14, 22, 11, 20, 26, 9, 17].map((h, i) => (
+            <span key={i} className="w-[4px] rounded-[2px]" style={{ height: h, background: i === 6 ? '#FF6324' : h >= 20 ? 'rgba(255,99,36,.55)' : '#38383A' }} />
+          ))}
+        </span>
+      </span>
+    );
+  if (kind === 'week' || kind === 'calories' || kind === 'steps')
     return (
       <span className={tile}>
         <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden>
           <circle cx="18" cy="18" r="14" fill="none" stroke="#38383A" strokeWidth="5" />
-          <circle cx="18" cy="18" r="14" fill="none" stroke={kind === 'week' ? '#FF6324' : '#30D158'} strokeWidth="5" strokeLinecap="round" strokeDasharray="88" strokeDashoffset="30" transform="rotate(-90 18 18)" />
+          <circle cx="18" cy="18" r="14" fill="none" stroke={kind === 'calories' ? '#30D158' : '#FF6324'} strokeWidth="5" strokeLinecap="round" strokeDasharray="88" strokeDashoffset="30" transform="rotate(-90 18 18)" />
         </svg>
       </span>
     );
@@ -41,7 +54,7 @@ function Preview({ kind }: { kind: WidgetKind }) {
       <span className="w-[40px] flex flex-col gap-1.5">
         <span className="h-[7px] w-5 rounded bg-white/85" />
         <span className="h-[5px] w-full rounded bg-[#38383A] overflow-hidden">
-          <span className="block h-full w-2/3 rounded" style={{ background: kind === 'water' ? '#0A84FF' : '#30D158' }} />
+          <span className="block h-full w-2/3 rounded" style={{ background: kind === 'water' ? '#0A84FF' : kind === 'stepsBar' ? '#FF6324' : '#30D158' }} />
         </span>
       </span>
     </span>

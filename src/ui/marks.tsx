@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 
-/** ANVIL glyph: an anvil silhouette. currentColor only, so it follows the theme. */
+/** The ANVIL mark: an anvil whose body is an A, with a dumbbell flying off like a spark. 100-unit box, the mark 92 wide and centred. */
+export const LOGO_D = 'M4.0 45.68L78.76 45.68L78.76 56.12L27.47 56.12C14.43 56.12 7.48 52.64 4.0 45.68ZM38.77 61.33L59.63 61.33L73.54 85.67L56.16 85.67L49.2 73.5L42.25 85.67L24.86 85.67ZM71.7 31.48L75.99 27.19L83.14 34.34L78.85 38.63ZM84.56 18.62L88.85 14.33L96.0 21.48L91.71 25.77ZM78.49 29.7L87.07 21.12L89.21 23.26L80.63 31.84Z';
+
+/** ANVIL glyph. currentColor only, so it follows the theme. */
 export function AnvilGlyph({ size = 24, className }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" className={className} aria-hidden>
-      <path
-        fill="currentColor"
-        d="M3 9.5h18.5c0 2.6 2.4 4.2 7.5 4.5v1.5h-8.2c-1.6 0-2.8 1.2-2.8 2.8v2.2h3.5V24H10.5v-3.5H14v-2.2c0-1.6-1.2-2.8-2.8-2.8H9.5C6 15.5 3.4 13.3 3 9.5z"
-      />
+    <svg width={size} height={size} viewBox="0 0 100 100" className={className} aria-hidden>
+      <path fill="currentColor" d={LOGO_D} />
     </svg>
   );
 }

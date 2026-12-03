@@ -14,7 +14,7 @@ const num = (v: any, lo: number, hi: number, step = 1) => {
 };
 
 /** A small per-account log in localStorage with a React hook. */
-function makeLog<T extends { id: string }>(name: string, clean: (x: any) => T | null, cap: number) {
+export function makeLog<T extends { id: string }>(name: string, clean: (x: any) => T | null, cap: number) {
   const key = (space = getState().space) => `anvil:${space}:${name}`;
   let items: T[] = [];
   let space = '';

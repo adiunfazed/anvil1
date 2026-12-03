@@ -31,6 +31,8 @@ import { HandsFree } from './screens/HandsFree';
 import { FoodDay, ScanScreen } from './screens/Scan';
 import { CoolDown } from './screens/CoolDown';
 import { DetailWork } from './screens/DetailWork';
+import { RunScreen } from './screens/Run';
+import { Yoga } from './screens/Yoga';
 import { BodyTab, LogFood } from './screens/BodyTab';
 import { SharedWorkoutSheet } from './screens/SharedWorkout';
 import { useShortcuts } from './ui/shortcuts';
@@ -158,6 +160,8 @@ function Shell() {
       <LogFood />
       <CoolDown />
       <DetailWork />
+      <Yoga />
+      <RunScreen />
       <Celebration />
       <RankUpOverlay />
       <SharedWorkoutSheet />

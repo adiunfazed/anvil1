@@ -39,6 +39,14 @@ export interface UI {
   logFood: string | null;
   /** the app tour by Spotr: the step on screen, or null */
   tour: number | null;
+  /** the Steps sheet (Android app) */
+  steps: boolean;
+  /** the run screen (Android app) */
+  run: boolean;
+  /** a saved run, open on its summary */
+  runId: string | null;
+  /** the Yoga sheet */
+  yoga: boolean;
 }
 
 let ui: UI = {
@@ -66,6 +74,10 @@ let ui: UI = {
   detailWork: false,
   logFood: null,
   tour: null,
+  steps: false,
+  run: false,
+  runId: null,
+  yoga: false,
 };
 const ls = new Set<() => void>();
 

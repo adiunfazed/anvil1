@@ -63,7 +63,7 @@ public class AnvilWidgetPlugin extends Plugin {
         call.resolve(r);
     }
 
-    /** Ask the launcher to put one widget on the home screen. kind: today, week, protein, water, calories. */
+    /** Ask the launcher to put one widget on the home screen. kind: today, week, protein, water, calories, steps, stepsWeek, stepsBar. */
     @PluginMethod
     public void pin(PluginCall call) {
         String kind = call.getString("kind", "today");
@@ -73,6 +73,9 @@ public class AnvilWidgetPlugin extends Plugin {
             case "protein": k = Widgets.ProteinWidget.class; break;
             case "water": k = Widgets.WaterWidget.class; break;
             case "calories": k = Widgets.CaloriesWidget.class; break;
+            case "steps": k = Widgets.StepsRingWidget.class; break;
+            case "stepsWeek": k = Widgets.StepsWeekWidget.class; break;
+            case "stepsBar": k = Widgets.StepsBarWidget.class; break;
             default: k = Widgets.TodayWidget.class;
         }
         Context ctx = getContext();

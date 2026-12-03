@@ -14,7 +14,7 @@ import android.graphics.RectF;
 import android.net.Uri;
 import android.widget.RemoteViews;
 
-/** ANVIL's home-screen widgets: Today, This week, Protein, Water and Calories. */
+/** ANVIL's home-screen widgets: Today, This week, Protein, Water, Calories and three for Steps. */
 public final class Widgets {
 
     private Widgets() {}
@@ -42,6 +42,75 @@ public final class Widgets {
         update(c, m, m.getAppWidgetIds(new ComponentName(c, ProteinWidget.class)), 2);
         update(c, m, m.getAppWidgetIds(new ComponentName(c, WaterWidget.class)), 3);
         update(c, m, m.getAppWidgetIds(new ComponentName(c, CaloriesWidget.class)), 4);
+        refreshSteps(c);
+    }
+
+    // ---------- steps ----------
+
+    static void refreshSteps(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        steps(c, m, m.getAppWidgetIds(new ComponentName(c, StepsRingWidget.class)), 0);
+        steps(c, m, m.getAppWidgetIds(new ComponentName(c, StepsWeekWidget.class)), 1);
+        steps(c, m, m.getAppWidgetIds(new ComponentName(c, StepsBarWidget.class)), 2);
+    }
+
+    static String grouped(int n) {
+        return String.format(java.util.Locale.US, "%,d", n);
+    }
+
+    static void steps(Context c, AppWidgetManager m, int[] ids, int kind) {
+        if (ids == null || ids.length == 0) return;
+        SharedPreferences p = Steps.prefs(c);
+        boolean on = Steps.enabled(c) && Steps.allowed(c);
+        int goal = Math.max(1000, p.getInt("goal", 8000));
+        long now = System.currentTimeMillis();
+        int today = Steps.stepsOn(c, Steps.day(now));
+        float frac = Math.min(1f, today / (float) goal);
+        RemoteViews v;
+        if (kind == 0) {
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_steps_ring);
+            v.setImageViewBitmap(R.id.w_ring, ring(on ? frac : 0f, HEAT));
+            v.setTextViewText(R.id.w_count, on ? grouped(today) : "Steps");
+            v.setTextViewText(R.id.w_unit, on ? "/ " + grouped(goal) : "Tap to set up");
+        } else if (kind == 1) {
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_steps_week);
+            int[] week = new int[7];
+            for (int i = 0; i < 7; i++) week[i] = Steps.stepsOn(c, Steps.day(now - (6 - i) * 86400000L));
+            v.setImageViewBitmap(R.id.w_bars, bars(on ? week : new int[7], goal));
+            v.setTextViewText(R.id.w_count, on ? grouped(today) : "Steps");
+            float km = today * p.getFloat("strideM", 0.72f) / 1000f;
+            v.setTextViewText(R.id.w_sub, on ? Math.round(frac * 100) + "%  ·  " + String.format(java.util.Locale.US, "%.1f km", km) : "Tap to set up");
+        } else {
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_steps_bar);
+            v.setTextViewText(R.id.w_count, on ? grouped(today) : "Steps");
+            v.setTextViewText(R.id.w_goal, on ? grouped(goal) : "Tap to set up");
+            v.setProgressBar(R.id.w_bar, 100, on ? Math.round(frac * 100) : 0, false);
+        }
+        v.setOnClickPendingIntent(R.id.w_root, open(c, "steps", 47 + kind));
+        for (int id : ids) m.updateAppWidget(id, v);
+    }
+
+    /** Seven days as bars, today in orange, days at the goal half orange, a dotted goal line. */
+    static Bitmap bars(int[] days, int goal) {
+        int w = 420, h = 180, gap = 18;
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        int max = goal;
+        for (int d : days) max = Math.max(max, d);
+        float bw = (w - gap * 6f) / 7f;
+        float top = 8f;
+        for (int i = 0; i < 7; i++) {
+            float bh = Math.max(10f, (h - top) * days[i] / (float) max);
+            float x = i * (bw + gap);
+            pt.setColor(i == 6 ? HEAT : days[i] >= goal ? 0x8CFF6324 : TRACK);
+            cv.drawRoundRect(new RectF(x, h - bh, x + bw, h), 10f, 10f, pt);
+        }
+        float gy = h - (h - top) * goal / (float) max;
+        pt.setColor(0x66FFFFFF);
+        pt.setStrokeWidth(3f);
+        for (float x = 0; x < w; x += 16) cv.drawLine(x, gy, Math.min(w, x + 8), gy, pt);
+        return b;
     }
 
     static void update(Context c, AppWidgetManager m, int[] ids, int kind) {
@@ -192,6 +261,41 @@ public final class Widgets {
         @Override
         public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
             update(c, m, ids, 4);
+        }
+    }
+
+    /** The steps widgets read the step counter when the launcher asks them to redraw. */
+    abstract static class StepsWidget extends AppWidgetProvider {
+        abstract int kind();
+
+        @Override
+        public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+            steps(c, m, ids, kind());
+            if (!Steps.enabled(c)) return;
+            final PendingResult r = goAsync();
+            Context app = c.getApplicationContext();
+            Steps.sample(app, () -> {
+                refreshSteps(app);
+                r.finish();
+            });
+        }
+    }
+
+    public static class StepsRingWidget extends StepsWidget {
+        int kind() {
+            return 0;
+        }
+    }
+
+    public static class StepsWeekWidget extends StepsWidget {
+        int kind() {
+            return 1;
+        }
+    }
+
+    public static class StepsBarWidget extends StepsWidget {
+        int kind() {
+            return 2;
         }
     }
 

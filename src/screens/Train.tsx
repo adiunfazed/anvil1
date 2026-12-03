@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { heatLevel, MAP_GROUPS, setsPerGroup, trainNext } from '../lib/muscleMap';
 import { BodyMap } from '../ui/BodyMap';
 import { useCountUp } from '../ui/countUp';
-import { Accessibility, CalendarDays, Check, ChevronRight, Footprints, Moon, Play, Plus, Repeat2, ScanLine, Target } from 'lucide-react';
+import { Accessibility, CalendarDays, Check, ChevronRight, Flower2, Footprints, Moon, Play, Plus, Repeat2, Route, ScanLine, Target } from 'lucide-react';
 import { sessionsInWeek, workoutSets, workoutVolume, weekStreak } from '../lib/history';
 import { DAY_SHORT, mondayIndex, templateSummary, today } from '../lib/programs';
 import { startWorkout } from '../lib/session';
@@ -15,6 +15,8 @@ import { alive, getState, lookupExercise, setActive, useStore } from '../store/s
 import { useNow } from '../store/rest';
 import { Button, Card, Confirm, cx, H2, Sheet } from '../ui/kit';
 import { RankButton, RankSheet, StreakChip, StreakSheet, useShieldNotice } from './Standing';
+import { StepsChip, StepsSheet } from './Steps';
+import { isNative } from '../store/native';
 import { cancelWorkout } from './Runner';
 import { CoolDownNudge } from './CoolDown';
 import { QuestCard } from './Quests';
@@ -53,12 +55,14 @@ export function TrainTab() {
   return (
     <div className="px-4">
       <header className="pt-5 pb-5 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[14px] font-medium text-muted">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <div className="mt-1 flex items-center gap-2 min-w-0">
-            <span className="display text-[28px] text-ink truncate">{s.profile.name ? `Hey ${s.profile.name}` : 'Hey'}</span>
+        <div className="min-w-0 flex-1">
+          {/* the date with steps and streak beside it, so the greeting below always shows in full */}
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[14px] font-medium text-muted whitespace-nowrap">{now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+            <StepsChip />
             <StreakChip />
           </div>
+          <div className="display text-[28px] text-ink mt-1.5 leading-tight break-words">{s.profile.name ? `Hey ${s.profile.name}` : 'Hey'}</div>
         </div>
         <div className="flex items-start gap-2.5 shrink-0">
           <RankButton />
@@ -108,6 +112,7 @@ export function TrainTab() {
       <ToolsCard />
       <ThisWeek />
       <StreakSheet />
+      <StepsSheet />
       <RankSheet />
       <SwapSheet open={swap} onOpenChange={setSwap} templates={templates} currentId={todayT?.id ?? null} />
     </div>
@@ -339,11 +344,15 @@ function ToolsCard() {
     </button>
   );
   return (
-    <Card className="mt-3 divide-y divide-rule overflow-hidden">
+    <div data-tour="tools" className="mt-3 rounded-card">
+    <Card className="divide-y divide-rule overflow-hidden">
       {row(<ScanLine size={22} />, 'Hands-free', 'Push-ups, squats, pull-ups and more, counted by your camera', () => setUI({ handsFree: true }))}
+      {isNative && row(<Route size={22} />, 'Run', 'GPS distance, pace and your route, with the screen off', () => setUI({ run: true }))}
       {row(<Accessibility size={22} />, 'Stretch', 'Guided cool-down, quick or full body', () => setUI({ cooldown: { workoutId: null } }))}
       {row(<Target size={22} />, 'Detail work', 'Neck, forearms, calves and the muscles most programs skip', () => setUI({ detailWork: true }))}
+      {row(<Flower2 size={22} />, 'Yoga', 'Classical asanas and Surya Namaskar, guided with a timer', () => setUI({ yoga: true }))}
     </Card>
+    </div>
   );
 }
 

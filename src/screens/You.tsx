@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { APK_URL, canOfferApk, isNative, openExternal } from '../store/native';
 import { WidgetGallery } from '../ui/WidgetGallery';
 import { exactAlarmsAllowed, getAlarmPrefs, pickSong, previewSound, setAlarmPrefs, stopPreview, TONES, useAlarmPrefs } from '../store/alarms';
-import { Camera, Check, ChevronDown, ChevronRight, Cloud, CloudOff, Crown, Download, LayoutGrid, LogOut, Music, Pencil, Play as PlayIcon, Plus, ShieldCheck, Smartphone, Square, Upload } from 'lucide-react';
-import { EXPERIENCE, GOALS, profileAdvice, setsTargetFor } from '../lib/advice';
-import { buildRecords } from '../lib/records';
+import { Camera, Check, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Music, Pencil, Play as PlayIcon, Plus, ShieldCheck, Smartphone, Square, Upload } from 'lucide-react';
+import { EXPERIENCE, GOALS, setsTargetFor } from '../lib/advice';
 import type { Goal, Experience, Unit } from '../lib/types';
 import { fmtBody, fromDisplay, LB_PER_KG, toDisplay, trim } from '../lib/units';
 import { cleanBuys, DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, alive, getState, normaliseDoc, saveProfile, saveSettings, useStore, putDoc, type CollectionName } from '../store/store';
@@ -28,71 +27,35 @@ import { AdminScreen } from './Admin';
 import { isAdmin, planText, usePlan } from '../store/account';
 import { getFood, getTargetOverride, importFood, setTargetOverride } from '../store/food';
 import { getMeals, getSleep, getWater, getWaterGoal, importMeals, importSleep, importWater, setWaterGoal } from '../store/daily';
+import { getRuns, importRuns } from '../store/run';
 import { getStretches, importStretches } from '../store/recovery';
 import { disableReminder, enableReminder, getReminder, reminderSupport, useReminder } from '../store/reminder';
 
 export function YouTab() {
   const p = useStore((s) => s.profile);
-  const st = useStore((s) => s.settings);
-  const ws = useStore((s) => s.workouts);
-  const book = useMemo(() => buildRecords(ws), [ws]);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [edit, setEdit] = useState(false);
   const [email, setEmail] = useState(false);
-  const [why, setWhy] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false);
   const [legal, setLegal] = useState<LegalDoc | null>(null);
-  const [widgets, setWidgets] = useState(false);
   const plan = usePlan();
   useEffect(() => onAuth(setUser), []);
-  const advice = profileAdvice(p, book.best, st.unit, st.setsPerMuscleTarget);
-  const age = p.birthYear ? new Date().getFullYear() - p.birthYear : null;
   const goal = GOALS.find((g) => g.key === p.goal)?.title;
 
   return (
     <div className="px-4">
       <PageTitle>You</PageTitle>
 
-      <Card className="p-4">
-        <div className="flex items-center gap-4">
-          <Avatar size={44} />
+      <button onClick={() => (play('select'), setEdit(true))} className="btn w-full text-left" aria-label="Edit profile">
+        <Card className="p-4 flex items-center gap-4">
+          <Avatar size={48} />
           <div className="flex-1 min-w-0">
             <div className="strong text-[20px] text-ink truncate">{p.name || 'Lifter'}</div>
-            <div className="text-[15px] text-muted mt-1 truncate">{[goal, p.daysPerWeek ? `${p.daysPerWeek} days a week` : null].filter(Boolean).join(', ') || 'Add your goal'}</div>
+            <div className="text-[14px] text-muted mt-0.5 truncate">{[goal, p.daysPerWeek ? `${p.daysPerWeek} days a week` : null].filter(Boolean).join(', ') || 'Add your goal'}</div>
           </div>
-        </div>
-        <div className="mt-5 grid grid-cols-3 border-t border-rule pt-4">
-          <Mini label="Bodyweight" value={p.weightKg ? fmtBody(p.weightKg, st.unit) : '—'} unit={p.weightKg ? st.unit : ''} />
-          <Mini label="Height" value={p.heightCm ? (st.unit === 'kg' ? trim(Math.round(p.heightCm)) : `${Math.floor(p.heightCm / 30.48)}′${Math.round((p.heightCm / 2.54) % 12)}″`) : '—'} unit={p.heightCm && st.unit === 'kg' ? 'cm' : ''} />
-          <Mini label="Age" value={age ? String(age) : '—'} unit="" />
-        </div>
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <Button onClick={() => setEdit(true)}>
-            <Pencil size={17} /> Edit profile
-          </Button>
-          <Button onClick={() => setUI({ tab: 'body', bodySeg: 'body' })}>Body log</Button>
-        </div>
-      </Card>
-
-      {advice.length > 0 && (
-        <section className="mt-8">
-          <H2>Your targets</H2>
-          <Card className="p-2">
-            {advice.map((a) => (
-              <button key={a.title} onClick={() => (play('select'), setWhy(why === a.title ? null : a.title))} className="w-full text-left px-3 py-3 rounded-[14px] active:bg-sunk">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-bold text-ink">{a.title}</div>
-                    <div className="text-[15px] text-muted mt-0.5 leading-snug">{a.text}</div>
-                  </div>
-                  <ChevronDown size={18} className={why === a.title ? 'text-ink rotate-180 shrink-0 mt-1' : 'text-dim shrink-0 mt-1'} />
-                </div>
-                {why === a.title && <div className="text-[13px] text-dim mt-2">Why: {a.basis}</div>}
-              </button>
-            ))}
-          </Card>
-        </section>
-      )}
+          <Pencil size={18} className="text-dim shrink-0" />
+        </Card>
+      </button>
 
       <section className="mt-8">
         <H2>Account</H2>
@@ -149,24 +112,6 @@ export function YouTab() {
         </Card>
       </section>
 
-      {isNative && (
-        <section className="mt-8">
-          <button onClick={() => (play('select'), setWidgets(true))} className="btn w-full text-left">
-            <Card className="p-4 flex items-center gap-3">
-              <span className="w-10 h-10 rounded-[14px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">
-                <LayoutGrid size={20} />
-              </span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-[15px] font-semibold text-ink">Home-screen widgets</span>
-                <span className="block text-[13px] text-dim leading-snug">Today, your week, food and water at a glance</span>
-              </span>
-              <ChevronRight size={18} className="text-dim shrink-0" />
-            </Card>
-          </button>
-          <WidgetGallery open={widgets} onOpenChange={setWidgets} />
-        </section>
-      )}
-
       {canOfferApk() && (
         <section className="mt-8">
           <Card className="p-4">
@@ -221,18 +166,6 @@ export function YouTab() {
       <ProfileSheet open={edit} onOpenChange={setEdit} />
       <EmailSheet open={email} onOpenChange={setEmail} />
       <AdminScreen open={admin} onOpenChange={setAdmin} />
-    </div>
-  );
-}
-
-function Mini({ label, value, unit }: { label: string; value: string; unit: string }) {
-  return (
-    <div className="text-center">
-      <div className="strong text-[18px] text-ink num">
-        {value}
-        {unit && <span className="text-[13px] text-muted ml-0.5">{unit}</span>}
-      </div>
-      <div className="text-[12px] font-medium text-muted mt-1">{label}</div>
     </div>
   );
 }
@@ -395,6 +328,7 @@ function Settings() {
   const [plates, setPlates] = useState(false);
   const [remind, setRemind] = useState(false);
   const [gearOpen, setGearOpen] = useState(false);
+  const [widgets, setWidgets] = useState(false);
   const rem = useReminder();
   const alarmPrefs = useAlarmPrefs();
   return (
@@ -412,7 +346,6 @@ function Settings() {
             onChange={(u: Unit) => u !== unit && saveSettings({ unit: u, plates: u === 'kg' ? DEFAULT_PLATES_KG : DEFAULT_PLATES_LB, barKg: u === 'kg' ? 20 : 45 / LB_PER_KG })}
             options={[{ value: 'kg', label: 'Kilograms' }, { value: 'lb', label: 'Pounds' }]}
           />
-          <p className="text-[13px] text-dim mt-2">The other unit always shows smaller underneath.</p>
         </div>
       </Card>
 
@@ -428,8 +361,10 @@ function Settings() {
           </span>
           <ChevronRight size={20} className="text-dim" />
         </button>
-        <Toggle on={st.sound} onChange={(v) => saveSettings({ sound: v })} label="Sounds" detail="Ticks on ± buttons, a ding when rest ends, a cheer on a new record" />
-        <Toggle on={st.haptics} onChange={(v) => saveSettings({ haptics: v })} label="Vibration" detail="Switches, rest over and finished exercises. Android only" />
+        {isNative && <Row label="Steps" detail="Step counting and your daily goal" onClick={() => setUI({ steps: true })} />}
+        {isNative && <Row label="Home-screen widgets" detail="Today, steps, food and water at a glance" onClick={() => setWidgets(true)} />}
+        <Toggle on={st.sound} onChange={(v) => saveSettings({ sound: v })} label="Sounds" />
+        {canVibrate && <Toggle on={st.haptics} onChange={(v) => saveSettings({ haptics: v })} label="Vibration" />}
       </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
@@ -478,7 +413,23 @@ function Settings() {
       <PlatesSheet open={plates} onOpenChange={setPlates} />
       <ReminderSheet open={remind} onOpenChange={setRemind} />
       <GearSheet open={gearOpen} onOpenChange={setGearOpen} />
+      {isNative && <WidgetGallery open={widgets} onOpenChange={setWidgets} />}
     </section>
+  );
+}
+
+const canVibrate = typeof navigator !== 'undefined' && 'vibrate' in navigator;
+
+/** A settings row that opens something. */
+function Row({ label, detail, onClick }: { label: string; detail?: string; onClick: () => void }) {
+  return (
+    <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), onClick())}>
+      <span>
+        <span className="block text-[15px] font-medium text-ink">{label}</span>
+        {detail && <span className="block text-[13px] text-dim mt-0.5">{detail}</span>}
+      </span>
+      <ChevronRight size={20} className="text-dim" />
+    </button>
   );
 }
 
@@ -847,7 +798,7 @@ function Data({ user }: { user: AuthUser | null }) {
           <Button
             onClick={() => {
               const s = getState();
-              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises, food: getFood(), foodTargets: getTargetOverride(), stretch: getStretches(), water: getWater(), waterGoal: getWaterGoal(), sleep: getSleep(), meals: getMeals() };
+              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises, food: getFood(), foodTargets: getTargetOverride(), stretch: getStretches(), water: getWater(), waterGoal: getWaterGoal(), sleep: getSleep(), meals: getMeals(), runs: getRuns() };
               download(`anvil-backup-${stamp}.json`, JSON.stringify(out, null, 1), 'application/json');
               toast('Backup downloaded');
             }}
@@ -895,7 +846,7 @@ function Data({ user }: { user: AuthUser | null }) {
               if (buys.length !== getState().settings.shieldBuys.length) saveSettings({ shieldBuys: buys });
               n += importFood(data.food);
               n += importStretches(data.stretch);
-              n += importWater(data.water) + importSleep(data.sleep) + importMeals(data.meals);
+              n += importWater(data.water) + importSleep(data.sleep) + importMeals(data.meals) + importRuns(data.runs);
               if (getWaterGoal() === null && typeof data.waterGoal === 'number' && data.waterGoal >= 1000 && data.waterGoal <= 6000) setWaterGoal(data.waterGoal);
               const own = getTargetOverride();
               if (own.kcal === null && own.protein === null && data.foodTargets && (typeof data.foodTargets.kcal === 'number' || typeof data.foodTargets.protein === 'number')) {

@@ -9,6 +9,7 @@
  * after setup, when nothing else is open. You → Settings → App tour replays it, and so does asking Spotr
  * in chat. Skip, Got it, Escape and the phone's back button close it.
  */
+import { isNative } from '../store/native';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Button, cx } from './kit';
 import { back, layerDepth, useLayer } from './nav';
@@ -27,7 +28,9 @@ interface Step {
 export const TOUR: Step[] = [
   { target: 'today', title: 'Today’s workout', text: 'Start workout opens today’s workout from your split, set by set. On a rest day it suggests mobility, and you can still train.', mood: 'excited' },
   { target: 'streak', title: 'Your streak', text: 'Days in a row you’ve kept your plan. A workout counts with at least 3 working sets, and planned rest days don’t break it.', mood: 'proud' },
+  { target: 'steps', title: 'Your steps', text: 'The ring fills as you walk towards your daily goal. Tap it for your week, your goal and a card to share. It counts with the app closed.', mood: 'curious' },
   { target: 'rank', title: 'Your rank', text: 'Workouts, records, food, stretching and your daily quest earn XP. Tap to see your climb: the ranks never end.', mood: 'happy' },
+  { target: 'tools', title: 'More ways to train', text: isNative ? 'Count reps with your camera, track a run with GPS, stretch, hit the small muscles, or follow guided yoga with a timer.' : 'Count reps with your camera, stretch, hit the small muscles, or follow guided yoga with a timer.', mood: 'excited' },
   { target: 'tab-body', title: 'Food, water and sleep', text: 'Log meals, water and last night’s sleep in the Body tab. Your weight and progress photos are there too.', mood: 'curious' },
   { target: 'button[aria-label^="Spotr"]', title: 'That’s me, Spotr', text: 'Tap me to ask about your training, food or recovery, by typing or talking. Drag me anywhere on the screen.', mood: 'playful' },
 ];
