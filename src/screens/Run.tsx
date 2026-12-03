@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, LocateFixed, Trash2, X } from 'lucide-react';
 import { fmtClock, fmtKm, fmtPace, paceSec, project, runKcal, runName, type Run } from '../lib/run';
 import { isNative } from '../store/native';
-import { finishRun, removeRun, RunNative, useRunLive, useRuns, type RunStatus } from '../store/run';
+import { checkRun, finishRun, removeRun, RunNative, useRunLive, useRuns, type RunStatus } from '../store/run';
 import { useStore } from '../store/store';
 import { runCard, runSplitsCard } from '../ui/moveCards';
 import { shareImage } from '../ui/shareCard';
@@ -63,6 +63,10 @@ function gpsLabel(s: RunStatus | null): { text: string; good: boolean } {
 
 export function RunScreen() {
   const open = useUI((u) => u.run);
+  // closing the screen with a run on: the bar above the tabs takes over
+  useEffect(() => {
+    if (!open) void checkRun();
+  }, [open]);
   return (
     <>
       <Screen open={open} onOpenChange={(v) => setUI({ run: v })}>
@@ -108,8 +112,15 @@ function RunBody({ close }: { close: () => void }) {
     }
     if (!live.gps) return void RunNative.openLocationSettings();
     setBusy(true);
+    // the step counter keeps GPS drift out of your distance: ask once if it hasn't been allowed yet
+    if (live.activity === 'prompt') {
+      try {
+        await RunNative.requestPermission();
+      } catch {}
+    }
     try {
       await RunNative.start();
+      void checkRun();
       play('swell');
     } catch {
       toast('Couldn’t start the run. Check that location is allowed.');
@@ -132,7 +143,7 @@ function RunBody({ close }: { close: () => void }) {
           <Button kind="primary" size="lg" className="w-full mt-4" disabled={busy || !live} onClick={() => void start()}>
             {live?.permission !== 'granted' ? 'Allow location' : !live.gps ? 'Turn on location' : 'Start run'}
           </Button>
-          <p className="text-[13px] text-dim text-center mt-3 leading-snug">{live?.permission === 'denied' ? 'Location is blocked. Allow it for ANVIL in your phone’s Settings, then come back.' : 'Distance counts from when GPS locks on. GPS is only on during a run.'}</p>
+          <p className="text-[13px] text-dim text-center mt-3 leading-snug">{live?.permission === 'denied' ? 'Location is blocked. Allow it for ANVIL in your phone’s Settings, then come back.' : 'Distance only counts while your feet are moving, so GPS drift never adds to it. GPS is on only during a run.'}</p>
           {recent.length > 0 && (
             <>
               <h3 className="text-[15px] font-bold text-ink mt-7 mb-2 px-1">Recent runs</h3>
@@ -208,6 +219,7 @@ function RunBody({ close }: { close: () => void }) {
         onConfirm={async () => {
           try {
             const r = await finishRun();
+            void checkRun();
             if (r) {
               play('fanfare');
               setUI({ runId: r.id });

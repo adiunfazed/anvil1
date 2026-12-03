@@ -66,7 +66,7 @@
         </receiver>
 
         <receiver android:name=".Widgets$WaterAdd" android:exported="false" />
-        <!-- steps: an hourly and a midnight reading of the step counter, and again after a restart -->
+        <!-- steps: regular and midnight readings of the step counter, activity changes, and again after a restart -->
         <receiver android:name=".Steps$Tick" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -126,6 +126,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- steps: the phone's step counter (Android 10+ calls this "Physical activity") -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- the same, for activity detection on Android 9 and older -->
+    <uses-permission android:name="com.google.android.gms.permission.ACTIVITY_RECOGNITION" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
     <!-- runs: GPS distance and route while a run is on, with the screen off (foreground service) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

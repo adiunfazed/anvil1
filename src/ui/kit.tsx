@@ -41,16 +41,17 @@ export function Button({ kind = 'secondary', size = 'md', className, children, o
   );
 }
 
-export function IconButton({ label, onClick, children, className, filled }: { label: string; onClick: () => void; children: ReactNode; className?: string; filled?: boolean }) {
+export function IconButton({ label, onClick, children, className, filled, disabled }: { label: string; onClick: () => void; children: ReactNode; className?: string; filled?: boolean; disabled?: boolean }) {
   return (
     <button
       aria-label={label}
       title={label}
+      disabled={disabled}
       onClick={() => {
         play('select');
         onClick();
       }}
-      className={cx('btn w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0', filled ? 'bg-sunk text-ink border border-rule' : 'text-muted active:text-ink active:bg-sunk', className)}
+      className={cx('btn w-10 h-10 rounded-full inline-flex items-center justify-center shrink-0', filled ? 'bg-sunk text-ink border border-rule' : 'text-muted active:text-ink active:bg-sunk', disabled && 'opacity-30', className)}
     >
       {children}
     </button>

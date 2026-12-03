@@ -333,25 +333,29 @@ function MuscleSheet({ open, onOpenChange, week }: { open: boolean; onOpenChange
 
 /** Ways to train beyond the plan: camera counting, stretching, and the small muscles. */
 function ToolsCard() {
-  const row = (icon: ReactNode, title: string, sub: string, onClick: () => void) => (
-    <button onClick={() => (play('select'), onClick())} className="w-full flex items-center gap-3.5 px-4 py-3.5 text-left active:bg-sunk">
-      <span className="w-11 h-11 rounded-[12px] bg-accent/12 text-accent-ink flex items-center justify-center shrink-0">{icon}</span>
-      <span className="flex-1 min-w-0">
-        <span className="block text-[16px] font-bold text-ink">{title}</span>
-        <span className="block text-[13px] text-muted mt-0.5 leading-snug">{sub}</span>
-      </span>
-      <ChevronRight size={19} className="text-dim shrink-0" />
+  type Tile = [ReactNode, string, string, () => void];
+  const tiles: Tile[] = [
+    ...(isNative ? [[<Route size={20} />, 'Run', 'GPS, pace and route', () => setUI({ run: true })] as Tile] : []),
+    [<Flower2 size={20} />, 'Yoga', 'Flows and templates', () => setUI({ yoga: true })],
+    [<Accessibility size={20} />, 'Stretch', 'Guided cool-down', () => setUI({ cooldown: { workoutId: null } })],
+    [<Target size={20} />, 'Detail work', 'Neck, grip and calves', () => setUI({ detailWork: true })],
+  ];
+  const tile = ([icon, title, sub, go]: Tile, wide: boolean) => (
+    <button key={title} onClick={() => (play('select'), go())} className={cx('btn text-left', wide && 'col-span-2')}>
+      <Card className={cx('h-full p-4 flex gap-3', wide ? 'items-center' : 'flex-col')}>
+        <span className="w-10 h-10 rounded-[12px] bg-heat/12 text-heat flex items-center justify-center shrink-0">{icon}</span>
+        <span className="min-w-0">
+          <span className="block text-[16px] font-bold text-ink leading-tight">{title}</span>
+          <span className="block text-[13px] text-muted mt-0.5 leading-snug">{sub}</span>
+        </span>
+      </Card>
     </button>
   );
   return (
-    <div data-tour="tools" className="mt-3 rounded-card">
-    <Card className="divide-y divide-rule overflow-hidden">
-      {row(<ScanLine size={22} />, 'Hands-free', 'Push-ups, squats, pull-ups and more, counted by your camera', () => setUI({ handsFree: true }))}
-      {isNative && row(<Route size={22} />, 'Run', 'GPS distance, pace and your route, with the screen off', () => setUI({ run: true }))}
-      {row(<Accessibility size={22} />, 'Stretch', 'Guided cool-down, quick or full body', () => setUI({ cooldown: { workoutId: null } }))}
-      {row(<Target size={22} />, 'Detail work', 'Neck, forearms, calves and the muscles most programs skip', () => setUI({ detailWork: true }))}
-      {row(<Flower2 size={22} />, 'Yoga', 'Classical asanas and Surya Namaskar, guided with a timer', () => setUI({ yoga: true }))}
-    </Card>
+    // glass tiles; Hands-free, the camera rep counter, gets the full row
+    <div data-tour="tools" className="mt-3 grid grid-cols-2 gap-2.5">
+      {tiles.map((t, k) => tile(t, k === tiles.length - 1 && tiles.length % 2 === 1))}
+      {tile([<ScanLine size={20} />, 'Hands-free', 'Push-ups, squats, pull-ups and more, counted by your camera', () => setUI({ handsFree: true })], true)}
     </div>
   );
 }

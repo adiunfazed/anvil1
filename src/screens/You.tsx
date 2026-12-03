@@ -28,6 +28,7 @@ import { isAdmin, planText, usePlan } from '../store/account';
 import { getFood, getTargetOverride, importFood, setTargetOverride } from '../store/food';
 import { getMeals, getSleep, getWater, getWaterGoal, importMeals, importSleep, importWater, setWaterGoal } from '../store/daily';
 import { getRuns, importRuns } from '../store/run';
+import { getFlows, importFlows } from '../store/yoga';
 import { getStretches, importStretches } from '../store/recovery';
 import { disableReminder, enableReminder, getReminder, reminderSupport, useReminder } from '../store/reminder';
 
@@ -798,7 +799,7 @@ function Data({ user }: { user: AuthUser | null }) {
           <Button
             onClick={() => {
               const s = getState();
-              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises, food: getFood(), foodTargets: getTargetOverride(), stretch: getStretches(), water: getWater(), waterGoal: getWaterGoal(), sleep: getSleep(), meals: getMeals(), runs: getRuns() };
+              const out = { app: 'anvil', version: 1, exportedAt: new Date().toISOString(), profile: s.profile, settings: s.settings, templates: s.templates, workouts: s.workouts, body: s.body, exercises: s.exercises, food: getFood(), foodTargets: getTargetOverride(), stretch: getStretches(), water: getWater(), waterGoal: getWaterGoal(), sleep: getSleep(), meals: getMeals(), runs: getRuns(), yogaFlows: getFlows() };
               download(`anvil-backup-${stamp}.json`, JSON.stringify(out, null, 1), 'application/json');
               toast('Backup downloaded');
             }}
@@ -846,7 +847,7 @@ function Data({ user }: { user: AuthUser | null }) {
               if (buys.length !== getState().settings.shieldBuys.length) saveSettings({ shieldBuys: buys });
               n += importFood(data.food);
               n += importStretches(data.stretch);
-              n += importWater(data.water) + importSleep(data.sleep) + importMeals(data.meals) + importRuns(data.runs);
+              n += importWater(data.water) + importSleep(data.sleep) + importMeals(data.meals) + importRuns(data.runs) + importFlows(data.yogaFlows);
               if (getWaterGoal() === null && typeof data.waterGoal === 'number' && data.waterGoal >= 1000 && data.waterGoal <= 6000) setWaterGoal(data.waterGoal);
               const own = getTargetOverride();
               if (own.kcal === null && own.protein === null && data.foodTargets && (typeof data.foodTargets.kcal === 'number' || typeof data.foodTargets.protein === 'number')) {

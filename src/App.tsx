@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useRunBar } from './store/run';
+import { fmtClock, fmtKm } from './lib/run';
 import { CircleUserRound, ClipboardList, PersonStanding, RefreshCw, X } from 'lucide-react';
 import { useNow } from './store/rest';
 import { fmtDuration } from './lib/units';
@@ -195,6 +197,26 @@ const TABS: { key: Tab; label: string; icon: React.ComponentType<{ size?: number
 
 const TITLE: Record<Tab, string> = { train: 'Today', workouts: 'Workouts', body: 'Body', you: 'You' };
 
+/** A run going on (screen closed): distance, time, and back to it. */
+function RunBarButton() {
+  const run = useRunBar();
+  const open = useUI((u) => u.run);
+  const now = useNow(run?.state === 'running', 1000);
+  if (!run || open) return null;
+  const ms = run.activeMs + (run.state === 'running' ? Math.max(0, now - run.at) : 0);
+  return (
+    <button onClick={() => (play('select'), setUI({ run: true }))} className="btn pointer-events-auto w-full h-[52px] mb-2 pl-4 pr-1.5 rounded-[20px] glass-strong border border-rule flex items-center gap-3 text-left">
+      <span className="relative flex w-2.5 h-2.5">
+        {run.state === 'running' && <span className="absolute inset-0 rounded-full bg-heat animate-ping opacity-60" />}
+        <span className="relative w-2.5 h-2.5 rounded-full bg-heat" />
+      </span>
+      <span className="flex-1 min-w-0 text-[15px] font-semibold text-ink truncate">{run.state === 'paused' ? 'Run paused' : 'Run'} · {fmtKm(run.distance)} km</span>
+      <span className="strong text-[15px] text-muted num">{fmtClock(ms)}</span>
+      <span className="h-10 px-4 rounded-[15px] btn-primary text-[14px] font-bold flex items-center">Open</span>
+    </button>
+  );
+}
+
 function TabBar() {
   const tab = useUI((u) => u.tab);
   const active = useStore((s) => s.active);
@@ -213,6 +235,7 @@ function TabBar() {
           <span className="h-10 px-4 rounded-[15px] btn-primary text-[14px] font-bold flex items-center">Resume</span>
         </button>
       )}
+      <RunBarButton />
       {/* a floating pane of glass; the lit capsule slides to the selected tab */}
       <div className="pointer-events-auto relative grid grid-cols-4 h-[64px] p-1.5 rounded-[26px] glass-strong border border-rule">
         <span

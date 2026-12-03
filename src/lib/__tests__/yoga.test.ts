@@ -36,3 +36,33 @@ describe('yoga', () => {
     expect(asanaPlan(ASANAS.find((a) => a.id === 'tadasana')!).length).toBe(2);
   });
 });
+
+import { BUILT_IN, cleanFlow, flowPlan, fmtHold, itemSeconds } from '../yoga';
+
+describe('yoga templates', () => {
+  it('ready-made templates use real asanas', () => {
+    for (const f of BUILT_IN) {
+      if (f.surya) continue;
+      expect(f.items.length).toBeGreaterThanOrEqual(5);
+      for (const it of f.items) expect(ASANAS.some((a) => a.id === it.asana), it.asana).toBe(true);
+      expect(flowPlan(f.items).length).toBeGreaterThan(f.items.length);
+    }
+  });
+  it('plays each pose with a move-in, both sides when it has two', () => {
+    const p = flowPlan([{ asana: 'tadasana', secs: 40 }, { asana: 'vrikshasana', secs: 20 }]);
+    expect(p.map((s) => s.secs)).toEqual([5, 40, 5, 20, 5, 20]);
+    expect(p[0].cue).toContain('Get into');
+    expect(p[2].cue).toContain('Move into');
+    expect(itemSeconds({ asana: 'vrikshasana', secs: 20 })).toBe(45);
+  });
+  it('cleans saved templates', () => {
+    expect(cleanFlow({ id: 'a', name: '  Mine ', items: [{ asana: 'tadasana', secs: 5 }, { asana: 'nope', secs: 30 }, { asana: 'balasana', secs: 9999 }] })).toEqual({ id: 'a', name: 'Mine', items: [{ asana: 'tadasana', secs: 10 }, { asana: 'balasana', secs: 600 }], createdAt: 0 });
+    expect(cleanFlow({ id: 'a', name: '   ' })).toBeNull();
+    expect(cleanFlow(null)).toBeNull();
+  });
+  it('formats holds', () => {
+    expect(fmtHold(45)).toBe('45 s');
+    expect(fmtHold(60)).toBe('1 min');
+    expect(fmtHold(90)).toBe('1:30');
+  });
+});

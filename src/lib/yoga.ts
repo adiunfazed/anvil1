@@ -237,3 +237,105 @@ export function asanaPlan(a: Asana): YogaStep[] {
 }
 
 export const planSeconds = (p: YogaStep[]) => p.reduce((s, x) => s + x.secs, 0);
+
+// ---------- templates ----------
+
+export interface FlowItem {
+  asana: string;
+  /** seconds to hold (each side for a two-sided pose) */
+  secs: number;
+}
+
+export interface YogaFlow {
+  id: string;
+  name: string;
+  items: FlowItem[];
+  createdAt: number;
+  /** ready-made, can't be edited (copy it to change it) */
+  builtIn?: boolean;
+  /** Surya Namaskar: played as rounds of the 12 positions, not as items */
+  surya?: boolean;
+  /** one line about it, for ready-made ones */
+  note?: string;
+  /** the asana drawn on its tile (otherwise the first pose) */
+  cover?: string;
+}
+
+export const HOLD_MIN = 10;
+export const HOLD_MAX = 600;
+export const FLOW_MAX = 30;
+const TRANSITION = 5;
+
+const i = (asana: string, secs?: number): FlowItem => ({ asana, secs: secs ?? asanaById(asana)?.hold ?? 30 });
+
+export const BUILT_IN: YogaFlow[] = [
+  { id: 'b-surya', name: 'Surya Namaskar', note: 'Sun salutation · 12 positions on the breath', items: [], createdAt: 0, builtIn: true, surya: true },
+  {
+    id: 'b-morning', cover: 'virabhadrasana-2', name: 'Morning energiser', note: 'Wakes up the legs, spine and breath', createdAt: 0, builtIn: true,
+    items: [i('tadasana'), i('vrikshasana'), i('utkatasana'), i('virabhadrasana-2'), i('trikonasana'), i('adho-mukha-svanasana'), i('bhujangasana'), i('balasana', 45)],
+  },
+  {
+    id: 'b-evening', name: 'Evening wind-down', note: 'Slow stretches to settle before sleep', createdAt: 0, builtIn: true,
+    items: [i('sukhasana', 60), i('marjaryasana'), i('balasana', 60), i('paschimottanasana'), i('baddha-konasana'), i('setu-bandhasana'), i('shavasana', 180)],
+  },
+  {
+    id: 'b-back', cover: 'marjaryasana', name: 'Back care', note: 'Gentle mobility and strength for the spine', createdAt: 0, builtIn: true,
+    items: [i('marjaryasana', 60), i('bhujangasana'), i('shalabhasana'), i('balasana', 45), i('setu-bandhasana'), i('shavasana', 120)],
+  },
+  {
+    id: 'b-hips', cover: 'baddha-konasana', name: 'Hip opener', note: 'For tight hips after sitting or squats', createdAt: 0, builtIn: true,
+    items: [i('baddha-konasana', 60), i('virabhadrasana-1'), i('virabhadrasana-2'), i('trikonasana'), i('sukhasana', 60), i('balasana', 60)],
+  },
+  {
+    id: 'b-core', cover: 'naukasana', name: 'Core and balance', note: 'Steadiness, posture and a strong middle', createdAt: 0, builtIn: true,
+    items: [i('tadasana'), i('vrikshasana'), i('utkatasana'), i('naukasana'), i('shalabhasana'), i('setu-bandhasana'), i('shavasana', 120)],
+  },
+];
+
+const clampHold = (n: number) => Math.max(HOLD_MIN, Math.min(HOLD_MAX, Math.round(n)));
+
+/** A saved template from storage or a backup, or null if it isn't one. */
+export function cleanFlow(x: any): YogaFlow | null {
+  if (!x || typeof x.id !== 'string' || !x.id || typeof x.name !== 'string') return null;
+  const items = (Array.isArray(x.items) ? x.items : [])
+    .filter((it: any) => it && typeof it.asana === 'string' && asanaById(it.asana) && Number.isFinite(Number(it.secs)))
+    .slice(0, FLOW_MAX)
+    .map((it: any) => ({ asana: it.asana, secs: clampHold(Number(it.secs)) }));
+  const name = x.name.trim().slice(0, 40);
+  if (!name) return null;
+  return { id: x.id, name, items, createdAt: Number.isFinite(Number(x.createdAt)) ? Number(x.createdAt) : 0 };
+}
+
+/** Seconds a pose takes in a session: the hold (both sides), plus the change of sides. */
+export function itemSeconds(it: FlowItem): number {
+  const a = asanaById(it.asana);
+  return a?.sides ? it.secs * 2 + TRANSITION : it.secs;
+}
+
+/** A template as a guided session: a few seconds to move into each pose, then its hold. */
+export function flowPlan(items: FlowItem[]): YogaStep[] {
+  const out: YogaStep[] = [];
+  items.forEach((it, k) => {
+    const a = asanaById(it.asana);
+    if (!a) return;
+    const into = k === 0 ? `Get into ${a.english.toLowerCase()}.` : `Move into ${a.english.toLowerCase()}.`;
+    if (!a.sides) {
+      out.push({ pose: a.pose, name: a.sanskrit, sub: a.english, cue: into, secs: TRANSITION });
+      out.push({ pose: a.pose, name: a.sanskrit, sub: a.english, cue: a.breath, secs: it.secs });
+    } else {
+      out.push({ pose: a.pose, name: a.sanskrit, sub: `${a.english} · right side`, cue: into, secs: TRANSITION });
+      out.push({ pose: a.pose, name: a.sanskrit, sub: `${a.english} · right side`, cue: a.breath, secs: it.secs });
+      out.push({ pose: a.pose, name: a.sanskrit, sub: `${a.english} · left side`, cue: 'Change sides.', secs: TRANSITION });
+      out.push({ pose: a.pose, name: a.sanskrit, sub: `${a.english} · left side`, cue: a.breath, secs: it.secs });
+    }
+  });
+  return out;
+}
+
+/** "45 s", "2 min", "1:30" */
+export function fmtHold(s: number): string {
+  if (s < 60) return `${s} s`;
+  return s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`;
+}
+/** about how long, for a list: "9 min" */
+export const fmtTotal = (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`);

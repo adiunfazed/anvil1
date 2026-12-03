@@ -150,7 +150,8 @@ public class AnvilStepsPlugin extends Plugin {
                     Widgets.refreshSteps(c);
                     lastRaw = e.values[0];
                 }
-                float extra = e.values[0] - lastRaw;
+                // riding a bus or car: the chip's count is bumps, so show nothing extra (the log drops it too)
+                float extra = Steps.riding(p, now) ? 0f : e.values[0] - lastRaw;
                 JSObject o = new JSObject();
                 o.put("date", today);
                 o.put("steps", Steps.stepsOn(c, today) + (extra > 0 && extra < 20000 ? Math.round(extra) : 0));

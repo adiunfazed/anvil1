@@ -1,162 +1,465 @@
 /**
- * Yoga: classical asanas with a diagram, the steps, the breath and who should leave each out,
- * plus Surya Namaskar. Start opens a guided timer: a ring counting down the hold, the next pose
- * shown ahead, a soft tick between poses and a chime at the end of each hold.
+ * Yoga, built like workouts: ready-made templates (Surya Namaskar and classical sequences) and
+ * your own, where you pick the asanas and set how long to hold each. Start plays a guided timer:
+ * a ring counting down each hold, the next pose shown ahead, a tick between poses and a chime at
+ * the end of each hold.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, SkipBack, SkipForward, Sun, X } from 'lucide-react';
-import { ASANAS, asanaPlan, planSeconds, SURYA, SURYA_ROUNDS, SURYA_SECS, suryaPlan, YOGA_GROUPS, type Asana, type YogaStep } from '../lib/yoga';
+import { ArrowDown, ArrowUp, Check, ChevronRight, Flower2, Minus, Pause, Play, Plus, SkipBack, SkipForward, Sun, X } from 'lucide-react';
+import {
+  ASANAS, asanaById, BUILT_IN, flowPlan, FLOW_MAX, fmtHold, fmtTotal, HOLD_MAX, HOLD_MIN, planSeconds, SURYA, SURYA_ROUNDS, suryaPlan, YOGA_GROUPS,
+  type Asana, type FlowItem, type YogaFlow, type YogaStep,
+} from '../lib/yoga';
+import { uid } from '../lib/programs';
 import { dayKey } from '../lib/streak';
 import { addStretch } from '../store/recovery';
+import { putFlow, removeFlow, useFlows } from '../store/yoga';
 import { Figure } from '../ui/Figure';
-import { Button, Card, cx, IconButton, Screen, Sheet } from '../ui/kit';
-import { play, haptic } from '../ui/sound';
+import { Button, Card, Confirm, cx, IconButton, Screen, Sheet, toast } from '../ui/kit';
+import { haptic, play } from '../ui/sound';
 import { setUI, useUI } from '../ui/uiState';
 
-const holdLabel = (a: Asana) => (a.hold >= 60 ? `${Math.round(a.hold / 60)} min` : `${a.hold} s`) + (a.sides ? ' each side' : '');
-const mins = (s: number) => (s < 60 ? `${s} s` : `${Math.round(s / 60)} min`);
-
-let startSession: (plan: YogaStep[], title: string) => void = () => {};
+const flowSecs = (f: YogaFlow) => planSeconds(flowPlan(f.items));
+const SURYA_BREATH = [4, 5, 6, 8];
 
 export function Yoga() {
   const open = useUI((u) => u.yoga);
-  const [view, setView] = useState<Asana | 'surya' | null>(null);
+  const mine = useFlows();
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<YogaFlow | null>(null);
   const [plan, setPlan] = useState<{ steps: YogaStep[]; title: string } | null>(null);
-  startSession = (steps, title) => setPlan({ steps, title });
+  const [info, setInfo] = useState<Asana | null>(null);
+  const all = [...BUILT_IN, ...mine];
+  const view = all.find((f) => f.id === viewId) ?? null;
   return (
     <>
-      <Sheet open={open} onOpenChange={(v) => (setUI({ yoga: v }), !v && setView(null))} title="Yoga" tall>
-        {view === null ? <Library onPick={setView} /> : view === 'surya' ? <Surya onBack={() => setView(null)} /> : <Detail a={view} onBack={() => setView(null)} />}
-      </Sheet>
-      <Screen open={!!plan} onOpenChange={(v) => !v && setPlan(null)} z={50}>
+      <Screen open={open} onOpenChange={(v) => setUI({ yoga: v })}>
+        {(close) => <Home close={close} mine={mine} onOpen={setViewId} onNew={() => setDraft({ id: '', name: '', items: [], createdAt: 0 })} />}
+      </Screen>
+      <Screen open={!!view} onOpenChange={(v) => !v && setViewId(null)} z={45}>
+        {(close) =>
+          view ? (
+            <FlowView
+              f={view}
+              close={close}
+              onStart={(steps) => setPlan({ steps, title: view.name })}
+              onEdit={() => setDraft(view.builtIn ? { id: '', name: `${view.name} (mine)`, items: view.items.map((x) => ({ ...x })), createdAt: 0 } : { ...view, items: view.items.map((x) => ({ ...x })) })}
+              onInfo={setInfo}
+            />
+          ) : null
+        }
+      </Screen>
+      <Screen open={!!draft} onOpenChange={(v) => !v && setDraft(null)} z={50}>
+        {(close) => (draft ? <Editor draft={draft} close={close} onSaved={(id) => setViewId(id)} onDeleted={() => setViewId(null)} onInfo={setInfo} /> : null)}
+      </Screen>
+      <Screen open={!!plan} onOpenChange={(v) => !v && setPlan(null)} z={55}>
         {(close) => (plan ? <Session steps={plan.steps} title={plan.title} close={close} /> : null)}
       </Screen>
+      <PoseInfo a={info} onClose={() => setInfo(null)} />
     </>
   );
 }
 
-function Library({ onPick }: { onPick: (v: Asana | 'surya') => void }) {
+function Header({ close, title, right }: { close: () => void; title: string; right?: React.ReactNode }) {
   return (
-    <>
-      <p className="text-[15px] text-muted leading-snug">Classical asanas from Hatha yoga. Each one shows how to get into it, how to breathe, and when to leave it out.</p>
-      <button onClick={() => (play('select'), onPick('surya'))} className="btn w-full mt-4 text-left">
-        <Card className="p-4 flex items-center gap-3.5">
-          <span className="w-11 h-11 rounded-[12px] bg-heat text-on-heat flex items-center justify-center shrink-0">
-            <Sun size={22} />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-[16px] font-bold text-ink">Surya Namaskar</span>
-            <span className="block text-[13px] text-muted mt-0.5">Sun salutation · 12 positions, one breath each</span>
-          </span>
-          <ChevronRight size={19} className="text-dim shrink-0" />
-        </Card>
-      </button>
-      {YOGA_GROUPS.map((g) => (
-        <section key={g} className="mt-6">
-          <h3 className="text-[13px] font-semibold text-muted mb-2 px-1">{g}</h3>
-          <Card className="divide-y divide-rule overflow-hidden">
-            {ASANAS.filter((a) => a.group === g).map((a) => (
-              <button key={a.id} onClick={() => (play('select'), onPick(a))} className="w-full flex items-center gap-3 px-3 py-2.5 text-left active:bg-sunk">
-                <span className="w-[58px] h-[48px] rounded-[10px] bg-sunk flex items-center justify-center shrink-0 overflow-hidden">
-                  <Figure id={a.pose} size={58} at={0} decorative />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[16px] font-bold text-ink truncate">{a.sanskrit}</span>
-                  <span className="block text-[13px] text-muted truncate">{a.english}</span>
-                </span>
-                <span className="text-[12px] text-dim shrink-0 text-right">{holdLabel(a)}</span>
-              </button>
-            ))}
-          </Card>
-        </section>
-      ))}
-    </>
+    <div className="flex items-center gap-2 px-4 pt-4 pb-3">
+      <IconButton label="Close" onClick={close}>
+        <X size={22} />
+      </IconButton>
+      <h1 className="display text-[24px] text-ink flex-1 min-w-0 truncate">{title}</h1>
+      {right}
+    </div>
   );
 }
 
-function BackRow({ onBack }: { onBack: () => void }) {
+/** A template as a glass tile: its first pose drawn, the name, how many poses and how long. */
+function FlowTile({ f, onOpen }: { f: YogaFlow; onOpen: () => void }) {
+  const first = asanaById(f.cover ?? f.items[0]?.asana ?? '');
   return (
-    <button onClick={() => (play('select'), onBack())} className="btn -mt-1 mb-3 inline-flex items-center gap-1 text-[15px] font-semibold text-muted">
-      <ChevronLeft size={18} /> All poses
+    <button onClick={() => (play('select'), onOpen())} className="btn text-left">
+      <Card className="h-full p-3 flex flex-col">
+        <span className="h-[72px] rounded-[12px] bg-sunk flex items-center justify-center overflow-hidden">{first ? <Figure id={first.pose} size={84} at={0} decorative /> : <Flower2 size={24} className="text-dim" />}</span>
+        <span className="block text-[15px] font-bold text-ink mt-2.5 leading-tight line-clamp-2">{f.name}</span>
+        <span className="block text-[12px] text-muted mt-1 num">
+          {f.items.length} {f.items.length === 1 ? 'pose' : 'poses'} · {fmtTotal(flowSecs(f))}
+        </span>
+      </Card>
     </button>
   );
 }
 
-function Detail({ a, onBack }: { a: Asana; onBack: () => void }) {
-  const plan = useMemo(() => asanaPlan(a), [a]);
+function Home({ close, mine, onOpen, onNew }: { close: () => void; mine: YogaFlow[]; onOpen: (id: string) => void; onNew: () => void }) {
+  const sorted = [...mine].sort((a, b) => a.createdAt - b.createdAt);
+  const surya = BUILT_IN.find((f) => f.surya)!;
   return (
-    <>
-      <BackRow onBack={onBack} />
-      <div className="rounded-[20px] bg-sunk flex items-center justify-center py-3">
-        <Figure id={a.pose} size={230} animate={a.pose === 'cat-cow'} />
+    <div className="flex-1 flex flex-col min-h-0">
+      <Header
+        close={close}
+        title="Yoga"
+        right={
+          <Button size="sm" onClick={() => (play('select'), onNew())}>
+            <Plus size={16} /> New
+          </Button>
+        }
+      />
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-8">
+        {/* Surya Namaskar, the classic: a featured card */}
+        <button onClick={() => (play('select'), onOpen(surya.id))} className="btn w-full text-left">
+          <Card className="relative overflow-hidden p-4 flex items-center gap-4">
+            <span aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(120% 140% at 100% 0%, rgb(var(--heat) / 0.16), transparent 60%)' }} />
+            <span className="relative w-[84px] h-[84px] rounded-[18px] bg-sunk flex items-center justify-center shrink-0">
+              <Figure id="yoga-hasta-uttanasana" size={92} at={0} decorative />
+            </span>
+            <span className="relative flex-1 min-w-0">
+              <span className="flex items-center gap-1.5 text-[12px] font-semibold text-heat">
+                <Sun size={13} /> Sun salutation
+              </span>
+              <span className="block display text-[22px] text-ink mt-0.5 leading-tight">Surya Namaskar</span>
+              <span className="block text-[13px] text-muted mt-1">12 positions on the breath</span>
+            </span>
+            <ChevronRight size={20} className="relative text-dim shrink-0" />
+          </Card>
+        </button>
+        <h3 className="text-[13px] font-semibold text-muted mt-7 mb-2 px-1">Ready-made</h3>
+        <div className="grid grid-cols-2 gap-2.5">
+          {BUILT_IN.filter((f) => !f.surya).map((f) => (
+            <FlowTile key={f.id} f={f} onOpen={() => onOpen(f.id)} />
+          ))}
+        </div>
+        <h3 className="text-[13px] font-semibold text-muted mt-7 mb-2 px-1">Yours</h3>
+        {sorted.length ? (
+          <div className="grid grid-cols-2 gap-2.5">
+            {sorted.map((f) => (
+              <FlowTile key={f.id} f={f} onOpen={() => onOpen(f.id)} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-[14px] text-dim px-1 leading-snug">Tap New to make your own: pick the poses and set how long to hold each.</p>
+        )}
       </div>
-      <h2 className="display text-[26px] text-ink mt-4 leading-tight">{a.sanskrit}</h2>
-      <p className="text-[15px] text-muted mt-0.5">
-        {a.english} · {holdLabel(a)}
-      </p>
-      <ol className="mt-4 space-y-2.5">
-        {a.steps.map((t, i) => (
-          <li key={i} className="flex gap-3 text-[15px] text-ink leading-snug">
-            <span className="w-4 shrink-0 font-bold text-heat num">{i + 1}</span>
-            <span>{t}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="text-[15px] text-ink leading-snug mt-4">
-        <b className="font-semibold">Breath.</b> <span className="text-muted">{a.breath}</span>
-      </p>
-      <p className="text-[15px] text-ink leading-snug mt-2">
-        <b className="font-semibold">Why.</b> <span className="text-muted">{a.benefits}</span>
-      </p>
-      <Card className="px-4 py-3 mt-4">
-        <p className="text-[14px] leading-snug">
-          <b className="font-semibold text-ink">Leave it out if:</b> <span className="text-muted">{a.avoid}</span>
-        </p>
-      </Card>
-      <Button kind="primary" size="lg" className="w-full mt-5" onClick={() => startSession(plan, a.sanskrit)}>
-        Start · {mins(planSeconds(plan))}
-      </Button>
-    </>
+    </div>
   );
 }
 
-function Surya({ onBack }: { onBack: () => void }) {
-  const [rounds, setRounds] = useState<number>(3);
-  const plan = useMemo(() => suryaPlan(rounds), [rounds]);
+function PoseRow({ it, onInfo }: { it: FlowItem; onInfo: (a: Asana) => void }) {
+  const a = asanaById(it.asana);
+  if (!a) return null;
   return (
-    <>
-      <BackRow onBack={onBack} />
-      <h2 className="display text-[26px] text-ink leading-tight">Surya Namaskar</h2>
-      <p className="text-[15px] text-muted mt-1 leading-snug">Twelve positions flowing on the breath. One round leads with the right leg, then the left. Move slowly; skip any position that hurts.</p>
-      <div className="mt-4">
-        <div className="text-[13px] font-semibold text-muted mb-2 px-1">Rounds</div>
-        <div className="grid grid-cols-4 gap-2">
-          {SURYA_ROUNDS.map((r) => (
-            <button key={r} onClick={() => (play('select'), setRounds(r))} className={cx('btn h-11 rounded-[12px] text-[15px] font-semibold num', rounds === r ? 'bg-ink text-ground' : 'bg-sunk text-ink')}>
-              {r}
-            </button>
-          ))}
-        </div>
+    <button onClick={() => (play('select'), onInfo(a))} className="w-full flex items-center gap-3 px-3 py-2.5 text-left active:bg-sunk">
+      <span className="w-[56px] h-[46px] rounded-[10px] bg-sunk flex items-center justify-center shrink-0 overflow-hidden">
+        <Figure id={a.pose} size={56} at={0} decorative />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[15px] font-bold text-ink truncate">{a.sanskrit}</span>
+        <span className="block text-[13px] text-muted truncate">{a.english}</span>
+      </span>
+      <span className="text-[13px] text-dim shrink-0 text-right num">
+        {fmtHold(it.secs)}
+        {a.sides && <span className="block text-[11px]">each side</span>}
+      </span>
+    </button>
+  );
+}
+
+function FlowView({ f, close, onStart, onEdit, onInfo }: { f: YogaFlow; close: () => void; onStart: (s: YogaStep[]) => void; onEdit: () => void; onInfo: (a: Asana) => void }) {
+  const [rounds, setRounds] = useState(3);
+  const [breath, setBreath] = useState(5);
+  const plan = useMemo(() => (f.surya ? suryaPlan(rounds, breath) : flowPlan(f.items)), [f, rounds, breath]);
+  const total = planSeconds(plan);
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <Header
+        close={close}
+        title={f.name}
+        right={
+          !f.surya && (
+            <Button size="sm" onClick={() => (play('select'), onEdit())}>
+              {f.builtIn ? 'Copy' : 'Edit'}
+            </Button>
+          )
+        }
+      />
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
+        <p className="text-[14px] text-muted px-1 -mt-1 mb-4 leading-snug">
+          {f.note ? `${f.note}. ` : ''}
+          {!f.surya && (
+            <span className="num">
+              {f.items.length} {f.items.length === 1 ? 'pose' : 'poses'}, about {fmtTotal(total)}. Tap a pose to see how.
+            </span>
+          )}
+        </p>
+        {f.surya ? (
+          <>
+            <div className="text-[13px] font-semibold text-muted mb-2 px-1">Rounds (right leg, then left)</div>
+            <div className="grid grid-cols-4 gap-2">
+              {SURYA_ROUNDS.map((r) => (
+                <button key={r} onClick={() => (play('select'), setRounds(r))} className={cx('btn h-11 rounded-[12px] text-[15px] font-semibold num', rounds === r ? 'bg-ink text-ground' : 'bg-sunk text-ink')}>
+                  {r}
+                </button>
+              ))}
+            </div>
+            <div className="text-[13px] font-semibold text-muted mt-4 mb-2 px-1">Seconds a position</div>
+            <div className="grid grid-cols-4 gap-2">
+              {SURYA_BREATH.map((b) => (
+                <button key={b} onClick={() => (play('select'), setBreath(b))} className={cx('btn h-11 rounded-[12px] text-[15px] font-semibold num', breath === b ? 'bg-ink text-ground' : 'bg-sunk text-ink')}>
+                  {b} s
+                </button>
+              ))}
+            </div>
+            <Card className="mt-5 divide-y divide-rule overflow-hidden">
+              {SURYA.map((p, k) => (
+                <div key={k} className="flex items-center gap-3 px-3 py-2">
+                  <span className="w-5 text-[13px] font-bold text-heat num text-center shrink-0">{k + 1}</span>
+                  <span className="w-[52px] h-[43px] rounded-[9px] bg-sunk flex items-center justify-center shrink-0 overflow-hidden">
+                    <Figure id={p.pose} size={52} at={0} decorative />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-semibold text-ink truncate">{p.name}</span>
+                    <span className="block text-[12px] text-muted truncate">{p.english}</span>
+                  </span>
+                </div>
+              ))}
+            </Card>
+            <p className="text-[12px] text-dim text-center mt-3 leading-snug">Leave it out if you’re pregnant or have a back, wrist or heart problem.</p>
+          </>
+        ) : (
+          <Card className="divide-y divide-rule overflow-hidden">
+            {f.items.map((it, k) => (
+              <PoseRow key={k} it={it} onInfo={onInfo} />
+            ))}
+          </Card>
+        )}
       </div>
-      <Card className="mt-4 divide-y divide-rule overflow-hidden">
-        {SURYA.map((p, i) => (
-          <div key={i} className="flex items-center gap-3 px-3 py-2">
-            <span className="w-5 text-[13px] font-bold text-heat num text-center shrink-0">{i + 1}</span>
-            <span className="w-[52px] h-[43px] rounded-[9px] bg-sunk flex items-center justify-center shrink-0 overflow-hidden">
-              <Figure id={p.pose} size={52} at={0} decorative />
-            </span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-semibold text-ink truncate">{p.name}</span>
-              <span className="block text-[12px] text-muted truncate">{p.english}</span>
-            </span>
+      <div className="px-4 pt-2" style={{ paddingBottom: 'calc(16px + env(safe-area-inset-bottom))' }}>
+        <Button kind="primary" size="lg" className="w-full" disabled={!plan.length} onClick={() => (play('select'), onStart(plan))}>
+          Start · {fmtTotal(total)}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Make or change a template: a name, the poses in order, and how long to hold each. */
+function Editor({ draft, close, onSaved, onDeleted, onInfo }: { draft: YogaFlow; close: () => void; onSaved: (id: string) => void; onDeleted: () => void; onInfo: (a: Asana) => void }) {
+  const [name, setName] = useState(draft.name);
+  const [items, setItems] = useState<FlowItem[]>(draft.items);
+  const [picking, setPicking] = useState(false);
+  const [del, setDel] = useState(false);
+  const isNew = !draft.id;
+  const can = name.trim().length > 0 && items.length > 0;
+  const total = planSeconds(flowPlan(items));
+  const set = (k: number, it: FlowItem | null) => setItems((xs) => (it ? xs.map((x, j) => (j === k ? it : x)) : xs.filter((_, j) => j !== k)));
+  const move = (k: number, d: -1 | 1) =>
+    setItems((xs) => {
+      const j = k + d;
+      if (j < 0 || j >= xs.length) return xs;
+      const next = [...xs];
+      [next[k], next[j]] = [next[j], next[k]];
+      return next;
+    });
+  const step = (s: number, d: 1 | -1) => {
+    const by = s < 60 || (s === 60 && d < 0) ? 5 : 15;
+    return Math.max(HOLD_MIN, Math.min(HOLD_MAX, s + d * by));
+  };
+  const save = () => {
+    if (!can) return;
+    const id = draft.id || uid();
+    putFlow({ id, name: name.trim().slice(0, 40), items, createdAt: draft.createdAt || Date.now() });
+    play('select');
+    toast(isNew ? 'Template saved' : 'Changes saved');
+    close();
+    if (isNew) setTimeout(() => onSaved(id), 0);
+  };
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <Header
+        close={close}
+        title={isNew ? 'New template' : 'Edit template'}
+        right={
+          <Button size="sm" kind="primary" disabled={!can} onClick={save}>
+            Save
+          </Button>
+        }
+      />
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-8">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value.slice(0, 40))}
+          placeholder="Name, e.g. Morning yoga"
+          aria-label="Template name"
+          className="w-full h-12 px-4 rounded-[14px] bg-sunk border border-rule text-[16px] text-ink placeholder:text-dim outline-none focus:border-rule-strong"
+        />
+        <div className="flex items-baseline justify-between mt-6 mb-2 px-1">
+          <span className="text-[13px] font-semibold text-muted">Poses</span>
+          {items.length > 0 && <span className="text-[13px] text-dim num">about {fmtTotal(total)}</span>}
+        </div>
+        {items.length > 0 && (
+          <Card className="divide-y divide-rule overflow-hidden">
+            {items.map((it, k) => {
+              const a = asanaById(it.asana)!;
+              return (
+                <div key={`${it.asana}-${k}`} className="px-3 py-2.5">
+                  <div className="flex items-center gap-3">
+                    <button onClick={() => (play('select'), onInfo(a))} className="flex-1 min-w-0 flex items-center gap-3 text-left" aria-label={`About ${a.sanskrit}`}>
+                      <span className="w-[48px] h-[40px] rounded-[9px] bg-sunk flex items-center justify-center shrink-0 overflow-hidden">
+                        <Figure id={a.pose} size={48} at={0} decorative />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-bold text-ink truncate">{a.sanskrit}</span>
+                        <span className="block text-[12px] text-muted truncate">{a.english}</span>
+                      </span>
+                    </button>
+                    <IconButton label="Remove" onClick={() => set(k, null)}>
+                      <X size={17} />
+                    </IconButton>
+                  </div>
+                  <div className="flex items-center gap-2 mt-2 pl-[60px]">
+                    <button className="btn w-9 h-9 rounded-full bg-sunk flex items-center justify-center" aria-label="Shorter" onClick={() => (play('stepDown'), set(k, { ...it, secs: step(it.secs, -1) }))}>
+                      <Minus size={16} />
+                    </button>
+                    <span className="w-[74px] text-center text-[15px] font-semibold text-ink num">
+                      {fmtHold(it.secs)}
+                      {a.sides && <span className="block text-[11px] font-normal text-dim -mt-0.5">each side</span>}
+                    </span>
+                    <button className="btn w-9 h-9 rounded-full bg-sunk flex items-center justify-center" aria-label="Longer" onClick={() => (play('stepUp'), set(k, { ...it, secs: step(it.secs, 1) }))}>
+                      <Plus size={16} />
+                    </button>
+                    <span className="flex-1" />
+                    <IconButton label="Move up" disabled={k === 0} onClick={() => move(k, -1)}>
+                      <ArrowUp size={17} />
+                    </IconButton>
+                    <IconButton label="Move down" disabled={k === items.length - 1} onClick={() => move(k, 1)}>
+                      <ArrowDown size={17} />
+                    </IconButton>
+                  </div>
+                </div>
+              );
+            })}
+          </Card>
+        )}
+        <Button className="w-full mt-3" disabled={items.length >= FLOW_MAX} onClick={() => (play('select'), setPicking(true))}>
+          <Plus size={17} /> Add poses
+        </Button>
+        {!isNew && (
+          <button type="button" onClick={() => (play('select'), setDel(true))} className="btn mt-8 w-full h-11 rounded-[12px] text-[15px] font-semibold text-danger active:bg-danger/10">
+            Delete template
+          </button>
+        )}
+      </div>
+      <Picker
+        open={picking}
+        onOpenChange={setPicking}
+        room={FLOW_MAX - items.length}
+        onAdd={(ids) => setItems((xs) => [...xs, ...ids.map((id) => ({ asana: id, secs: asanaById(id)?.hold ?? 30 }))].slice(0, FLOW_MAX))}
+      />
+      <Confirm
+        open={del}
+        onOpenChange={setDel}
+        title="Delete this template?"
+        confirm="Delete"
+        danger
+        onConfirm={() => {
+          const id = draft.id;
+          setTimeout(() => {
+            close();
+            onDeleted();
+            setTimeout(() => removeFlow(id), 60);
+          }, 0);
+        }}
+      />
+    </div>
+  );
+}
+
+/** Choose asanas to add, grouped like the library. */
+function Picker({ open, onOpenChange, room, onAdd }: { open: boolean; onOpenChange: (v: boolean) => void; room: number; onAdd: (ids: string[]) => void }) {
+  const [sel, setSel] = useState<string[]>([]);
+  useEffect(() => {
+    if (open) setSel([]);
+  }, [open]);
+  const toggle = (id: string) => {
+    play('select');
+    setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length < room ? [...s, id] : s));
+  };
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Add poses"
+      tall
+      footer={
+        <Button
+          kind="primary"
+          size="lg"
+          className="w-full"
+          disabled={!sel.length}
+          onClick={() => {
+            onAdd(sel);
+            onOpenChange(false);
+          }}
+        >
+          {sel.length ? `Add ${sel.length} ${sel.length === 1 ? 'pose' : 'poses'}` : 'Choose poses'}
+        </Button>
+      }
+    >
+      {YOGA_GROUPS.map((g) => (
+        <section key={g} className="mb-5">
+          <h3 className="text-[13px] font-semibold text-muted mb-2 px-1">{g}</h3>
+          <Card className="divide-y divide-rule overflow-hidden">
+            {ASANAS.filter((a) => a.group === g).map((a) => {
+              const on = sel.includes(a.id);
+              return (
+                <button key={a.id} onClick={() => toggle(a.id)} className="w-full flex items-center gap-3 px-3 py-2 text-left active:bg-sunk" aria-pressed={on}>
+                  <span className="w-[52px] h-[43px] rounded-[9px] bg-sunk flex items-center justify-center shrink-0 overflow-hidden">
+                    <Figure id={a.pose} size={52} at={0} decorative />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-bold text-ink truncate">{a.sanskrit}</span>
+                    <span className="block text-[12px] text-muted truncate">{a.english}</span>
+                  </span>
+                  <span className={cx('w-6 h-6 rounded-full flex items-center justify-center shrink-0 border', on ? 'bg-heat border-heat text-on-heat' : 'border-rule-strong')}>{on && <Check size={15} strokeWidth={3} />}</span>
+                </button>
+              );
+            })}
+          </Card>
+        </section>
+      ))}
+    </Sheet>
+  );
+}
+
+/** How to do one pose: diagram, steps, breath, why, and when to leave it out. */
+function PoseInfo({ a, onClose }: { a: Asana | null; onClose: () => void }) {
+  return (
+    <Sheet open={!!a} onOpenChange={(v) => !v && onClose()} title={a?.sanskrit ?? ''} tall>
+      {a && (
+        <>
+          <p className="text-[15px] text-muted -mt-1">{a.english}</p>
+          <div className="rounded-[20px] bg-sunk flex items-center justify-center py-3 mt-3">
+            <Figure id={a.pose} size={210} animate={a.pose === 'cat-cow'} />
           </div>
-        ))}
-      </Card>
-      <Button kind="primary" size="lg" className="w-full mt-5" onClick={() => startSession(plan, 'Surya Namaskar')}>
-        Start · {rounds} {rounds === 1 ? 'round' : 'rounds'}, {mins(planSeconds(plan))}
-      </Button>
-      <p className="text-[12px] text-dim text-center mt-3">{SURYA_SECS} seconds a position. Leave it out if you’re pregnant or have a back, wrist or heart problem.</p>
-    </>
+          <ol className="mt-4 space-y-2.5">
+            {a.steps.map((t, k) => (
+              <li key={k} className="flex gap-3 text-[15px] text-ink leading-snug">
+                <span className="w-4 shrink-0 font-bold text-heat num">{k + 1}</span>
+                <span>{t}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-[15px] text-ink leading-snug mt-4">
+            <b className="font-semibold">Breath.</b> <span className="text-muted">{a.breath}</span>
+          </p>
+          <p className="text-[15px] text-ink leading-snug mt-2">
+            <b className="font-semibold">Why.</b> <span className="text-muted">{a.benefits}</span>
+          </p>
+          <Card className="px-4 py-3 mt-4">
+            <p className="text-[14px] leading-snug">
+              <b className="font-semibold text-ink">Leave it out if:</b> <span className="text-muted">{a.avoid}</span>
+            </p>
+          </Card>
+        </>
+      )}
+    </Sheet>
   );
 }
 
@@ -170,7 +473,7 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
   const logged = useRef(false);
   const step = steps[i];
   const next = steps[i + 1] ?? null;
-  const quick = step.secs <= SURYA_SECS; // a flow (one breath per position) ticks; a hold chimes
+  const quick = step.secs <= 8; // moving between poses or a flow on the breath ticks; a hold chimes
 
   // keep the screen awake during practice, when the phone allows it
   useEffect(() => {
@@ -193,13 +496,6 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
     return () => clearInterval(id);
   }, [paused, done, i]);
 
-  const go = (to: number) => {
-    if (to >= steps.length) return finish();
-    const k = Math.max(0, to);
-    setI(k);
-    setLeft(steps[k].secs * 1000);
-  };
-
   const finish = () => {
     setDone(true);
     play('chime');
@@ -209,6 +505,13 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
       logged.current = true;
       addStretch({ date: dayKey(Date.now()), at: Date.now(), mode: 'full', seconds: secs, workoutId: null });
     }
+  };
+
+  const go = (to: number) => {
+    if (to >= steps.length) return finish();
+    const k = Math.max(0, to);
+    setI(k);
+    setLeft(steps[k].secs * 1000);
   };
 
   useEffect(() => {
@@ -233,7 +536,7 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
         <Figure id="yoga-pranamasana" size={180} />
         <h2 className="display text-[28px] text-ink mt-4">Namaste</h2>
         <p className="text-[15px] text-muted mt-1">
-          {title} · {mins(Math.max(1, Math.round(held.current / 1000)))}
+          {title} · {fmtTotal(Math.max(1, Math.round(held.current / 1000)))}
         </p>
         {logged.current && <p className="text-[13px] text-dim mt-1">Counts towards your stretch XP today</p>}
         <Button kind="primary" size="lg" className="w-full max-w-[320px] mt-8" onClick={close}>
@@ -272,7 +575,7 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
       <div className="px-4 pb-5">
         <Card className="px-4 py-2.5 flex items-center gap-2 min-h-[44px]">
           <span className="text-[12px] text-dim">Next</span>
-          <span className="text-[14px] font-semibold text-ink truncate">{!next ? 'Finish' : next.name !== step.name ? next.name : next.cue === 'Change sides.' ? 'Change sides' : `Hold for ${next.secs} s`}</span>
+          <span className="text-[14px] font-semibold text-ink truncate">{!next ? 'Finish' : next.name !== step.name ? next.name : next.cue === 'Change sides.' ? 'Change sides' : `Hold for ${fmtHold(next.secs)}`}</span>
         </Card>
         <div className="flex gap-3 mt-3">
           <Button size="lg" className="flex-1" aria-label="Previous" disabled={i === 0} onClick={() => go(i - 1)}>

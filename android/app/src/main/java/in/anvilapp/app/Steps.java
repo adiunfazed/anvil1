@@ -15,6 +15,12 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import com.google.android.gms.location.ActivityRecognition;
+import com.google.android.gms.location.ActivityTransition;
+import com.google.android.gms.location.ActivityTransitionEvent;
+import com.google.android.gms.location.ActivityTransitionRequest;
+import com.google.android.gms.location.ActivityTransitionResult;
+import com.google.android.gms.location.DetectedActivity;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -30,6 +36,11 @@ import org.json.JSONObject;
  *
  * The chip's total starts from 0 when the phone restarts; a reading lower than the last one means
  * a restart, so everything on the counter since then is new steps.
+ *
+ * A bus or car shakes the chip into counting "steps". Like Google Fit and Samsung Health, ANVIL
+ * asks Android's activity detection (the same "Physical activity" permission) when you're in a
+ * vehicle or on a bike, and drops what the chip counts in between. The same detection tells us
+ * when you start or stop walking, which is when the steps widgets refresh.
  */
 public final class Steps {
 
@@ -38,6 +49,9 @@ public final class Steps {
     static final String PREFS = "anvil_steps";
     static final String ACTION_TICK = "in.anvilapp.app.STEPS_TICK";
     static final String ACTION_MIDNIGHT = "in.anvilapp.app.STEPS_MIDNIGHT";
+    static final String ACTION_ACTIVITY = "in.anvilapp.app.STEPS_ACTIVITY";
+    /** if a "left the vehicle" is ever missed, stop ignoring steps after this long */
+    private static final long VEHICLE_MAX_MS = 4 * 3600000L;
     private static final int KEEP_DAYS = 60;
 
     static SharedPreferences prefs(Context c) {
@@ -74,6 +88,12 @@ public final class Steps {
         return prefs(c).getBoolean("on", false);
     }
 
+    /** In a vehicle or on a bike right now (by Android's activity detection). */
+    static boolean riding(SharedPreferences p, long now) {
+        long since = p.getLong("rideAt", 0L);
+        return since > 0 && now - since < VEHICLE_MAX_MS;
+    }
+
     static JSONObject hist(SharedPreferences p) {
         try {
             return new JSONObject(p.getString("hist", "{}"));
@@ -101,6 +121,8 @@ public final class Steps {
             if (lastRaw < 0) {
                 // first reading: if the phone was switched on today, everything on the counter is today's
                 if (bootAt >= midnight(now)) h.put(today, h.optInt(today, 0) + Math.round(raw));
+            } else if (riding(p, now)) {
+                // riding: the chip's count is bumps, not steps; move the baseline on without adding
             } else {
                 float delta = raw - lastRaw;
                 if (rebooted || delta < 0) delta = raw; // the phone restarted: the counter began again at 0
@@ -179,21 +201,49 @@ public final class Steps {
         main.postDelayed(finish, 4000);
     }
 
-    /** An hourly reading that doesn't wake the phone (it waits until the phone is awake anyway), and one just after midnight that does, so days split cleanly. */
+    /**
+     * Readings that don't wake the phone: every 15 minutes, delivered the moment the screen is on
+     * anyway (so a widget you look at is fresh), and one just after midnight that does wake it, so
+     * days split cleanly. Plus activity detection (walking, still, in a vehicle).
+     */
     static void schedule(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        PendingIntent hourly = pending(c, ACTION_TICK, 7801);
+        PendingIntent often = pending(c, ACTION_TICK, 7801);
         PendingIntent night = pending(c, ACTION_MIDNIGHT, 7802);
         if (!enabled(c)) {
-            am.cancel(hourly);
+            am.cancel(often);
             am.cancel(night);
+            watchActivity(c, false);
             return;
         }
         long now = System.currentTimeMillis();
-        am.setInexactRepeating(AlarmManager.RTC, now + AlarmManager.INTERVAL_HOUR, AlarmManager.INTERVAL_HOUR, hourly);
+        am.setInexactRepeating(AlarmManager.RTC, now + AlarmManager.INTERVAL_FIFTEEN_MINUTES, AlarmManager.INTERVAL_FIFTEEN_MINUTES, often);
         long next = midnight(now) + 86400000L + 60000L; // 00:01
         am.setWindow(AlarmManager.RTC_WAKEUP, next, 10 * 60000L, night);
+        watchActivity(c, true);
+    }
+
+    /** Ask Android to tell us when you start/stop walking, running, riding or being still. */
+    static void watchActivity(Context c, boolean on) {
+        Intent i = new Intent(c, Tick.class).setAction(ACTION_ACTIVITY);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 7803, i, flags);
+        try {
+            if (!on || !allowed(c)) {
+                ActivityRecognition.getClient(c).removeActivityTransitionUpdates(pi);
+                return;
+            }
+            java.util.List<ActivityTransition> list = new java.util.ArrayList<>();
+            int[] types = { DetectedActivity.IN_VEHICLE, DetectedActivity.ON_BICYCLE, DetectedActivity.WALKING, DetectedActivity.RUNNING, DetectedActivity.STILL };
+            for (int t : types) {
+                list.add(new ActivityTransition.Builder().setActivityType(t).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build());
+                list.add(new ActivityTransition.Builder().setActivityType(t).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build());
+            }
+            ActivityRecognition.getClient(c).requestActivityTransitionUpdates(new ActivityTransitionRequest(list), pi);
+        } catch (Throwable ignored) {
+            // no Google Play services on this phone: steps still count, just without the vehicle filter
+        }
     }
 
     private static PendingIntent pending(Context c, String action, int code) {
@@ -201,7 +251,7 @@ public final class Steps {
         return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** The hourly and midnight readings, and after a restart or an app update. */
+    /** The regular readings, activity changes, and after a restart or an app update. */
     public static class Tick extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent intent) {
@@ -209,8 +259,23 @@ public final class Steps {
             String a = intent.getAction();
             if (!enabled(app)) return;
             if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a) || ACTION_MIDNIGHT.equals(a)) schedule(app);
+            // what changed: riding starts or ends (decided after this reading, so the ride's count is dropped)
+            int ride = 0; // 1 got on, -1 got off
+            if (ACTION_ACTIVITY.equals(a) && ActivityTransitionResult.hasResult(intent)) {
+                ActivityTransitionResult res = ActivityTransitionResult.extractResult(intent);
+                if (res != null) for (ActivityTransitionEvent e : res.getTransitionEvents()) {
+                    int t = e.getActivityType();
+                    boolean enter = e.getTransitionType() == ActivityTransition.ACTIVITY_TRANSITION_ENTER;
+                    if (t == DetectedActivity.IN_VEHICLE || t == DetectedActivity.ON_BICYCLE) ride = enter ? 1 : -1;
+                    else if (enter && (t == DetectedActivity.WALKING || t == DetectedActivity.RUNNING)) ride = -1; // walking again: certainly off
+                }
+            }
+            final int change = ride;
             final PendingResult r = goAsync();
             sample(app, () -> {
+                SharedPreferences p = prefs(app);
+                if (change == 1 && p.getLong("rideAt", 0L) == 0L) p.edit().putLong("rideAt", System.currentTimeMillis()).apply();
+                else if (change == -1) p.edit().putLong("rideAt", 0L).apply();
                 Widgets.refreshSteps(app);
                 r.finish();
             });

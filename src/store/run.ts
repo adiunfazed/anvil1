@@ -5,7 +5,7 @@
  * JSON backup, like water and sleep).
  */
 import { registerPlugin } from '@capacitor/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { makeRun, type Run, type RunPoint } from '../lib/run';
 import { uid } from '../lib/programs';
 import { makeLog } from './daily';
@@ -15,6 +15,8 @@ import { getState } from './store';
 type Perm = 'granted' | 'denied' | 'prompt';
 export interface RunStatus {
   permission: Perm;
+  /** the step counter (distance only counts while your feet move) */
+  activity?: Perm;
   gps: boolean;
   state: 'idle' | 'running' | 'paused';
   startAt?: number;
@@ -105,4 +107,47 @@ export function useRunLive(on: boolean): Live | null {
     };
   }, [on]);
   return live;
+}
+
+/**
+ * A run going on in the background, for the bar above the tabs. Checked when the app starts or
+ * comes back, and every 2 s while a run is on.
+ */
+export interface RunBar {
+  state: 'running' | 'paused';
+  distance: number;
+  activeMs: number;
+  /** when activeMs was read (Date.now) */
+  at: number;
+}
+let bar: RunBar | null = null;
+const barLs = new Set<() => void>();
+let barTimer: ReturnType<typeof setInterval> | null = null;
+
+export async function checkRun() {
+  if (!isNative) return;
+  try {
+    const s = await RunNative.status({ from: 1e9 });
+    const next: RunBar | null = s.state === 'idle' ? null : { state: s.state, distance: s.distance ?? 0, activeMs: s.activeMs ?? 0, at: Date.now() };
+    if (JSON.stringify(next && { ...next, at: 0 }) !== JSON.stringify(bar && { ...bar, at: 0 }) || (next && bar && next.activeMs !== bar.activeMs)) {
+      bar = next;
+      barLs.forEach((l) => l());
+    }
+    if (bar && !barTimer) barTimer = setInterval(() => void checkRun(), 2000);
+    if (!bar && barTimer) {
+      clearInterval(barTimer);
+      barTimer = null;
+    }
+  } catch {}
+}
+
+export const useRunBar = () =>
+  useSyncExternalStore(
+    (l) => (barLs.add(l), () => barLs.delete(l)),
+    () => bar,
+  );
+
+if (isNative && typeof window !== 'undefined') {
+  void checkRun();
+  void import('@capacitor/app').then(({ App }) => App.addListener('resume', () => void checkRun()));
 }

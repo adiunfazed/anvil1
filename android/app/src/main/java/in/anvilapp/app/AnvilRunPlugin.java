@@ -22,7 +22,14 @@ import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONObject;
 
 /** Runs for the app: location permission, a GPS check before you start, and the run itself (RunService). */
-@CapacitorPlugin(name = "AnvilRun", permissions = { @Permission(alias = "location", strings = { "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION" }) })
+@CapacitorPlugin(
+    name = "AnvilRun",
+    permissions = {
+        @Permission(alias = "location", strings = { "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION" }),
+        // steps: distance only counts while your feet move (see RunService)
+        @Permission(alias = "activity", strings = { "android.permission.ACTIVITY_RECOGNITION" }),
+    }
+)
 public class AnvilRunPlugin extends Plugin {
 
     private LocationListener probe;
@@ -38,6 +45,12 @@ public class AnvilRunPlugin extends Plugin {
 
     private String permission() {
         PermissionState s = getPermissionState("location");
+        return s == PermissionState.GRANTED ? "granted" : s == PermissionState.DENIED ? "denied" : "prompt";
+    }
+
+    private String activity() {
+        if (Build.VERSION.SDK_INT < 29) return "granted";
+        PermissionState s = getPermissionState("activity");
         return s == PermissionState.GRANTED ? "granted" : s == PermissionState.DENIED ? "denied" : "prompt";
     }
 
@@ -58,6 +71,7 @@ public class AnvilRunPlugin extends Plugin {
     private void statusNow(PluginCall call) {
         JSObject r = new JSObject();
         r.put("permission", permission());
+        r.put("activity", activity());
         r.put("gps", gpsOn());
         RunService s = RunService.running;
         if (s == null) {
@@ -80,11 +94,15 @@ public class AnvilRunPlugin extends Plugin {
 
     @PluginMethod
     public void requestPermission(PluginCall call) {
-        if (permission().equals("granted")) {
+        boolean loc = permission().equals("granted");
+        boolean act = activity().equals("granted");
+        if (loc && act) {
             onMain(() -> statusNow(call));
             return;
         }
-        requestPermissionForAlias("location", call, "afterPermission");
+        if (!loc && Build.VERSION.SDK_INT >= 29) requestPermissionForAliases(new String[] { "location", "activity" }, call, "afterPermission");
+        else if (!loc) requestPermissionForAlias("location", call, "afterPermission");
+        else requestPermissionForAlias("activity", call, "afterPermission");
     }
 
     @PermissionCallback

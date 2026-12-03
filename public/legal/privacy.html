@@ -35,8 +35,8 @@ table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 12px}td,th
 <tr><td>Food and physique scanner</td><td>The photo you choose to scan</td><td>Our server on Cloudflare, then Groq for analysis. Photos aren't stored by us.</td></tr>
 <tr><td>Training reminders (website)</td><td>A push address for your browser, your reminder time, time zone and training days</td><td>Our server on Cloudflare, until you turn reminders off. In the Android app, reminders are set on the phone and nothing is sent.</td></tr>
 <tr><td>Camera rep counter</td><td>Nothing. Video is analysed on your phone and never recorded or uploaded.</td><td>Stays on your phone</td></tr>
-<tr><td>Steps (Android app)</td><td>Your phone’s step counter, read only after you switch Steps on (Android asks for “Physical activity”). Daily totals are kept on your phone.</td><td>Stays on your phone</td></tr>
-<tr><td>Runs (Android app)</td><td>Your location from GPS, only between Start and Finish of a run (Android asks for location). The route, distance and time are kept on your phone and in your own backup file.</td><td>Stays on your phone</td></tr>
+<tr><td>Steps (Android app)</td><td>Your phone’s step counter, and Android’s activity detection (walking, still, in a vehicle) so bumps in a vehicle don’t count as steps. Used only after you switch Steps on (Android asks for “Physical activity”). Daily totals are kept on your phone.</td><td>Stays on your phone</td></tr>
+<tr><td>Runs (Android app)</td><td>Your location from GPS and your step counter, only between Start and Finish of a run (Android asks for location and physical activity). The route, distance and time are kept on your phone and in your own backup file.</td><td>Stays on your phone</td></tr>
 </table>
 <p>Groq processes requests under its own privacy terms. Only use the scanner on photos you're comfortable sending for analysis.</p>
 

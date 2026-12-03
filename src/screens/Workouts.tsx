@@ -58,8 +58,8 @@ function daysOf(id: string, week: (string | null)[]): string {
 function StartCards() {
   return (
     <div className="flex flex-col gap-2.5">
-      <ActionCard icon={<Plus size={22} strokeWidth={2.6} />} primary title="Create a workout" text="Name it, add exercises, done." onClick={() => createWorkout()} />
-      <ActionCard icon={<CalendarDays size={21} />} title="Plan my whole week" text="Make several workouts at once and put them on days." onClick={() => (play('select'), setUI({ splitWizard: true }))} />
+      <ActionCard icon={<Plus size={22} strokeWidth={2.6} />} primary title="Create a workout" text="Name it and add exercises" onClick={() => createWorkout()} />
+      <ActionCard icon={<CalendarDays size={21} />} title="Plan my whole week" text="Several workouts, on your days" onClick={() => (play('select'), setUI({ splitWizard: true }))} />
       <ActionCard icon={<Layers size={21} />} title="Use a ready-made split" text="Push Pull Legs, Upper / Lower and more." onClick={() => (play('select'), setUI({ programSheet: true }))} />
     </div>
   );
@@ -89,7 +89,6 @@ function TemplateList() {
     <>
       {templates.length === 0 ? (
         <>
-          <p className="text-[15px] text-muted mb-4 px-1 leading-snug">A workout is a list of exercises you do together, like “Push day”. Make one, or make your whole week at once.</p>
           <StartCards />
         </>
       ) : (

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRunBar } from '../store/run';
 import { ArrowLeft, ArrowUp, Check, Minus, SquarePen } from 'lucide-react';
 import { useFood, useTargets } from '../store/food';
 import { useToday } from '../ui/useToday';
@@ -85,7 +86,7 @@ export function Spotr() {
   const ui = useUI((u) => u);
   const active = useStore((x) => !!x.active);
   // on every tab; out of the way of full-screen flows (workout, camera, editors, summary)
-  const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay || ui.spotrChat || !!ui.cooldown || ui.run || !!ui.runId;
+  const hidden = ui.handsFree || !!ui.builderId || !!ui.summaryId || ui.splitWizard || (ui.runner && active) || ui.spotr || !!ui.scanId || ui.foodDay || ui.spotrChat || !!ui.cooldown || ui.run || !!ui.runId || ui.yoga;
   return (
     <>
       {!hidden && <Bubble insight={insight} onTap={() => setUI({ spotrChat: true })} />}
@@ -233,9 +234,15 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
   }, [say]);
   const size = 56;
   const maxBottom = () => window.innerHeight - 140;
+  // a Resume bar (run, or a workout on another tab) sits above the tabs: stand on it, not on top of it
+  const runBar = useRunBar();
+  const hasWorkout = useStore((x) => !!x.active);
+  const onTrain = useUI((u) => u.tab === 'train');
+  const barUp = hasWorkout && !onTrain;
+  const shown = { ...pos, bottom: (runBar || barUp) && pos.bottom < 156 ? pos.bottom + 60 : pos.bottom };
   const left = drag ? drag.x - size / 2 : pos.side === 'left' ? 14 : undefined;
   const right = drag ? undefined : pos.side === 'right' ? 14 : undefined;
-  const bottom = drag ? window.innerHeight - drag.y - size / 2 : pos.bottom;
+  const bottom = drag ? window.innerHeight - drag.y - size / 2 : shown.bottom;
   const mood: Mood = angry ? 'furious' : drag ? 'surprised' : touring ? (tourStep === TOUR.length - 1 ? 'playful' : 'listening') : (react ?? (say ? say.mood : nightNow(new Date(clock)) ? 'sleeping' : bored ? 'bored' : 'roam'));
   const open = () => {
     const go = say?.go ?? onTap;
@@ -250,7 +257,7 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
           ref={said}
           onClick={open}
           className="fixed z-[41] max-w-[250px] px-3.5 py-2.5 rounded-[18px] bg-surface border border-rule-strong text-left shadow-[0_10px_30px_-8px_rgb(0_0_0/0.45)] msg-in"
-          style={{ bottom: `calc(${pos.bottom + size + 6}px + env(safe-area-inset-bottom))`, ...(pos.side === 'right' ? { right: 14, borderBottomRightRadius: 6 } : { left: 14, borderBottomLeftRadius: 6 }) }}
+          style={{ bottom: `calc(${shown.bottom + size + 6}px + env(safe-area-inset-bottom))`, ...(pos.side === 'right' ? { right: 14, borderBottomRightRadius: 6 } : { left: 14, borderBottomLeftRadius: 6 }) }}
         >
           <span className="block text-[14px] font-semibold text-ink leading-snug line-clamp-3">{say.text}</span>
         </button>

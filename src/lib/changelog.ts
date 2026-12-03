@@ -9,6 +9,22 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.19.1',
+    points: [
+      { title: 'Cleaner Today', text: 'More ways to train is now a grid of tiles, with Hands-free across the bottom.' },
+      { title: 'A calmer Yoga', text: 'Surya Namaskar up top, every template as a tile with its signature pose.' },
+    ],
+  },
+  {
+    version: '6.19.0',
+    points: [
+      { title: 'Steps you really walked', text: 'Bumps in a bus, car or on a bike no longer count, and the widget refreshes when you stop walking.' },
+      { title: 'True run distance', text: 'Distance only counts while your feet move, so a phone lying still adds nothing.' },
+      { title: 'Run in the background', text: 'A Resume bar above the tabs shows your run while you use the app.' },
+      { title: 'Yoga templates', text: 'Ready-made flows like Surya Namaskar, or build your own with the poses and hold times you want.' },
+    ],
+  },
+  {
     version: '6.18.0',
     points: [
       { title: 'Share your run two ways', text: 'Pick your route card or a splits card, see it first, then share.' },
