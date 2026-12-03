@@ -92,10 +92,12 @@ export function useRunLive(on: boolean): Live | null {
     let stop = false;
     const tick = async () => {
       try {
-        const s = await RunNative.status({ from: route.current.length });
+        // fetch from the last point again: while you stand still it's corrected in place
+        const from = Math.max(0, route.current.length - 1);
+        const s = await RunNative.status({ from });
         if (stop) return;
         if (s.state === 'idle' || (s.count != null && s.count < route.current.length)) route.current = [];
-        else if (s.points?.length) route.current = [...route.current, ...s.points];
+        else if (s.points?.length) route.current = [...route.current.slice(0, from), ...s.points];
         setLive({ ...s, route: route.current });
       } catch {}
     };

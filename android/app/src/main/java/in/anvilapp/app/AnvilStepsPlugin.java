@@ -81,7 +81,7 @@ public class AnvilStepsPlugin extends Plugin {
         Context c = getContext();
         SharedPreferences p = Steps.prefs(c);
         if (!p.getBoolean("on", false)) {
-            // start fresh from this moment (the first reading may add today's steps since the phone started)
+            // start fresh from this moment: only steps from now on count
             p.edit().putBoolean("on", true).putFloat("lastRaw", -1f).putLong("lastAt", 0L).putLong("lastEl", 0L).putLong("since", System.currentTimeMillis()).apply();
         }
         Steps.schedule(c);
@@ -150,11 +150,14 @@ public class AnvilStepsPlugin extends Plugin {
                     Widgets.refreshSteps(c);
                     lastRaw = e.values[0];
                 }
-                // riding a bus or car: the chip's count is bumps, so show nothing extra (the log drops it too)
-                float extra = Steps.riding(p, now) ? 0f : e.values[0] - lastRaw;
+                // between writes, show only what StepGate would keep (nothing while still or riding, at most a sprint's cadence)
+                long el = android.os.SystemClock.elapsedRealtime();
+                int st = Steps.state(p);
+                float extra = StepGate.real(e.values[0] - lastRaw, st, st, p.getLong("lastEl", el), el, el);
                 JSObject o = new JSObject();
                 o.put("date", today);
                 o.put("steps", Steps.stepsOn(c, today) + (extra > 0 && extra < 20000 ? Math.round(extra) : 0));
+                o.put("moving", st == StepGate.MOVING || st == StepGate.UNKNOWN);
                 notifyListeners("change", o);
             }
 

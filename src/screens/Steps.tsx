@@ -118,7 +118,7 @@ export function StepsSheet() {
     setBusy(true);
     const ok = await enableSteps();
     setBusy(false);
-    if (ok) toast('Counting your steps');
+    if (ok) toast('Counting your steps from now');
   };
 
   let body: React.ReactNode;
@@ -144,7 +144,7 @@ export function StepsSheet() {
             <Footprints size={34} className="text-heat" />
           </Ring>
         </div>
-        <p className="text-[15px] text-muted leading-snug text-center">Count your steps all day, even with the app closed. It reads your phone’s own step sensor, leaves out bumps in a car or bus, and uses almost no battery.</p>
+        <p className="text-[15px] text-muted leading-snug text-center">Count your steps all day, even with the app closed. It reads your phone’s step sensor and keeps only steps taken while you walk or run, so a shaken phone or a bus ride doesn’t count. Uses almost no battery.</p>
         {denied ? (
           <>
             <p className="text-[14px] text-dim leading-snug text-center mt-3">Steps need the “Physical activity” permission. Turn it on in Settings, then come back.</p>
@@ -201,7 +201,7 @@ export function StepsSheet() {
             Share
           </Button>
         </div>
-        <p className="text-[12px] text-dim text-center mt-4 leading-snug">Counted by your phone’s step sensor. Bumps in a car, bus or on a bike don’t count. Distance and kcal are estimates from your height and weight.</p>
+        <p className="text-[12px] text-dim text-center mt-4 leading-snug">Counted by your phone’s step sensor, only while you walk or run. A shaken phone or a bus ride doesn’t count. Distance and kcal are estimates from your height and weight.</p>
       </>
     );
   }

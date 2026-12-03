@@ -37,10 +37,10 @@ import org.json.JSONObject;
  * The chip's total starts from 0 when the phone restarts; a reading lower than the last one means
  * a restart, so everything on the counter since then is new steps.
  *
- * A bus or car shakes the chip into counting "steps". Like Google Fit and Samsung Health, ANVIL
- * asks Android's activity detection (the same "Physical activity" permission) when you're in a
- * vehicle or on a bike, and drops what the chip counts in between. The same detection tells us
- * when you start or stop walking, which is when the steps widgets refresh.
+ * The chip also counts a shaken phone or a bumpy bus ride. Android's activity detection (the same
+ * "Physical activity" permission, as Google Fit uses) says when you're walking, running, still or
+ * in a vehicle, and StepGate keeps only the steps taken while walking or running. The same changes
+ * are when the steps widgets refresh.
  */
 public final class Steps {
 
@@ -50,8 +50,7 @@ public final class Steps {
     static final String ACTION_TICK = "in.anvilapp.app.STEPS_TICK";
     static final String ACTION_MIDNIGHT = "in.anvilapp.app.STEPS_MIDNIGHT";
     static final String ACTION_ACTIVITY = "in.anvilapp.app.STEPS_ACTIVITY";
-    /** if a "left the vehicle" is ever missed, stop ignoring steps after this long */
-    private static final long VEHICLE_MAX_MS = 4 * 3600000L;
+
     private static final int KEEP_DAYS = 60;
 
     static SharedPreferences prefs(Context c) {
@@ -88,10 +87,9 @@ public final class Steps {
         return prefs(c).getBoolean("on", false);
     }
 
-    /** In a vehicle or on a bike right now (by Android's activity detection). */
-    static boolean riding(SharedPreferences p, long now) {
-        long since = p.getLong("rideAt", 0L);
-        return since > 0 && now - since < VEHICLE_MAX_MS;
+    /** What activity detection last said (StepGate.MOVING, STILL, RIDING), or UNKNOWN before it has said anything. */
+    static int state(SharedPreferences p) {
+        return p.getInt("act", StepGate.UNKNOWN);
     }
 
     static JSONObject hist(SharedPreferences p) {
@@ -114,20 +112,21 @@ public final class Steps {
         long lastAt = p.getLong("lastAt", 0L);
         String today = day(now);
         long el = SystemClock.elapsedRealtime(); // time since the phone started; clock changes don't move it
-        long bootAt = now - el;
         // a restart since the last reading (the counter began again at 0), even if it has already passed the old total
         boolean rebooted = el < p.getLong("lastEl", 0L);
         try {
             if (lastRaw < 0) {
-                // first reading: if the phone was switched on today, everything on the counter is today's
-                if (bootAt >= midnight(now)) h.put(today, h.optInt(today, 0) + Math.round(raw));
-            } else if (riding(p, now)) {
-                // riding: the chip's count is bumps, not steps; move the baseline on without adding
+                // first reading: only the starting point. What the chip counted before Steps was on
+                // can't be checked against activity, so none of it is added.
             } else {
                 float delta = raw - lastRaw;
                 if (rebooted || delta < 0) delta = raw; // the phone restarted: the counter began again at 0
                 if (delta > 120000) delta = 0; // impossible in one gap: a faulty reading
-                int steps = Math.round(delta);
+                // keep only the steps taken while walking or running (a change of activity since the last reading shares them by time)
+                int was = state(p);
+                int next = p.getInt("actNext", -1);
+                long lastElPrev = rebooted ? 0L : p.getLong("lastEl", 0L);
+                int steps = StepGate.real(delta, was, next < 0 ? was : next, lastElPrev, el, p.getLong("actNextEl", el));
                 if (steps > 0) {
                     long mid = midnight(now);
                     if (lastAt > 0 && lastAt < mid && now > lastAt) {
@@ -143,7 +142,15 @@ public final class Steps {
             }
             prune(h, now);
         } catch (Exception ignored) {}
-        p.edit().putFloat("lastRaw", raw).putLong("lastAt", now).putLong("lastEl", el).putString("hist", h.toString()).apply();
+        SharedPreferences.Editor ed = p.edit().putFloat("lastRaw", raw).putLong("lastAt", now).putLong("lastEl", el).putString("hist", h.toString());
+        applyChange(p, ed);
+        ed.apply();
+    }
+
+    /** A change of activity waiting for the next reading becomes the current one. */
+    static void applyChange(SharedPreferences p, SharedPreferences.Editor ed) {
+        int next = p.getInt("actNext", -1);
+        if (next >= 0) ed.putInt("act", next).putInt("actNext", -1);
     }
 
     private static void prune(JSONObject h, long now) {
@@ -259,23 +266,34 @@ public final class Steps {
             String a = intent.getAction();
             if (!enabled(app)) return;
             if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a) || ACTION_MIDNIGHT.equals(a)) schedule(app);
-            // what changed: riding starts or ends (decided after this reading, so the ride's count is dropped)
-            int ride = 0; // 1 got on, -1 got off
+            // the activity changed: note the new one; the next reading shares its steps by time (StepGate)
             if (ACTION_ACTIVITY.equals(a) && ActivityTransitionResult.hasResult(intent)) {
                 ActivityTransitionResult res = ActivityTransitionResult.extractResult(intent);
+                int next = -1;
+                long at = 0;
                 if (res != null) for (ActivityTransitionEvent e : res.getTransitionEvents()) {
                     int t = e.getActivityType();
                     boolean enter = e.getTransitionType() == ActivityTransition.ACTIVITY_TRANSITION_ENTER;
-                    if (t == DetectedActivity.IN_VEHICLE || t == DetectedActivity.ON_BICYCLE) ride = enter ? 1 : -1;
-                    else if (enter && (t == DetectedActivity.WALKING || t == DetectedActivity.RUNNING)) ride = -1; // walking again: certainly off
+                    int n = -1;
+                    if (t == DetectedActivity.WALKING || t == DetectedActivity.RUNNING) n = enter ? StepGate.MOVING : StepGate.STILL;
+                    else if (t == DetectedActivity.IN_VEHICLE || t == DetectedActivity.ON_BICYCLE) n = enter ? StepGate.RIDING : StepGate.STILL;
+                    else if (t == DetectedActivity.STILL && enter) n = StepGate.STILL;
+                    if (n >= 0) {
+                        next = n;
+                        at = e.getElapsedRealTimeNanos() / 1000000L;
+                    }
                 }
+                if (next >= 0) prefs(app).edit().putInt("actNext", next).putLong("actNextEl", at).apply();
             }
-            final int change = ride;
             final PendingResult r = goAsync();
             sample(app, () -> {
+                // no reading came (some chips only report on a step): the change still takes effect
                 SharedPreferences p = prefs(app);
-                if (change == 1 && p.getLong("rideAt", 0L) == 0L) p.edit().putLong("rideAt", System.currentTimeMillis()).apply();
-                else if (change == -1) p.edit().putLong("rideAt", 0L).apply();
+                if (p.getInt("actNext", -1) >= 0) {
+                    SharedPreferences.Editor ed = p.edit();
+                    applyChange(p, ed);
+                    ed.apply();
+                }
                 Widgets.refreshSteps(app);
                 r.finish();
             });

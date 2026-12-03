@@ -55,12 +55,14 @@ the release appears under Releases with `ANVIL.apk`.
 - **Camera** (Hands-free, scans): Android asks for camera permission the first time.
 - **Steps** read the phone's step-counter chip every 15 minutes (when the screen is on anyway), around
   midnight, and whenever Android's activity detection (Google Play services) says you started or
-  stopped walking, running, riding or being still. Steps counted while in a vehicle or on a bike are
-  dropped. No background service. Android asks for "Physical activity" when you switch Steps on.
+  stopped walking, running, riding or being still. Only steps taken while walking or running count
+  (StepGate.java): a shaken phone, a vehicle or a bike adds nothing. Counting starts when Steps is
+  switched on. No background service. Android asks for "Physical activity" when you switch Steps on.
   Phones without the chip don't show Steps. Nothing can count while the phone is switched off.
 - **Runs** use GPS in a foreground service (location type) only between Start and Finish, so they
-  keep going with the screen off. Distance only counts when the step counter sees steps (at most
-  2.2 m a step), so GPS drift never adds distance. Android asks for location and physical activity.
+  keep going with the screen off. RunTrack.java waits for a precise lock, smooths fixes (Kalman),
+  ignores jumps, adds a point only after a 12 m gap, and counts distance only while steps AND GPS
+  speed show movement (at most 2.2 m a step). Android asks for location and physical activity.
 - **Back button**: closes the open sheet. On the Train tab, pressing back again leaves the app.
 - No service worker: the app's files are inside the APK, and updates come as a new APK.
 

@@ -23,7 +23,6 @@ import android.os.SystemClock;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -34,11 +33,9 @@ import org.json.JSONObject;
  * a foreground service (Android shows its notification, with the numbers and Pause). GPS is on
  * only between Start and Finish.
  *
- * Accuracy: GPS alone drifts 10-30 m while a phone sits still, so distance only counts when your
- * feet are moving: the phone's step counter has to see steps, and each move can't be longer than
- * 2.2 m a step (a long running stride). Still phone = no steps = no distance and no line. Fixes
- * worse than 20 m are skipped, and jumps faster than 8 m/s are glitches. On a phone without a step
- * counter, GPS's own measured speed has to show you moving instead.
+ * Accuracy lives in RunTrack (tested on its own): a precise first lock, smoothed fixes, a point
+ * only after a real gap, and distance only while the step counter and GPS's measured speed both
+ * say you're moving. A phone lying still or shaken in the hand adds nothing and draws no line.
  */
 public class RunService extends Service {
 
@@ -48,9 +45,6 @@ public class RunService extends Service {
     static final String ACTION_STOP = "in.anvilapp.app.RUN_STOP";
     static final String CHANNEL = "anvil_run";
     static final int NOTE_ID = 7400;
-    static final float MAX_ACC = 20f;
-    static final float MAX_SPEED = 8f; // m/s, about 2:05 per km
-    static final float MAX_STRIDE = 2.2f; // metres a step, running hard
 
     static volatile RunService running;
 
@@ -58,18 +52,16 @@ public class RunService extends Service {
     long startAt = 0;
     long activeMs = 0;
     long resumedEl = -1; // when the clock last started (elapsedRealtime), or -1 while paused
-    double distance = 0;
-    final List<double[]> points = new ArrayList<>(); // [lat, lng, moving ms at that point]
+    final RunTrack track = new RunTrack();
+    double distance = 0; // = track.distance, read by the plugin
+    final List<double[]> points = track.points; // [lat, lng, moving ms at that point]
     float lastAcc = -1;
     long lastFixEl = 0;
 
-    private Location anchor;
-    private int glitches = 0;
     // the phone's step counter during the run
     private android.hardware.SensorManager sm;
     private android.hardware.SensorEventListener stepListener;
     private float steps = -1f; // latest counter value, -1 before the first report
-    private float anchorSteps = -1f;
     private boolean stepSensor = false;
     private LocationManager lm;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -139,8 +131,7 @@ public class RunService extends Service {
     void resume() {
         if (!paused()) return;
         resumedEl = SystemClock.elapsedRealtime();
-        anchor = null; // where you are now is the new start: no distance across the pause
-        anchorSteps = steps;
+        track.restart(); // where you are now is the new start: no distance across the pause
         save(true);
         notifyNow();
     }
@@ -184,42 +175,12 @@ public class RunService extends Service {
         float acc = l.hasAccuracy() ? l.getAccuracy() : 99f;
         lastAcc = acc;
         lastFixEl = SystemClock.elapsedRealtime();
-        if (paused() || acc > MAX_ACC) return;
-        if (anchor == null) {
-            anchor = l;
-            anchorSteps = steps;
-            points.add(new double[] { l.getLatitude(), l.getLongitude(), moving() });
-            return;
+        if (paused()) return;
+        long ms = l.getElapsedRealtimeNanos() / 1000000L;
+        if (track.fix(l.getLatitude(), l.getLongitude(), acc, ms, steps, useSteps(), l.hasSpeed(), l.hasSpeed() ? l.getSpeed() : 0, moving())) {
+            distance = track.distance;
+            save(false);
         }
-        float d = anchor.distanceTo(l);
-        double dt = Math.max(0.5, (l.getElapsedRealtimeNanos() - anchor.getElapsedRealtimeNanos()) / 1e9);
-        if (d / dt > MAX_SPEED) {
-            // a glitch; if it keeps happening, the old point is stale: start again from here, adding nothing
-            if (++glitches >= 15) {
-                anchor = l;
-                glitches = 0;
-            }
-            return;
-        }
-        glitches = 0;
-        float anchorAcc = anchor.hasAccuracy() ? anchor.getAccuracy() : acc;
-        float min = Math.max(5f, (acc + anchorAcc) / 2f);
-        if (d < min) return; // inside the GPS's own wobble: not a real move
-        float add;
-        if (useSteps()) {
-            if (anchorSteps < 0 && steps >= 0) anchorSteps = steps; // first report from the counter
-            float taken = steps >= 0 && anchorSteps >= 0 ? steps - anchorSteps : 0f;
-            if (taken < 3f) return; // your feet haven't moved: GPS drift, not distance
-            add = Math.min(d, taken * MAX_STRIDE);
-        } else {
-            if (!l.hasSpeed() || l.getSpeed() < 1.0f) return; // GPS says you're not moving
-            add = d;
-        }
-        distance += add;
-        anchor = l;
-        anchorSteps = steps;
-        points.add(new double[] { l.getLatitude(), l.getLongitude(), moving() });
-        save(false);
     }
 
     private void tick() {
@@ -349,6 +310,7 @@ public class RunService extends Service {
             startAt = o.optLong("startAt", System.currentTimeMillis());
             activeMs = o.optLong("activeMs", 0);
             distance = o.optDouble("distance", 0);
+            track.distance = distance;
             resumedEl = o.optBoolean("paused", false) ? -1 : SystemClock.elapsedRealtime();
             JSONArray a = o.optJSONArray("points");
             points.clear();

@@ -143,7 +143,7 @@ function RunBody({ close }: { close: () => void }) {
           <Button kind="primary" size="lg" className="w-full mt-4" disabled={busy || !live} onClick={() => void start()}>
             {live?.permission !== 'granted' ? 'Allow location' : !live.gps ? 'Turn on location' : 'Start run'}
           </Button>
-          <p className="text-[13px] text-dim text-center mt-3 leading-snug">{live?.permission === 'denied' ? 'Location is blocked. Allow it for ANVIL in your phone’s Settings, then come back.' : 'Distance only counts while your feet are moving, so GPS drift never adds to it. GPS is on only during a run.'}</p>
+          <p className="text-[13px] text-dim text-center mt-3 leading-snug">{live?.permission === 'denied' ? 'Location is blocked. Allow it for ANVIL in your phone’s Settings, then come back.' : 'The route starts once GPS locks on precisely. Distance only counts while you’re really moving. GPS is on only during a run.'}</p>
           {recent.length > 0 && (
             <>
               <h3 className="text-[15px] font-bold text-ink mt-7 mb-2 px-1">Recent runs</h3>

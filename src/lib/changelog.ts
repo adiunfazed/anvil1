@@ -9,6 +9,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.19.2',
+    points: [
+      { title: 'Only real steps', text: 'Steps count only while you walk or run. Shaking your phone or riding a bus adds nothing.' },
+      { title: 'A clean run line', text: 'The route waits for a precise GPS lock, smooths out GPS noise and ignores jumps.' },
+      { title: 'True distance', text: 'A phone lying still or shaken in your hand adds no distance.' },
+    ],
+  },
+  {
     version: '6.19.1',
     points: [
       { title: 'Cleaner Today', text: 'More ways to train is now a grid of tiles, with Hands-free across the bottom.' },
