@@ -614,3 +614,34 @@ button:active:not(:disabled),
 .gps-pulse { animation: gps-pulse 1.6s ease-in-out infinite; }
 .gps-search { animation: gps-search 1.8s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .gps-pulse, .gps-search { animation: none; } }
+
+/* Spotr's feelings, drawn around the floating button (see SpotrFx) */
+.spotr-fx > * { position: absolute; left: 50%; top: 40%; }
+.fx-steam { width: 13px; height: 13px; margin: -6px; border-radius: 50%; background: rgb(var(--ink) / 0.55); filter: blur(1px);
+  animation: fx-steam 1.1s ease-out infinite; animation-delay: calc(var(--i) * 0.18s); }
+@keyframes fx-steam {
+  0% { transform: translate(calc(var(--side) * 22px), -6px) scale(0.5); opacity: 0; }
+  20% { opacity: 0.9; }
+  100% { transform: translate(calc(var(--side) * 40px), -44px) scale(1.9); opacity: 0; } }
+.fx-burst { width: 15px; height: 15px; margin: -7px; animation: fx-burst 1.15s cubic-bezier(.2,.8,.3,1) both; animation-delay: calc(var(--i) * 0.03s); }
+@keyframes fx-burst {
+  0% { transform: translate(0, 0) scale(0.2) rotate(0deg); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(var(--dx), calc(var(--dy) - 10px)) scale(1.1) rotate(160deg); opacity: 0; } }
+.fx-heart { width: 15px; height: 15px; margin: -7px; animation: fx-heart 1.5s ease-out infinite; animation-delay: calc(var(--i) * 0.28s); }
+@keyframes fx-heart {
+  0% { transform: translate(var(--x), -14px) scale(0.4); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(calc(var(--x) * 1.6), -62px) scale(1.15); opacity: 0; } }
+.fx-zzz { font: 800 14px/1 system-ui, sans-serif; color: rgb(var(--ink) / 0.8); margin: -7px 0 0 6px; animation: fx-zzz 2.6s ease-out infinite; animation-delay: calc(var(--i) * 0.85s); opacity: 0; }
+@keyframes fx-zzz {
+  0% { transform: translate(14px, -18px) scale(0.6); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translate(36px, -54px) scale(1.25); opacity: 0; } }
+.fx-confetti { width: 6px; height: 9px; margin: -4px; border-radius: 2px; animation: fx-confetti 1.4s cubic-bezier(.2,.7,.4,1) both; animation-delay: calc(var(--i) * 0.02s); }
+@keyframes fx-confetti {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+  15% { opacity: 1; }
+  60% { transform: translate(var(--dx), calc(var(--dy) - 20px)) rotate(240deg); opacity: 1; }
+  100% { transform: translate(calc(var(--dx) * 1.2), calc(var(--dy) + 40px)) rotate(420deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .spotr-fx { display: none; } }

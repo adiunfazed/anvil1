@@ -9,6 +9,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.20.0',
+    points: [
+      { title: 'Spotr has more feelings', text: 'Carry him for a while and he sweats, then sighs “phew” when you let go.' },
+      { title: 'Throw him', text: 'Flick him across the screen and he spins with dizzy stars. Hold him still for hearts.' },
+      { title: 'A happier sound', text: 'A new music-box chime when Spotr is happy.' },
+    ],
+  },
+  {
     version: '6.19.2',
     points: [
       { title: 'Only real steps', text: 'Steps count only while you walk or run. Shaking your phone or riding a bus adds nothing.' },

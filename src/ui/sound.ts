@@ -22,14 +22,15 @@
  *   thud         camera rejected a rep
  *   select       taps on navigation
  *   steam        Spotr gets angry (shaken): a hiss of steam
- *   twinkle      Spotr is happy (dropped gently): three bright little bells
+ *   twinkle      Spotr is happy (dropped gently): a warm rising ta-da
+ *   love         Spotr is held (long press): two soft boops
  */
 import { getState } from '../store/store';
 
 export type Sfx =
   | 'tick' | 'select' | 'log' | 'exerciseDone' | 'stepUp' | 'stepDown' | 'undo' | 'add' | 'remove' | 'next'
   | 'restStart' | 'pip1' | 'pip2' | 'pip3' | 'chime' | 'levelUp' | 'fanfare' | 'triad' | 'weekGoal'
-  | 'thud' | 'swell' | 'toggleOn' | 'toggleOff' | 'rankUp' | 'steam' | 'twinkle';
+  | 'thud' | 'swell' | 'toggleOn' | 'toggleOff' | 'rankUp' | 'steam' | 'twinkle' | 'love' | 'phew' | 'boing';
 
 
 const HAPTIC: Partial<Record<Sfx, number | number[]>> = {
@@ -212,11 +213,24 @@ function build(c: AudioContext) {
   set('swell', [{ f: 110, sweepTo: 220, at: 0, dur: 0.45, gain: 0.32 }, { f: 220, sweepTo: 440, at: 0.05, dur: 0.4, gain: 0.1 }, { f: N.G5, at: 0.38, dur: 0.5, gain: 0.1, type: 'bell', decay: 6 }], 0.9);
   // Spotr's feelings: a hiss of steam (noise with a low huff), and a little run of bells
   set('steam', [{ f: 180, sweepTo: 90, at: 0, dur: 0.22, gain: 0.22 }, { f: 160, sweepTo: 80, at: 0.32, dur: 0.2, gain: 0.16 }], 0.8, { at: 0, dur: 0.75, gain: 0.32 });
+  // happy: a quick, warm rising "ta-da" (C major, soft triangle) with a little bell sparkle on top
+  // happy: a music-box run up a G major chord, soft bells with a little sparkle on top
   set('twinkle', [
-    { f: N.E6, at: 0, dur: 0.35, gain: 0.12, type: 'bell', decay: 9 },
-    { f: N.G6, at: 0.07, dur: 0.35, gain: 0.12, type: 'bell', decay: 9 },
-    { f: N.C7, at: 0.14, dur: 0.5, gain: 0.11, type: 'bell', decay: 7 },
-  ], 0.7);
+    { f: N.G5, at: 0, dur: 0.5, gain: 0.12, type: 'bell', decay: 7 },
+    { f: N.B5, at: 0.06, dur: 0.5, gain: 0.11, type: 'bell', decay: 7 },
+    { f: N.D6, at: 0.12, dur: 0.55, gain: 0.11, type: 'bell', decay: 6 },
+    { f: N.G6, at: 0.18, dur: 0.8, gain: 0.1, type: 'bell', decay: 5 },
+    { f: 3135.96, at: 0.18, dur: 0.5, gain: 0.025, type: 'sine' },
+  ], 1.0);
+  // relief after a long carry: a breath out, falling
+  set('phew', [{ f: 520, sweepTo: 210, at: 0.02, dur: 0.42, gain: 0.08 }], 0.6, { at: 0, dur: 0.5, gain: 0.2 });
+  // flung across the screen: a springy boing
+  set('boing', [{ f: 190, sweepTo: 620, at: 0, dur: 0.11, gain: 0.2 }, { f: 620, sweepTo: 240, at: 0.11, dur: 0.3, gain: 0.15 }], 0.45);
+  // love (a long press): two soft "boops" sliding up
+  set('love', [
+    { f: N.G5, sweepTo: N.C6, at: 0, dur: 0.14, gain: 0.2 },
+    { f: N.C6, sweepTo: N.E6, at: 0.17, dur: 0.2, gain: 0.2 },
+  ], 0.45);
   set('toggleOn', [{ f: 900, at: 0, dur: 0.03, gain: 0.16 }, { f: 1350, at: 0.035, dur: 0.035, gain: 0.16 }], 0.08);
   set('toggleOff', [{ f: 1350, at: 0, dur: 0.03, gain: 0.14 }, { f: 900, at: 0.035, dur: 0.035, gain: 0.14 }], 0.08);
 }
@@ -241,10 +255,10 @@ export function unlockAudio() {
  *   tick    ± on reps / weight / sets, adding a set, and each rep the camera counts
  *   ding    rest is over
  *   record  a new personal record
- *   steam / twinkle  Spotr angry / happy
+ *   steam / twinkle / phew / boing  Spotr angry / happy / relieved / dizzy
  * Every other call site stays silent (kept so a sound can be brought back in one place).
  */
-const AUDIBLE: Partial<Record<Sfx, Sfx>> = { tick: 'tick', stepUp: 'tick', stepDown: 'tick', add: 'tick', chime: 'chime', fanfare: 'fanfare', steam: 'steam', twinkle: 'twinkle' };
+const AUDIBLE: Partial<Record<Sfx, Sfx>> = { tick: 'tick', stepUp: 'tick', stepDown: 'tick', add: 'tick', chime: 'chime', fanfare: 'fanfare', steam: 'steam', twinkle: 'twinkle', love: 'love', phew: 'phew', boing: 'boing' };
 
 export function play(s: Sfx, opts: { force?: boolean } = {}) {
   const real = AUDIBLE[s];
@@ -256,7 +270,7 @@ export function play(s: Sfx, opts: { force?: boolean } = {}) {
     const src = ctx.createBufferSource();
     src.buffer = buffers.get(real)!;
     const g = ctx.createGain();
-    g.gain.value = real === 'tick' ? 0.6 : real === 'steam' || real === 'twinkle' ? 0.7 : 0.9;
+    g.gain.value = real === 'tick' ? 0.6 : real === 'steam' || real === 'twinkle' || real === 'love' || real === 'phew' || real === 'boing' ? 0.7 : 0.9;
     src.connect(g).connect(ctx.destination);
     src.start();
   } catch {}

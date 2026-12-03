@@ -20,6 +20,9 @@ type Step = { expression: string; holdMs: number; transitionMs: number };
 type Anim = { steps: Step[]; blink: { enabled: boolean; initialDelayMs: number; minIntervalMs: number; maxIntervalMs: number; durationMs: number } };
 
 /** Animations from the file, plus 'roam' (idle that looks all around), 'furious' and 'uneasy'. */
+/** An effect over the face for one reaction: relief (sweat and a breath out), hearts, or dizzy stars. */
+export type Fx = 'phew' | 'hearts' | 'dizzy' | null;
+
 export type Mood = 'roam' | 'furious' | 'uneasy' | 'idle' | 'sleeping' | 'waking' | 'listening' | 'thinking' | 'searching' | 'working' | 'excited' | 'bored' | 'suspicious' | 'angry' | 'drowsy' | 'happy' | 'curious' | 'confused' | 'surprised' | 'proud' | 'shy' | 'sad' | 'laughing' | 'scared' | 'playful' | 'celebrate';
 
 const EXPR = def.expressions as unknown as Record<string, Expr>;
@@ -286,7 +289,7 @@ export interface FaceDebug {
   eyeW: number;
 }
 
-function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number, t: number, k: number, breath: number) {
+function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number, t: number, k: number, breath: number, fx: Fx = null) {
   const c = cv.getContext('2d');
   if (!c) return;
   const px = cv.width;
@@ -422,7 +425,62 @@ function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number,
   if (k > 0 && (parseFloat(cv.style.width) || px) >= 40) {
     c.save();
     c.translate(m.x, m.y);
-    if (mood === 'furious' || mood === 'angry') {
+    if (fx === 'phew') {
+      // relief: a drop of sweat sliding down, and puffs of a breath out
+      const f = (t % 1.4) / 1.4;
+      c.globalAlpha = k * 0.9 * Math.sin(Math.PI * f);
+      c.fillStyle = '#FFFFFF';
+      const x = -110, y = -112 + f * 44; // the left temple (the tip dot sits top right)
+      c.beginPath();
+      c.moveTo(x, y - 14);
+      c.bezierCurveTo(x + 10, y - 2, x + 9, y + 9, x, y + 9);
+      c.bezierCurveTo(x - 9, y + 9, x - 10, y - 2, x, y - 14);
+      c.fill();
+      for (let i = 0; i < 3; i++) {
+        const g = ((t + i * 0.3) % 0.9) / 0.9;
+        c.globalAlpha = k * 0.85 * (1 - g);
+        c.fillStyle = smoke;
+        c.beginPath();
+        c.arc(64 + g * 56, 46 + Math.sin(g * 6) * 5, 9 + g * 14, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+      dbg.sparks++;
+    } else if (fx === 'hearts') {
+      // little hearts floating up
+      for (let i = 0; i < 3; i++) {
+        const g = ((t + i * 0.45) % 1.35) / 1.35;
+        c.save();
+        c.globalAlpha = k * Math.sin(Math.PI * g);
+        c.translate((i - 1) * 46 + Math.sin(g * 7 + i) * 8, -96 - g * 70);
+        const sc = 1 + g * 0.5;
+        c.scale(sc, sc);
+        c.fillStyle = heat;
+        c.beginPath();
+        c.moveTo(0, 6);
+        c.bezierCurveTo(-14, -4, -8, -16, 0, -8);
+        c.bezierCurveTo(8, -16, 14, -4, 0, 6);
+        c.fill();
+        c.restore();
+      }
+      dbg.sparks++;
+    } else if (fx === 'dizzy') {
+      // flung: stars whizzing round the head
+      for (let i = 0; i < 3; i++) {
+        const a = t * 6 + (i * Math.PI * 2) / 3;
+        const depth = (Math.sin(a) + 1) / 2;
+        c.save();
+        c.globalAlpha = k * (0.4 + 0.6 * depth);
+        c.translate(Math.cos(a) * 84, -120 + Math.sin(a) * 16);
+        c.rotate(-t * 4);
+        c.scale(15 + depth * 6, 15 + depth * 6);
+        star(c);
+        c.fillStyle = GOLD;
+        c.fill();
+        c.restore();
+      }
+      dbg.sparks++;
+    } else if (mood === 'furious' || mood === 'angry') {
       // steam puffing out of both ears
       for (const side of [-1, 1])
         for (let i = 0; i < 3; i++) {
@@ -437,7 +495,7 @@ function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number,
         }
       c.globalAlpha = 1;
     }
-    if (mood === 'happy' || mood === 'laughing') {
+    if (!fx && (mood === 'happy' || mood === 'laughing')) {
       // a ring of little stars circling over the head
       for (let i = 0; i < 5; i++) {
         const a = t * 1.8 + (i * Math.PI * 2) / 5;
@@ -455,7 +513,7 @@ function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number,
         dbg.sparks++;
       }
     }
-    if (mood === 'sad' || mood === 'surprised' || mood === 'scared') {
+    if (!fx && (mood === 'sad' || mood === 'surprised' || mood === 'scared')) {
       // a tear rolling down, or a drop of sweat on the side of the head
       const sad = mood === 'sad';
       const f = (t % 1.6) / 1.6;
@@ -476,7 +534,7 @@ function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number,
   (cv as HTMLCanvasElement & { __face?: FaceDebug }).__face = dbg;
 }
 
-export function SpotrFace({ size = 28, mood = 'roam', animate = true, className, title }: { size?: number; mood?: Mood; animate?: boolean; className?: string; title?: string }) {
+export function SpotrFace({ size = 28, mood = 'roam', fx = null, animate = true, className, title }: { size?: number; mood?: Mood; fx?: Fx; animate?: boolean; className?: string; title?: string }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const moved = useRef<Move>(STILL);
   const shown = useRef<Pose>(NEUTRAL);
@@ -524,9 +582,9 @@ export function SpotrFace({ size = 28, mood = 'roam', animate = true, className,
       const km = Math.min(1, (now - t0) / 350);
       const m = km < 1 ? mixMove(fromMove, want, ease(km)) : want;
       moved.current = m;
-      paint(el, p, m, mood, now, t, Math.min(1, t / 0.3), breath);
+      paint(el, p, m, mood, now, t, Math.min(1, t / 0.3), breath, fx);
     });
-  }, [mood, live, animate, breath, px]);
+  }, [mood, fx, live, animate, breath, px]);
 
   return <canvas ref={cv} width={px} height={px} style={{ width: size, height: size }} className={cx('block', className)} data-mood={live ? mood : undefined} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true} />;
 }

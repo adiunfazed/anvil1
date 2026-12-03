@@ -14,7 +14,7 @@ import { onAuth, type AuthUser } from '../store/sync';
 import { buildRecords } from '../lib/records';
 import { alive, getState, lookupExercise, useStore } from '../store/store';
 import { Button, cx, IconButton, Screen } from '../ui/kit';
-import { SpotrFace, type Mood } from '../ui/SpotrFace';
+import { type Fx, SpotrFace, type Mood } from '../ui/SpotrFace';
 import { hasSaid, hearCues, markSaid, nightNow, takeCue, tourState } from '../ui/spotrLive';
 import { answerMood, heardMood, ideaFor, ShakeMeter, tipMood, wantsTour } from '../lib/spotrMood';
 import { startTour, TOUR } from '../ui/Tour';
@@ -148,10 +148,21 @@ const IDEA_AFTER = 25e3; // an idea only comes up once you've been in the app a 
 function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void }) {
   const [pos, setPos] = useState(loadPos);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
-  const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const start = useRef<{ x: number; y: number; moved: boolean; at: number } | null>(null);
+  // the last two points of a drag, to tell a fling (fast let-go) from a gentle drop
+  const trail = useRef<{ x: number; y: number; t: number }[]>([]);
+  // an effect over the face for one reaction (relief, hearts, dizzy), cleared with it
+  const [fx, setFxState] = useState<Fx>(null);
+  const fxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const setFx = (f: Fx, ms: number) => {
+    if (fxTimer.current) clearTimeout(fxTimer.current);
+    setFxState(f);
+    fxTimer.current = setTimeout(() => setFxState(null), ms);
+  };
   // a tap opens on the click that follows it, never on the finger lifting: opening any earlier
   // lets that click land on the sheet's backdrop while it slides in, and close it again
   const dragged = useRef(false);
+  const press = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [react, setReact] = useReaction();
   const [say, setSay] = useState<Saying | null>(null);
   const s = useStore((x) => x);
@@ -268,17 +279,36 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
         style={{ width: size, height: size, left, right, bottom: drag ? bottom : `calc(${bottom}px + env(safe-area-inset-bottom))`, transition: drag ? 'none' : 'left 200ms, right 200ms, bottom 200ms' }}
         onPointerDown={(e) => {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-          start.current = { x: e.clientX, y: e.clientY, moved: false };
+          start.current = { x: e.clientX, y: e.clientY, moved: false, at: e.timeStamp };
+          trail.current = [];
           dragged.current = false;
           meter.current.reset();
+          // hold him still for a moment: hearts
+          if (press.current) clearTimeout(press.current);
+          press.current = setTimeout(() => {
+            press.current = null;
+            if (!start.current || start.current.moved) return;
+            dragged.current = true; // letting go after this doesn't open the chat
+            setReact([['shy', 2600]]);
+            setFx('hearts', 2600);
+            play('love');
+            try {
+              navigator.vibrate?.(20);
+            } catch {}
+          }, 600);
         }}
         onPointerMove={(e) => {
           const st = start.current;
           if (!st) return;
-          if (!st.moved && Math.hypot(e.clientX - st.x, e.clientY - st.y) > TAP_SLOP) st.moved = true;
+          if (!st.moved && Math.hypot(e.clientX - st.x, e.clientY - st.y) > TAP_SLOP) {
+            st.moved = true;
+            if (press.current) clearTimeout(press.current);
+            press.current = null;
+          }
           if (!st.moved) return;
           // stays fully on screen while carried
           setDrag({ x: Math.min(window.innerWidth - size / 2, Math.max(size / 2, e.clientX)), y: Math.min(window.innerHeight - size / 2, Math.max(size / 2, e.clientY)) });
+          trail.current = [...trail.current.slice(-1), { x: e.clientX, y: e.clientY, t: e.timeStamp }];
           if (meter.current.feed(e.clientX, e.clientY, e.timeStamp) && !angry) {
             setAngry(true);
             play('steam');
@@ -288,11 +318,26 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
           }
         }}
         onPointerUp={(e) => {
+          if (press.current) clearTimeout(press.current);
+          press.current = null;
           const moved = start.current?.moved;
+          const held = start.current ? e.timeStamp - start.current.at : 0;
           start.current = null;
+          const [a, b] = trail.current;
+          const flung = !!a && !!b && b.t > a.t && Math.hypot(b.x - a.x, b.y - a.y) / (b.t - a.t) > 1.6; // px per ms
           if (angry) {
             setAngry(false);
             setReact([['furious', 2400], ['suspicious', 4600]]);
+          } else if (moved && flung) {
+            // thrown: dizzy, stars whizzing round
+            setReact([['confused', 2300]]);
+            setFx('dizzy', 2300);
+            play('boing');
+          } else if (moved && held > 3000) {
+            // carried for a long time: sweaty, then a big breath out (phew)
+            setReact([['happy', 2300]]);
+            setFx('phew', 2300);
+            play('phew');
           } else if (moved) {
             setReact([['happy', 2300]]);
             play('twinkle');
@@ -316,6 +361,8 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
           open();
         }}
         onPointerCancel={() => {
+          if (press.current) clearTimeout(press.current);
+          press.current = null;
           start.current = null;
           setDrag(null);
           setAngry(false);
@@ -323,10 +370,47 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
       >
         {/* a soft shadow that doesn't redraw with the face */}
         <span aria-hidden className="absolute left-1/2 bottom-0.5 w-[62%] h-2.5 -translate-x-1/2 rounded-full bg-black/35 blur-[6px] pointer-events-none" />
-        <SpotrFace size={size} mood={mood} className="relative" />
+        <SpotrFace size={size} mood={mood} fx={angry || drag ? null : fx} className="relative" />
+        <SpotrFx mood={mood} />
         {insight && !say && !touring && <span className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-ink ring-[3px] ring-ground" />}
       </button>
     </>
+  );
+}
+
+/**
+ * Big, visible feelings around the floating Spotr (his face is small): steam when he's angry, a
+ * burst of stars when he's happy, hearts when you hold him, Zzz while he sleeps, confetti when he
+ * celebrates. Pure CSS, drawn outside the button so it isn't clipped, and it restarts each time
+ * his mood changes.
+ */
+const STAR = 'M12 2l2.9 6.6 7.1.7-5.4 4.8 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.3l7.1-.7z';
+const HEART = 'M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.5 1.2 4.3 2.5.8-1.3 2.2-2.5 4.3-2.5 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z';
+function SpotrFx({ mood }: { mood: Mood }) {
+  const kind = mood === 'furious' || mood === 'angry' ? 'steam' : mood === 'happy' || mood === 'laughing' ? 'joy' : mood === 'shy' ? 'love' : mood === 'sleeping' ? 'zzz' : mood === 'celebrate' ? 'party' : null;
+  if (!kind) return null;
+  const n = kind === 'party' ? 14 : kind === 'joy' ? 8 : kind === 'steam' ? 6 : kind === 'love' ? 5 : 3;
+  return (
+    <span key={kind} aria-hidden className="spotr-fx absolute inset-0 pointer-events-none">
+      {Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+        const style = {
+          '--i': i,
+          '--dx': `${Math.round(Math.cos(a) * 46)}px`,
+          '--dy': `${Math.round(Math.sin(a) * 46)}px`,
+          '--side': i % 2 ? 1 : -1,
+          '--x': `${(i - (n - 1) / 2) * 9}px`,
+        } as React.CSSProperties;
+        if (kind === 'steam') return <span key={i} className="fx-steam" style={style} />;
+        if (kind === 'zzz') return <span key={i} className="fx-zzz" style={style}>z</span>;
+        if (kind === 'party') return <span key={i} className="fx-confetti" style={{ ...style, background: ['#FF6324', '#FFD60A', '#FFFFFF'][i % 3] }} />;
+        return (
+          <svg key={i} viewBox="0 0 24 24" className={kind === 'joy' ? 'fx-burst' : 'fx-heart'} style={style}>
+            <path d={kind === 'joy' ? STAR : HEART} fill={kind === 'joy' ? (i % 2 ? '#FFD60A' : '#FF6324') : '#FF6324'} />
+          </svg>
+        );
+      })}
+    </span>
   );
 }
 
