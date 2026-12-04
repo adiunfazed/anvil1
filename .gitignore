@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+ANVIL_KEYSTORE_B64.txt
+SECRETS_README.txt
+android/local.properties
+android/.gradle/
+android/**/build/
+.DS_Store

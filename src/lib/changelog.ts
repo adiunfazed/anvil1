@@ -9,6 +9,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.20.2',
+    points: [
+      { title: 'More complete step totals', text: 'ANVIL now records the full step-counter total reported by your phone, without dropping steps through a second activity filter.' },
+    ],
+  },
+  {
     version: '6.20.1',
     points: [
       { title: 'Clear of the status bar', text: 'Yoga and Run screens no longer sit under the phone’s clock and icons.' },

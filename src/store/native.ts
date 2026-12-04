@@ -212,7 +212,7 @@ async function checkUpdate(force = false) {
     try {
       skipped = localStorage.getItem('anvil:skipUpdate') ?? '';
     } catch {}
-    if (skipped === v && !force) return;
+    if (skipped === v) return;
     update = { version: v, url, notes: String(j.body ?? '').slice(0, 600) };
     uls.forEach((l) => l());
   } catch {}

@@ -1,14 +1,11 @@
 # Publish ANVIL: website and Android APK
 
-Do this once, in order. After that, every update is just steps 7–8.
+Your existing repository is `adiunfazed/anvil1`. Keep using it: the same Android signing key must be used for every APK update.
 
 ## 1. Put the code on GitHub
-1. github.com → **New repository** → name `anvil` → **Public** → Create.
-   (Public is needed so phones can download the APK. Secrets never go in the code.)
-2. On the new repo page: **uploading an existing file** → drag in everything inside the `anvil` folder from the zip
-   (including the hidden `.github` folder; if your computer hides it, use GitHub Desktop or `git push`).
-3. Make sure your `.gitignore` contains: `node_modules`, `dist`, `.env.local`, `*.jks`, `ANVIL_KEYSTORE_B64.txt`.
-   **Never upload** `anvil-release.jks`, `ANVIL_KEYSTORE_B64.txt` or `SECRETS_README.txt`.
+1. Open `https://github.com/adiunfazed/anvil1`. It must remain **Public** so phones can download releases without a GitHub login.
+2. Upload the contents of this ZIP to the repository root, replacing the existing files. Include the hidden `.github` folder and `.github/workflows/android.yml`; do not upload the ZIP as a nested folder.
+3. The ZIP includes a root `.gitignore`. Never upload a keystore, password file, `.env` file or any GitHub secret. The existing GitHub Actions secrets remain stored in GitHub and are not replaced by this ZIP.
 
 ## 2. Firebase (5 minutes)
 1. **Firestore → Rules** → paste the whole `firestore.rules` file → **Publish**. (Required: admin safety and account deletion depend on it.)
@@ -18,7 +15,7 @@ Do this once, in order. After that, every update is just steps 7–8.
 4. **Authentication → Settings → Authorized domains**: your Render address and `localhost` are listed.
 
 ## 3. Render (website)
-Render → your ANVIL service → **Environment** → add `VITE_APK_REPO` = `yourname/anvil` → **Save, rebuild and deploy**.
+Render → your ANVIL service → **Environment** → add `VITE_APK_REPO` = `adiunfazed/anvil1` → **Save, rebuild and deploy**.
 (New service? **New → Blueprint** → pick the repo; `render.yaml` sets everything up, then add the env values it asks for.)
 
 ## 4. GitHub secrets (for the APK)
@@ -39,16 +36,16 @@ Cloudflare → your worker → **Edit code** → paste the new `coach-worker/wor
 
 ## 6. Build the APK
 Repo → **Actions** → **Android APK** → **Run workflow** (it also runs by itself on every push to `main`).
-About 6–8 minutes later: repo → **Releases** → `ANVIL 6.10.0` with **ANVIL.apk**.
+About 6–8 minutes later: repo → **Releases** → `ANVIL 6.20.2` with the signed **ANVIL.apk** asset. The workflow also runs automatically on pushes to `main` when the version has not already been released.
 
 Install on a phone: open your website in Chrome → You → **Get the Android app** → Download → open the file →
 allow "Install unknown apps" for Chrome if asked → **Install**.
 If the run fails, open it in Actions, read the red step, and send me the error text.
 
 ## 7. Release an update
-1. Bump the version in **both** `package.json` and `src/lib/version.ts` (for example `6.10.0` → `6.11.0`).
+1. Bump the version in **both** `package.json` and `src/lib/version.ts` (for example `6.20.2` → `6.20.3`).
 2. Add the new version **at the top** of `src/lib/changelog.ts` with 2–4 short points. This is the "What's new" window people see after updating (a test fails if you forget).
-3. Push to `main`.
+3. Push to `main`. GitHub Actions installs dependencies, runs tests and the production build, signs the APK with the existing keystore, creates the matching `vX.Y.Z` GitHub Release and uploads `ANVIL.apk`. Do not change or regenerate the signing keystore between releases.
 
 ## 8. What happens next (automatic)
 - Render rebuilds the site; open web apps show **Update available → Relaunch**.

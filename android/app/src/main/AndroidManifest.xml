@@ -66,7 +66,7 @@
         </receiver>
 
         <receiver android:name=".Widgets$WaterAdd" android:exported="false" />
-        <!-- steps: regular and midnight readings of the step counter, activity changes, and again after a restart -->
+        <!-- steps: regular and midnight readings of the phone step counter, and again after a restart -->
         <receiver android:name=".Steps$Tick" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

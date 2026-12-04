@@ -3,7 +3,7 @@ services:
   - type: web
     name: anvil
     runtime: static
-    buildCommand: npm ci && npm run build
+    buildCommand: npm install --no-audit --no-fund && npm run build
     staticPublishPath: ./dist
     pullRequestPreviewsEnabled: false
     headers:
@@ -74,7 +74,7 @@ services:
       # Spotr chat: the address of your Cloudflare Worker (see README → Spotr chat)
       - key: VITE_COACH_ENDPOINT
         sync: false
-      # Android app: the PUBLIC GitHub repo whose Releases hold ANVIL.apk, e.g. yourname/anvil.
+      # Android app: the PUBLIC GitHub repo whose Releases hold ANVIL.apk, e.g. adiunfazed/anvil1.
       # Shows "Get the Android app" on Android phones. Leave empty to hide it.
       - key: VITE_APK_REPO
         sync: false

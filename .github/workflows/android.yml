@@ -34,8 +34,8 @@ jobs:
       - name: Read version
         id: v
         run: |
-          if [ ! -f package.json ] || [ ! -f package-lock.json ]; then
-            echo "::error::package.json and package-lock.json must be at the top of the repo (upload the CONTENTS of the anvil folder, not the folder itself)"; exit 1
+          if [ ! -f package.json ]; then
+            echo "::error::package.json must be at the top of the repo (upload the CONTENTS of the anvil folder, not the folder itself)"; exit 1
           fi
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
@@ -84,7 +84,7 @@ jobs:
           VITE_APPCHECK_SITE_KEY: ${{ secrets.VITE_APPCHECK_SITE_KEY }}
           VITE_APK_REPO: ${{ github.repository }}
         run: |
-          npm ci
+          npm install --no-audit --no-fund
           npm test
           npm run build
           npx cap sync android

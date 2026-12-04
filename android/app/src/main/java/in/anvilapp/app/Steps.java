@@ -25,7 +25,7 @@ import org.json.JSONObject;
 /**
  * Steps, from the phone's own step-counter chip (the same one Health apps read). The chip counts
  * all day by itself at almost no battery cost; ANVIL only reads its running total now and then
- * (once an hour, around midnight, when the app or a widget opens) and turns the differences into
+ * (every 15 minutes, around midnight, when the app or a widget opens) and turns the differences into
  * steps per day. Nothing runs in the background between readings.
  *
  * The chip's total starts from 0 when the phone restarts; a reading lower than the last one means
