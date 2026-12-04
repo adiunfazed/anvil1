@@ -150,14 +150,12 @@ public class AnvilStepsPlugin extends Plugin {
                     Widgets.refreshSteps(c);
                     lastRaw = e.values[0];
                 }
-                // between writes, show only what StepGate would keep (nothing while still or riding, at most a sprint's cadence)
-                long el = android.os.SystemClock.elapsedRealtime();
-                int st = Steps.state(p);
-                float extra = StepGate.real(e.values[0] - lastRaw, st, st, p.getLong("lastEl", el), el, el);
+                // Show the full raw sensor delta between persisted readings, matching the
+                // daily total recorded by Steps.record().
+                float extra = Math.max(0f, e.values[0] - lastRaw);
                 JSObject o = new JSObject();
                 o.put("date", today);
                 o.put("steps", Steps.stepsOn(c, today) + (extra > 0 && extra < 20000 ? Math.round(extra) : 0));
-                o.put("moving", st == StepGate.MOVING || st == StepGate.UNKNOWN);
                 notifyListeners("change", o);
             }
 

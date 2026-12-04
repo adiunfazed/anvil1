@@ -144,7 +144,7 @@ export function StepsSheet() {
             <Footprints size={34} className="text-heat" />
           </Ring>
         </div>
-        <p className="text-[15px] text-muted leading-snug text-center">Count your steps all day, even with the app closed. It reads your phone’s step sensor and keeps only steps taken while you walk or run, so a shaken phone or a bus ride doesn’t count. Uses almost no battery.</p>
+        <p className="text-[15px] text-muted leading-snug text-center">Count your steps all day, even with the app closed. ANVIL reads the full total from your phone’s built-in step sensor. Uses very little battery.</p>
         {denied ? (
           <>
             <p className="text-[14px] text-dim leading-snug text-center mt-3">Steps need the “Physical activity” permission. Turn it on in Settings, then come back.</p>
@@ -201,7 +201,7 @@ export function StepsSheet() {
             Share
           </Button>
         </div>
-        <p className="text-[12px] text-dim text-center mt-4 leading-snug">Counted by your phone’s step sensor, only while you walk or run. A shaken phone or a bus ride doesn’t count. Distance and kcal are estimates from your height and weight.</p>
+        <p className="text-[12px] text-dim text-center mt-4 leading-snug">Counted directly from your phone’s step sensor. Distance and kcal are estimates from your height and weight.</p>
       </>
     );
   }

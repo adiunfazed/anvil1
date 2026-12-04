@@ -15,12 +15,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import com.google.android.gms.location.ActivityRecognition;
-import com.google.android.gms.location.ActivityTransition;
-import com.google.android.gms.location.ActivityTransitionEvent;
-import com.google.android.gms.location.ActivityTransitionRequest;
-import com.google.android.gms.location.ActivityTransitionResult;
-import com.google.android.gms.location.DetectedActivity;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -37,10 +31,9 @@ import org.json.JSONObject;
  * The chip's total starts from 0 when the phone restarts; a reading lower than the last one means
  * a restart, so everything on the counter since then is new steps.
  *
- * The chip also counts a shaken phone or a bumpy bus ride. Android's activity detection (the same
- * "Physical activity" permission, as Google Fit uses) says when you're walking, running, still or
- * in a vehicle, and StepGate keeps only the steps taken while walking or running. The same changes
- * are when the steps widgets refresh.
+ * ANVIL records the full step-counter delta reported by Android. It does not apply a second
+ * activity filter, because that filter can discard genuine steps and make the total disagree
+ * with the phone's own health counter.
  */
 public final class Steps {
 
@@ -49,7 +42,6 @@ public final class Steps {
     static final String PREFS = "anvil_steps";
     static final String ACTION_TICK = "in.anvilapp.app.STEPS_TICK";
     static final String ACTION_MIDNIGHT = "in.anvilapp.app.STEPS_MIDNIGHT";
-    static final String ACTION_ACTIVITY = "in.anvilapp.app.STEPS_ACTIVITY";
 
     private static final int KEEP_DAYS = 60;
 
@@ -87,11 +79,6 @@ public final class Steps {
         return prefs(c).getBoolean("on", false);
     }
 
-    /** What activity detection last said (StepGate.MOVING, STILL, RIDING), or UNKNOWN before it has said anything. */
-    static int state(SharedPreferences p) {
-        return p.getInt("act", StepGate.UNKNOWN);
-    }
-
     static JSONObject hist(SharedPreferences p) {
         try {
             return new JSONObject(p.getString("hist", "{}"));
@@ -122,11 +109,9 @@ public final class Steps {
                 float delta = raw - lastRaw;
                 if (rebooted || delta < 0) delta = raw; // the phone restarted: the counter began again at 0
                 if (delta > 120000) delta = 0; // impossible in one gap: a faulty reading
-                // keep only the steps taken while walking or running (a change of activity since the last reading shares them by time)
-                int was = state(p);
-                int next = p.getInt("actNext", -1);
-                long lastElPrev = rebooted ? 0L : p.getLong("lastEl", 0L);
-                int steps = StepGate.real(delta, was, next < 0 ? was : next, lastElPrev, el, p.getLong("actNextEl", el));
+                // Use Android's full step-counter delta. Filtering by activity transitions
+                // caused ANVIL to undercount compared with the phone's own step counter.
+                int steps = Math.round(delta);
                 if (steps > 0) {
                     long mid = midnight(now);
                     if (lastAt > 0 && lastAt < mid && now > lastAt) {
@@ -143,14 +128,7 @@ public final class Steps {
             prune(h, now);
         } catch (Exception ignored) {}
         SharedPreferences.Editor ed = p.edit().putFloat("lastRaw", raw).putLong("lastAt", now).putLong("lastEl", el).putString("hist", h.toString());
-        applyChange(p, ed);
         ed.apply();
-    }
-
-    /** A change of activity waiting for the next reading becomes the current one. */
-    static void applyChange(SharedPreferences p, SharedPreferences.Editor ed) {
-        int next = p.getInt("actNext", -1);
-        if (next >= 0) ed.putInt("act", next).putInt("actNext", -1);
     }
 
     private static void prune(JSONObject h, long now) {
@@ -209,9 +187,7 @@ public final class Steps {
     }
 
     /**
-     * Readings that don't wake the phone: every 15 minutes, delivered the moment the screen is on
-     * anyway (so a widget you look at is fresh), and one just after midnight that does wake it, so
-     * days split cleanly. Plus activity detection (walking, still, in a vehicle).
+     * Sample the sensor every 15 minutes and just after midnight so daily totals stay current.
      */
     static void schedule(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
@@ -221,36 +197,12 @@ public final class Steps {
         if (!enabled(c)) {
             am.cancel(often);
             am.cancel(night);
-            watchActivity(c, false);
             return;
         }
         long now = System.currentTimeMillis();
         am.setInexactRepeating(AlarmManager.RTC, now + AlarmManager.INTERVAL_FIFTEEN_MINUTES, AlarmManager.INTERVAL_FIFTEEN_MINUTES, often);
         long next = midnight(now) + 86400000L + 60000L; // 00:01
         am.setWindow(AlarmManager.RTC_WAKEUP, next, 10 * 60000L, night);
-        watchActivity(c, true);
-    }
-
-    /** Ask Android to tell us when you start/stop walking, running, riding or being still. */
-    static void watchActivity(Context c, boolean on) {
-        Intent i = new Intent(c, Tick.class).setAction(ACTION_ACTIVITY);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-        PendingIntent pi = PendingIntent.getBroadcast(c, 7803, i, flags);
-        try {
-            if (!on || !allowed(c)) {
-                ActivityRecognition.getClient(c).removeActivityTransitionUpdates(pi);
-                return;
-            }
-            java.util.List<ActivityTransition> list = new java.util.ArrayList<>();
-            int[] types = { DetectedActivity.IN_VEHICLE, DetectedActivity.ON_BICYCLE, DetectedActivity.WALKING, DetectedActivity.RUNNING, DetectedActivity.STILL };
-            for (int t : types) {
-                list.add(new ActivityTransition.Builder().setActivityType(t).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build());
-                list.add(new ActivityTransition.Builder().setActivityType(t).setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build());
-            }
-            ActivityRecognition.getClient(c).requestActivityTransitionUpdates(new ActivityTransitionRequest(list), pi);
-        } catch (Throwable ignored) {
-            // no Google Play services on this phone: steps still count, just without the vehicle filter
-        }
     }
 
     private static PendingIntent pending(Context c, String action, int code) {
@@ -258,7 +210,7 @@ public final class Steps {
         return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** The regular readings, activity changes, and after a restart or an app update. */
+    /** Regular readings, and readings after a restart or an app update. */
     public static class Tick extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent intent) {
@@ -266,34 +218,8 @@ public final class Steps {
             String a = intent.getAction();
             if (!enabled(app)) return;
             if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a) || ACTION_MIDNIGHT.equals(a)) schedule(app);
-            // the activity changed: note the new one; the next reading shares its steps by time (StepGate)
-            if (ACTION_ACTIVITY.equals(a) && ActivityTransitionResult.hasResult(intent)) {
-                ActivityTransitionResult res = ActivityTransitionResult.extractResult(intent);
-                int next = -1;
-                long at = 0;
-                if (res != null) for (ActivityTransitionEvent e : res.getTransitionEvents()) {
-                    int t = e.getActivityType();
-                    boolean enter = e.getTransitionType() == ActivityTransition.ACTIVITY_TRANSITION_ENTER;
-                    int n = -1;
-                    if (t == DetectedActivity.WALKING || t == DetectedActivity.RUNNING) n = enter ? StepGate.MOVING : StepGate.STILL;
-                    else if (t == DetectedActivity.IN_VEHICLE || t == DetectedActivity.ON_BICYCLE) n = enter ? StepGate.RIDING : StepGate.STILL;
-                    else if (t == DetectedActivity.STILL && enter) n = StepGate.STILL;
-                    if (n >= 0) {
-                        next = n;
-                        at = e.getElapsedRealTimeNanos() / 1000000L;
-                    }
-                }
-                if (next >= 0) prefs(app).edit().putInt("actNext", next).putLong("actNextEl", at).apply();
-            }
             final PendingResult r = goAsync();
             sample(app, () -> {
-                // no reading came (some chips only report on a step): the change still takes effect
-                SharedPreferences p = prefs(app);
-                if (p.getInt("actNext", -1) >= 0) {
-                    SharedPreferences.Editor ed = p.edit();
-                    applyChange(p, ed);
-                    ed.apply();
-                }
                 Widgets.refreshSteps(app);
                 r.finish();
             });

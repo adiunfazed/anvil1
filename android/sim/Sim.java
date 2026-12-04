@@ -52,14 +52,6 @@ public class Sim {
       RunTrack weakStill = run(0, 2.5, 12, 600, seed, 0, false, true);
       check("still + shaking, weak GPS", weakStill.distance < 30, "dist=" + Math.round(weakStill.distance));
     }
-    // steps
-    check("still: shake dropped", StepGate.real(500, StepGate.STILL, StepGate.STILL, 0, 600000, 0) == 0, "");
-    check("walking: counted", StepGate.real(900, StepGate.MOVING, StepGate.MOVING, 0, 600000, 0) == 900, "");
-    check("riding: dropped", StepGate.real(300, StepGate.RIDING, StepGate.RIDING, 0, 600000, 0) == 0, "");
-    check("start walking half way: half", StepGate.real(400, StepGate.STILL, StepGate.MOVING, 0, 600000, 300000) == 200, "" + StepGate.real(400, StepGate.STILL, StepGate.MOVING, 0, 600000, 300000));
-    check("stop walking at 3/4: three quarters", StepGate.real(400, StepGate.MOVING, StepGate.STILL, 0, 600000, 450000) == 300, "");
-    check("cadence cap (shake 10/s for 60 s)", StepGate.real(600, StepGate.MOVING, StepGate.MOVING, 0, 60000, 0) == 216, "" + StepGate.real(600, StepGate.MOVING, StepGate.MOVING, 0, 60000, 0));
-    check("unknown (no detection): counted", StepGate.real(100, StepGate.UNKNOWN, StepGate.UNKNOWN, 0, 600000, 0) == 100, "");
     System.out.println(fails == 0 ? "ALL PASS" : fails + " FAILED");
   }
   static double maxSeg(RunTrack t) { double m = 0; for (int i = 1; i < t.points.size(); i++) { double[] a = t.points.get(i-1), b = t.points.get(i); m = Math.max(m, GpsFilter.metres(a[0], a[1], b[0], b[1])); } return m; }

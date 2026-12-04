@@ -126,8 +126,6 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- steps: the phone's step counter (Android 10+ calls this "Physical activity") -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
-    <!-- the same, for activity detection on Android 9 and older -->
-    <uses-permission android:name="com.google.android.gms.permission.ACTIVITY_RECOGNITION" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
     <!-- runs: GPS distance and route while a run is on, with the screen off (foreground service) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

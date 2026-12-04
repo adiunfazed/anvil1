@@ -53,11 +53,12 @@ the release appears under Releases with `ANVIL.apk`.
 - **Google sign-in** uses the phone's own account picker (Google blocks its web sign-in page inside apps).
   Email sign-in works the same as on the web.
 - **Camera** (Hands-free, scans): Android asks for camera permission the first time.
-- **Steps** read the phone's step-counter chip every 15 minutes (when the screen is on anyway), around
-  midnight, and whenever Android's activity detection (Google Play services) says you started or
-  stopped walking, running, riding or being still. Only steps taken while walking or running count
-  (StepGate.java): a shaken phone, a vehicle or a bike adds nothing. Counting starts when Steps is
-  switched on. No background service. Android asks for "Physical activity" when you switch Steps on.
+- **Steps** read the phone's built-in step-counter chip every 15 minutes, around midnight, and
+  when the app or a step widget is opened. ANVIL records the full sensor delta without a second
+  activity filter, avoiding lost steps caused by activity-transition classification. Counting
+  starts when Steps is switched on; the app cannot recover earlier steps from before its first
+  sensor baseline. No continuous background service. Android asks for "Physical activity" when
+  you switch Steps on.
   Phones without the chip don't show Steps. Nothing can count while the phone is switched off.
 - **Runs** use GPS in a foreground service (location type) only between Start and Finish, so they
   keep going with the screen off. RunTrack.java waits for a precise lock, smooths fixes (Kalman),
