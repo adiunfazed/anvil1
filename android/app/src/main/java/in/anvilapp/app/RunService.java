@@ -51,7 +51,9 @@ public class RunService extends Service {
     // the run (read by the plugin from the main thread; written on the main thread)
     long startAt = 0;
     long activeMs = 0;
-    long resumedEl = -1; // when the clock last started (elapsedRealtime), or -1 while paused
+    long resumedEl = -1; // when the clock last started (elapsedRealtime)
+    boolean waitingForGps = true;
+    private boolean userPaused = false;
     final RunTrack track = new RunTrack();
     double distance = 0; // = track.distance, read by the plugin
     final List<double[]> points = track.points; // [lat, lng, moving ms at that point]
@@ -90,7 +92,7 @@ public class RunService extends Service {
     }
 
     boolean paused() {
-        return resumedEl < 0;
+        return userPaused;
     }
 
     long moving() {
@@ -109,7 +111,9 @@ public class RunService extends Service {
             if (!restore()) {
                 startAt = System.currentTimeMillis();
                 activeMs = 0;
-                resumedEl = SystemClock.elapsedRealtime();
+                resumedEl = -1; // timer starts only after the first acceptable GPS fix
+                waitingForGps = true;
+                userPaused = false;
             }
             foreground();
             listen();
@@ -125,14 +129,17 @@ public class RunService extends Service {
         if (paused()) return;
         activeMs = moving();
         resumedEl = -1;
+        userPaused = true;
         save(true);
         notifyNow();
     }
 
     void resume() {
         if (!paused()) return;
-        resumedEl = SystemClock.elapsedRealtime();
+        userPaused = false;
         track.restart(); // where you are now is the new start: no distance across the pause
+        waitingForGps = true;
+        resumedEl = -1; // resume clock only after a fresh acceptable GPS fix
         save(true);
         notifyNow();
     }
@@ -181,7 +188,12 @@ public class RunService extends Service {
         long ms = l.getElapsedRealtimeNanos() / 1000000L;
         if (track.fix(l.getLatitude(), l.getLongitude(), acc, ms, steps, useSteps(), l.hasSpeed(), l.hasSpeed() ? l.getSpeed() : 0, moving())) {
             distance = track.distance;
+            if (waitingForGps && track.hasAnchor()) {
+                waitingForGps = false;
+                resumedEl = SystemClock.elapsedRealtime();
+            }
             save(false);
+            notifyNow();
         }
     }
 
@@ -223,7 +235,7 @@ public class RunService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_stat_anvil)
                 .setColor(0xFFFF6324)
-                .setContentTitle(paused() ? "Run paused" : "Running")
+                .setContentTitle(paused() ? "Run paused" : waitingForGps ? "Waiting for GPS lock" : "Running")
                 .setContentText(km + "  ·  " + clock(moving()))
                 .setCategory(Notification.CATEGORY_WORKOUT)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -266,6 +278,7 @@ public class RunService extends Service {
             o.put("activeMs", moving());
             o.put("distance", distance);
             o.put("paused", paused());
+            o.put("waitingForGps", waitingForGps);
             if (withPoints) o.put("points", pointsJson(0));
         } catch (Exception ignored) {}
         return o;
@@ -313,7 +326,9 @@ public class RunService extends Service {
             activeMs = o.optLong("activeMs", 0);
             distance = o.optDouble("distance", 0);
             track.distance = distance;
-            resumedEl = o.optBoolean("paused", false) ? -1 : SystemClock.elapsedRealtime();
+            userPaused = o.optBoolean("paused", false);
+            waitingForGps = o.optBoolean("waitingForGps", false);
+            resumedEl = (userPaused || waitingForGps) ? -1 : SystemClock.elapsedRealtime();
             JSONArray a = o.optJSONArray("points");
             points.clear();
             if (a != null) for (int i = 0; i < a.length(); i++) {
@@ -331,6 +346,7 @@ public class RunService extends Service {
         if (!paused()) {
             activeMs = moving();
             resumedEl = -1;
+            userPaused = true;
         }
         JSONObject o = toJson(true);
         try {

@@ -58,3 +58,12 @@ ANVIL 6.25.0 update:
 - Added 42 regional Indian recipe references across Himachal/western Himalayas, Punjab, Rajasthan, Gujarat, Maharashtra, Bengal, Kashmir and South India, with English/transliterated/native-script search aliases.
 - Kept app and worker nutrition reference tables in sync; added regression tests for regional food search, Hindi-script search, scanner prompt guidance and stable reference nutrition values.
 - Bumped app version to 6.25.0. Recipe nutrition values are typical estimates and vary by household preparation.
+
+
+## v6.26.0 — Run GPS and timer reliability
+- Run timer now remains at 00:00 while GPS is waiting for its first acceptable fix; it starts only after the native tracker anchors a valid location.
+- Start button requires a fresh GPS reading, and the native plugin independently rejects stale or unusable pre-start fixes.
+- Run status and the background bar distinguish GPS-waiting from active and paused states.
+- Step-confirmed movement no longer also requires Android to report GPS speed; GPS speed is used as fallback when step sensing is unavailable.
+- Reduced filtered route-point spacing and aligned late GPS lock threshold with the UI's 25 m accuracy ceiling.
+- Indoor room-to-room tests are not valid GPS tests: GPS cannot reliably resolve short indoor movements. Verify outdoors with clear sky view and a continuous walk/run.

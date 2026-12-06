@@ -117,6 +117,7 @@ function RunBody({ close }: { close: () => void }) {
       return;
     }
     if (!live.gps) return void RunNative.openLocationSettings();
+    if (!gps.good) { toast('Wait for a fresh GPS lock before starting.'); return; }
     setBusy(true);
     // the step counter keeps GPS drift out of your distance: ask once if it hasn't been allowed yet
     if (live.activity === 'prompt') {
@@ -146,8 +147,8 @@ function RunBody({ close }: { close: () => void }) {
             </span>
             <span className={cx('text-[15px] font-semibold', gps.good ? 'text-ink' : 'text-muted')}>{gps.text}</span>
           </div>
-          <Button kind="primary" size="lg" className="w-full mt-4" disabled={busy || !live} onClick={() => void start()}>
-            {live?.permission !== 'granted' ? 'Allow location' : !live.gps ? 'Turn on location' : 'Start run'}
+          <Button kind="primary" size="lg" className="w-full mt-4" disabled={busy || !live || (live.permission === 'granted' && live.gps && !gps.good)} onClick={() => void start()}>
+            {live?.permission !== 'granted' ? 'Allow location' : !live.gps ? 'Turn on location' : !gps.good ? 'Waiting for GPS lock' : 'Start run'}
           </Button>
           <p className="text-[13px] text-dim text-center mt-3 leading-snug">{live?.permission === 'denied' ? 'Location is blocked. Allow it for ANVIL in your phone’s Settings, then come back.' : 'The route starts once GPS locks on precisely. Distance only counts while you’re really moving. GPS is on only during a run.'}</p>
           {recent.length > 0 && (
@@ -173,6 +174,7 @@ function RunBody({ close }: { close: () => void }) {
   }
 
   const paused = live.state === 'paused';
+  const waiting = live.state === 'waiting';
   const dist = live.distance ?? 0;
   const ms = live.activeMs ?? 0;
   const route = live.route.map((p) => [p[0], p[1]] as [number, number]);
@@ -182,7 +184,7 @@ function RunBody({ close }: { close: () => void }) {
         <IconButton label="Close (the run keeps going)" onClick={() => (toast('Your run keeps going. The notification brings you back.'), close())}>
           <X size={22} />
         </IconButton>
-        <span className={cx('text-[14px] font-semibold', paused ? 'text-heat' : 'text-muted')}>{paused ? 'Paused' : gps.text}</span>
+        <span className={cx('text-[14px] font-semibold', paused ? 'text-heat' : 'text-muted')}>{paused ? 'Paused' : waiting ? 'Waiting for GPS lock' : gps.text}</span>
         <span className="w-10" />
       </div>
       <div ref={box} className="flex-1 min-h-0 mx-4 rounded-[22px] border border-rule overflow-hidden flex items-center justify-center" style={GRID}>

@@ -212,7 +212,7 @@ function RunBarButton() {
         {run.state === 'running' && <span className="absolute inset-0 rounded-full bg-heat animate-ping opacity-60" />}
         <span className="relative w-2.5 h-2.5 rounded-full bg-heat" />
       </span>
-      <span className="flex-1 min-w-0 text-[15px] font-semibold text-ink truncate">{run.state === 'paused' ? 'Run paused' : 'Run'} · {fmtKm(run.distance)} km</span>
+      <span className="flex-1 min-w-0 text-[15px] font-semibold text-ink truncate">{run.state === 'paused' ? 'Run paused' : run.state === 'waiting' ? 'Waiting for GPS' : 'Run'} · {fmtKm(run.distance)} km</span>
       <span className="strong text-[15px] text-muted num">{fmtClock(ms)}</span>
       <span className="h-10 px-4 rounded-[15px] btn-primary text-[14px] font-bold flex items-center">Open</span>
     </button>

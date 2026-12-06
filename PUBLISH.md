@@ -84,3 +84,7 @@ shown as unsupported rather than displaying fabricated totals.
 
 ## Food scanner update (6.25.0)
 Deploy the updated `coach-worker/worker.js` to Cloudflare as well as the app. The larger regional food reference table is bundled in the app for search and in the worker for scan nutrition references. If only the APK/site is updated, photo-scan behavior on the old worker will not change.
+
+
+### v6.26.0 Run tracking fix
+Upload the full v6.26.0 ZIP contents to the repository root and let the existing Android workflow build/sign the APK. This release changes native Android Java files as well as the web UI, so install the newly built APK to test it; a web-only refresh is not sufficient.

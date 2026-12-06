@@ -18,7 +18,7 @@ export interface RunStatus {
   /** the step counter (distance only counts while your feet move) */
   activity?: Perm;
   gps: boolean;
-  state: 'idle' | 'running' | 'paused';
+  state: 'idle' | 'waiting' | 'running' | 'paused';
   startAt?: number;
   activeMs?: number;
   distance?: number;
@@ -116,7 +116,7 @@ export function useRunLive(on: boolean): Live | null {
  * comes back, and every 2 s while a run is on.
  */
 export interface RunBar {
-  state: 'running' | 'paused';
+  state: 'waiting' | 'running' | 'paused';
   distance: number;
   activeMs: number;
   /** when activeMs was read (Date.now) */

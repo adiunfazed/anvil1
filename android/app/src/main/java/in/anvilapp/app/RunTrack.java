@@ -19,11 +19,11 @@ import java.util.List;
 public final class RunTrack {
 
     public static final double START_ACC = 12;
-    public static final double START_ACC_LATE = 20;
+    public static final double START_ACC_LATE = 25;
     public static final double MAX_ACC = 25;
     public static final double MAX_STRIDE = 2.2;
     public static final double MAX_SPEED = 8; // m/s
-    public static final double MIN_GAP = 12; // metres between route points
+    public static final double MIN_GAP = 5; // minimum metres between route points
 
     private final GpsFilter filter = new GpsFilter(2.0);
     public double distance = 0;
@@ -33,6 +33,8 @@ public final class RunTrack {
     private long aMs;
     private float aSteps = -1;
     private long waitFrom = -1;
+
+    public boolean hasAnchor() { return anchored; }
 
     /** After a pause: carry on from wherever you are, adding nothing for the gap. */
     public void restart() {
@@ -70,12 +72,17 @@ public final class RunTrack {
         float taken = steps >= 0 && aSteps >= 0 ? steps - aSteps : 0f;
         // moving = steps on the counter AND GPS's own speed (measured from the signal, so it stays
         // near 0 when the phone is still, even while its position wanders or the phone is shaken)
-        boolean speedOk = !hasSpeed || speed >= 0.5;
-        boolean feet = useSteps ? taken >= 3 && speedOk : hasSpeed && speed >= 0.5;
+        // A step counter is the preferred movement signal. Do not require GPS speed as well:
+        // many Android devices omit or heavily quantise Location.getSpeed() at walking pace.
+        // If steps are unavailable, use GPS speed as the fallback.
+        boolean feet = useSteps ? (taken >= 2 || (hasSpeed && speed >= 0.8)) : (hasSpeed && speed >= 0.8);
         if (!feet) {
             // not moving: where you stand gets more precise; correct the last point, draw nothing
-            boolean still = useSteps ? taken < 1 || (hasSpeed && speed < 0.3) : !hasSpeed || speed < 0.3;
-            if (still && !points.isEmpty()) {
+            boolean still = useSteps ? taken < 2 && (!hasSpeed || speed < 0.3) : !hasSpeed || speed < 0.3;
+            if (still && !points.isEmpty() && !useSteps) {
+                // With no pedometer, keep correcting the GPS anchor while stationary.
+                // With steps available, retain the previous anchor until enough steps accrue;
+                // otherwise frequent fixes would reset the measured displacement to ~0.
                 double[] last = points.get(points.size() - 1);
                 last[0] = pLat;
                 last[1] = pLng;
@@ -87,7 +94,7 @@ public final class RunTrack {
             return false;
         }
         // only a real gap counts: shorter hops are mostly GPS noise sideways, and add up to fake distance
-        double min = Math.max(MIN_GAP, 3 * filter.error());
+        double min = Math.max(5.0, 1.5 * filter.error());
         if (d < min) return false;
         double secs = Math.max(0.5, (ms - aMs) / 1000.0);
         if (d / secs > MAX_SPEED) {

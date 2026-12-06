@@ -80,7 +80,7 @@ public class AnvilRunPlugin extends Plugin {
             r.put("acc", probeAcc);
             r.put("fixAge", age);
         } else {
-            r.put("state", s.paused() ? "paused" : "running");
+            r.put("state", s.paused() ? "paused" : s.waitingForGps ? "waiting" : "running");
             r.put("startAt", s.startAt);
             r.put("activeMs", s.moving());
             r.put("distance", s.distance);
@@ -191,6 +191,12 @@ public class AnvilRunPlugin extends Plugin {
     public void start(PluginCall call) {
         if (!permission().equals("granted")) {
             call.reject("location");
+            return;
+        }
+        // Require a fresh usable GPS fix before creating the foreground run service.
+        // The service also starts its clock only after it independently receives a valid fix.
+        if (!gpsOn() || probeAt <= 0 || SystemClock.elapsedRealtime() - probeAt > 10_000 || probeAcc < 0 || probeAcc > 25) {
+            call.reject("gps_lock");
             return;
         }
         onMain(this::stopProbe);

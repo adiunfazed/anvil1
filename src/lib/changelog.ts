@@ -9,6 +9,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.26.0',
+    points: [
+      { title: 'GPS lock before the clock', text: 'A run waits for a usable GPS fix before its timer starts.' },
+      { title: 'More responsive distance tracking', text: 'Walking and running distance no longer depends on the phone reporting a separate GPS speed value when its step counter confirms movement.' },
+      { title: 'Clearer GPS status', text: 'The run screen and background bar show when GPS is still locking on.' },
+    ],
+  },
+  {
     version: '6.25.0',
     points: [
       { title: 'More regional Indian foods', text: 'Spotr recognises more home-style sabzis and regional dishes, including Himachali, Punjabi, Rajasthani, Gujarati, Maharashtrian, Bengali, Kashmiri and South Indian foods.' },
