@@ -39,7 +39,7 @@ export interface UI {
   logFood: string | null;
   /** the app tour by Spotr: the step on screen, or null */
   tour: number | null;
-  /** the Steps sheet (Android app) */
+  /** the cross-platform Steps sheet */
   steps: boolean;
   /** the run screen (Android app) */
   run: boolean;

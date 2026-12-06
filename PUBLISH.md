@@ -36,14 +36,14 @@ Cloudflare → your worker → **Edit code** → paste the new `coach-worker/wor
 
 ## 6. Build the APK
 Repo → **Actions** → **Android APK** → **Run workflow** (it also runs by itself on every push to `main`).
-About 6–8 minutes later: repo → **Releases** → `ANVIL 6.20.2` with the signed **ANVIL.apk** asset. The workflow also runs automatically on pushes to `main` when the version has not already been released.
+About 6–8 minutes later: repo → **Releases** → `ANVIL 6.22.0` with the signed **ANVIL.apk** asset. The workflow also runs automatically on pushes to `main` when the version has not already been released.
 
 Install on a phone: open your website in Chrome → You → **Get the Android app** → Download → open the file →
 allow "Install unknown apps" for Chrome if asked → **Install**.
 If the run fails, open it in Actions, read the red step, and send me the error text.
 
 ## 7. Release an update
-1. Bump the version in **both** `package.json` and `src/lib/version.ts` (for example `6.20.2` → `6.20.3`).
+1. Bump the version in **both** `package.json` and `src/lib/version.ts` (increment the current version, e.g. `6.22.0` → `6.22.1`).
 2. Add the new version **at the top** of `src/lib/changelog.ts` with 2–4 short points. This is the "What's new" window people see after updating (a test fails if you forget).
 3. Push to `main`. GitHub Actions installs dependencies, runs tests and the production build, signs the APK with the existing keystore, creates the matching `vX.Y.Z` GitHub Release and uploads `ANVIL.apk`. Do not change or regenerate the signing keystore between releases.
 
@@ -57,3 +57,27 @@ If the run fails, open it in Actions, read the red step, and send me the error t
 - **Before payments:** have a lawyer read the Privacy Policy and Terms (especially refunds, taxes/GST invoices and India's DPDP Act rules), and register with your payment provider using your legal name.
 - **Names:** search the trademark registry (ipindia.gov.in) and the Play Store for "ANVIL" and "Spotr" in fitness apps before spending on marketing. Rename now if there's a clash; it's cheap today and expensive later.
 - **Google Play later:** needs the Play developer account, the privacy policy URL (`https://your-site/legal/privacy.html`), the Data safety form (answer it from section 2–5 of the privacy policy), account-deletion URL (same page, section 7), and Play Billing for subscriptions bought inside the Play version.
+
+
+## iOS native build
+
+Steps use the built-in Core Motion pedometer on iPhone; no HealthKit entitlement or Apple Health
+read permission is required. Android keeps a silent low-priority foreground notification while
+background counting is enabled; this is required because Android stops the step-counter sensor
+when the app unregisters from it. Generate the iOS project on a Mac, then run:
+
+```bash
+npm install
+npx cap add ios
+npm run cap:sync:ios
+npx cap open ios
+```
+
+The sync script adds the required `NSMotionUsageDescription` to the generated app Info.plist.
+Build and sign the iOS app in Xcode. The repository's current GitHub Actions workflow publishes
+Android APKs only; iOS distribution requires an Apple Developer account and an Xcode archive.
+
+The pedometer reads hardware-generated counts. Accuracy and background behavior depend on the
+phone's sensor and operating-system implementation; ANVIL cannot promise identical totals to
+every manufacturer's proprietary fitness dashboard. Devices without a step-counting sensor are
+shown as unsupported rather than displaying fabricated totals.

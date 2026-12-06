@@ -73,6 +73,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Continuous low-power step counter; silent ongoing notification while enabled -->
+        <service android:name=".StepCounterService" android:exported="false" android:foregroundServiceType="health" />
         <!-- a run in progress: GPS with the screen off, only between Start and Finish -->
         <service android:name=".RunService" android:exported="false" android:foregroundServiceType="location" />
         <receiver android:name=".AlarmReceiver" android:exported="false" android:directBootAware="false">
@@ -120,6 +122,8 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Android 14+ continuous pedometer service; ACTIVITY_RECOGNITION is granted at runtime -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />

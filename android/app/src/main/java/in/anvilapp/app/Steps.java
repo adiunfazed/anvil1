@@ -12,8 +12,6 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -23,10 +21,9 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /**
- * Steps, from the phone's own step-counter chip (the same one Health apps read). The chip counts
- * all day by itself at almost no battery cost; ANVIL only reads its running total now and then
- * (every 15 minutes, around midnight, when the app or a widget opens) and turns the differences into
- * steps per day. Nothing runs in the background between readings.
+ * Steps, from the phone's built-in step-counter chip. StepCounterService keeps the sensor
+ * continuously registered in the background, as required by Android, and persists its cumulative
+ * deltas into local daily totals.
  *
  * The chip's total starts from 0 when the phone restarts; a reading lower than the last one means
  * a restart, so everything on the counter since then is new steps.
@@ -81,7 +78,8 @@ public final class Steps {
 
     static JSONObject hist(SharedPreferences p) {
         try {
-            return new JSONObject(p.getString("hist", "{}"));
+            String key = p.getBoolean("health_source", false) ? "health_hist" : "hist"; // migrate prior v6.21 history on first native enable
+            return new JSONObject(p.getString(key, "{}"));
         } catch (Exception e) {
             return new JSONObject();
         }
@@ -107,14 +105,15 @@ public final class Steps {
                 // can't be checked against activity, so none of it is added.
             } else {
                 float delta = raw - lastRaw;
-                if (rebooted || delta < 0) delta = raw; // the phone restarted: the counter began again at 0
+                boolean counterReset = rebooted || delta < 0;
+                if (counterReset) delta = raw; // the phone restarted or the sensor counter reset
                 if (delta > 120000) delta = 0; // impossible in one gap: a faulty reading
                 // Use Android's full step-counter delta. Filtering by activity transitions
                 // caused ANVIL to undercount compared with the phone's own step counter.
                 int steps = Math.round(delta);
                 if (steps > 0) {
                     long mid = midnight(now);
-                    if (lastAt > 0 && lastAt < mid && now > lastAt) {
+                    if (!counterReset && lastAt > 0 && lastAt < mid && now > lastAt) {
                         // the gap crossed midnight: share the steps by time between the two days
                         int before = Math.round(steps * (float) (mid - lastAt) / (float) (now - lastAt));
                         String prev = day(lastAt);
@@ -142,67 +141,12 @@ public final class Steps {
         for (String k : drop) h.remove(k);
     }
 
-    /** Read the chip once (it reports its total as soon as it's listened to), then stop. */
-    static void sample(Context c, Runnable done) {
-        Handler main = new Handler(Looper.getMainLooper());
-        if (!enabled(c) || !allowed(c)) {
-            main.post(done);
-            return;
-        }
-        SensorManager sm = (SensorManager) c.getSystemService(Context.SENSOR_SERVICE);
-        Sensor s = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
-        if (s == null) {
-            main.post(done);
-            return;
-        }
-        final boolean[] finished = {false};
-        final SensorEventListener[] ref = new SensorEventListener[1];
-        final Runnable finish = () -> {
-            if (finished[0]) return;
-            finished[0] = true;
-            try {
-                sm.unregisterListener(ref[0]);
-            } catch (Exception ignored) {}
-            done.run();
-        };
-        ref[0] = new SensorEventListener() {
-            @Override
-            public void onSensorChanged(SensorEvent e) {
-                if (finished[0]) return;
-                record(c, e.values[0], System.currentTimeMillis());
-                finish.run();
-            }
-
-            @Override
-            public void onAccuracyChanged(Sensor sensor, int accuracy) {}
-        };
-        try {
-            sm.registerListener(ref[0], s, SensorManager.SENSOR_DELAY_NORMAL, 0, main);
-        } catch (Exception e) {
-            main.post(finish);
-            return;
-        }
-        // some chips only report on the next step: don't wait for long
-        main.postDelayed(finish, 4000);
-    }
-
-    /**
-     * Sample the sensor every 15 minutes and just after midnight so daily totals stay current.
-     */
+    /** The sensor is held by StepCounterService; cancel legacy periodic sampling alarms. */
     static void schedule(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
-        PendingIntent often = pending(c, ACTION_TICK, 7801);
-        PendingIntent night = pending(c, ACTION_MIDNIGHT, 7802);
-        if (!enabled(c)) {
-            am.cancel(often);
-            am.cancel(night);
-            return;
-        }
-        long now = System.currentTimeMillis();
-        am.setInexactRepeating(AlarmManager.RTC, now + AlarmManager.INTERVAL_FIFTEEN_MINUTES, AlarmManager.INTERVAL_FIFTEEN_MINUTES, often);
-        long next = midnight(now) + 86400000L + 60000L; // 00:01
-        am.setWindow(AlarmManager.RTC_WAKEUP, next, 10 * 60000L, night);
+        am.cancel(pending(c, ACTION_TICK, 7801));
+        am.cancel(pending(c, ACTION_MIDNIGHT, 7802));
     }
 
     private static PendingIntent pending(Context c, String action, int code) {
@@ -210,19 +154,19 @@ public final class Steps {
         return PendingIntent.getBroadcast(c, code, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** Regular readings, and readings after a restart or an app update. */
+    /** Restore the continuous sensor listener after reboot or app replacement. */
     public static class Tick extends BroadcastReceiver {
         @Override
         public void onReceive(Context c, Intent intent) {
             Context app = c.getApplicationContext();
-            String a = intent.getAction();
-            if (!enabled(app)) return;
-            if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a) || ACTION_MIDNIGHT.equals(a)) schedule(app);
-            final PendingResult r = goAsync();
-            sample(app, () -> {
-                Widgets.refreshSteps(app);
-                r.finish();
-            });
+            if (!enabled(app) || !allowed(app) || !hasSensor(app)) return;
+            String action = intent == null ? null : intent.getAction();
+            if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+                try { StepCounterService.start(app); } catch (RuntimeException ignored) {
+                    // The next visible app launch retries the service start.
+                }
+            }
         }
     }
+
 }

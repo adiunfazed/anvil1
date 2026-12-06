@@ -15,7 +15,7 @@ import { alive, getState, lookupExercise, setActive, useStore } from '../store/s
 import { useNow } from '../store/rest';
 import { Button, Card, Confirm, cx, H2, Sheet } from '../ui/kit';
 import { RankButton, RankSheet, StreakChip, StreakSheet, useShieldNotice } from './Standing';
-import { StepsChip, StepsSheet } from './Steps';
+import { StepsChip } from './Steps';
 import { isNative } from '../store/native';
 import { cancelWorkout } from './Runner';
 import { CoolDownNudge } from './CoolDown';
@@ -112,7 +112,6 @@ export function TrainTab() {
       <ToolsCard />
       <ThisWeek />
       <StreakSheet />
-      <StepsSheet />
       <RankSheet />
       <SwapSheet open={swap} onOpenChange={setSwap} templates={templates} currentId={todayT?.id ?? null} />
     </div>

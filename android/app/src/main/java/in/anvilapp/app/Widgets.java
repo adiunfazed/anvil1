@@ -264,20 +264,17 @@ public final class Widgets {
         }
     }
 
-    /** The steps widgets read the step counter when the launcher asks them to redraw. */
+    /** The continuously registered service owns counting; widgets only render persisted totals. */
     abstract static class StepsWidget extends AppWidgetProvider {
         abstract int kind();
 
         @Override
         public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
             steps(c, m, ids, kind());
-            if (!Steps.enabled(c)) return;
-            final PendingResult r = goAsync();
-            Context app = c.getApplicationContext();
-            Steps.sample(app, () -> {
-                refreshSteps(app);
-                r.finish();
-            });
+            if (Steps.enabled(c)) {
+                try { StepCounterService.start(c.getApplicationContext()); } catch (RuntimeException ignored) {}
+                refreshSteps(c.getApplicationContext());
+            }
         }
     }
 

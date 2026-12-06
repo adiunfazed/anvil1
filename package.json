@@ -1,7 +1,7 @@
 {
   "name": "anvil",
   "private": true,
-  "version": "6.20.2",
+  "version": "6.22.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/copy-pose.mjs && vite",
@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview",
-    "capacitor:sync:before": "node node_modules/@capgo/capacitor-social-login/scripts/configure-dependencies.js"
+    "capacitor:sync:before": "node node_modules/@capgo/capacitor-social-login/scripts/configure-dependencies.js",
+    "cap:sync:ios": "npx cap sync ios && node scripts/ensure-ios-motion-usage.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.0.0",
@@ -24,7 +25,9 @@
     "firebase": "^13.0.0",
     "lucide-react": "^1.58.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "@capacitor/ios": "^9.0.0",
+    "@anvil/capacitor-pedometer": "file:./plugins/capacitor-pedometer"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.0.0",

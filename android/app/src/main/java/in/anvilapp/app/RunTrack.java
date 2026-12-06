@@ -37,6 +37,11 @@ public final class RunTrack {
     /** After a pause: carry on from wherever you are, adding nothing for the gap. */
     public void restart() {
         anchored = false;
+        // Do not smooth a post-pause fix against the pre-pause location. The runner may have
+        // moved while paused; the next precise fix must establish a fresh GPS anchor.
+        filter.reset();
+        waitFrom = -1;
+        aSteps = -1;
     }
 
     /**
@@ -85,7 +90,14 @@ public final class RunTrack {
         double min = Math.max(MIN_GAP, 3 * filter.error());
         if (d < min) return false;
         double secs = Math.max(0.5, (ms - aMs) / 1000.0);
-        if (d / secs > MAX_SPEED) return false; // faster than a sprinter: a glitch
+        if (d / secs > MAX_SPEED) {
+            // Treat an impossible GPS displacement as a discontinuity, not as a point to
+            // retry until elapsed time makes the apparent speed look plausible. Re-anchor
+            // without adding distance; the UI breaks the route line at large gaps.
+            anchor(pLat, pLng, ms, steps);
+            points.add(new double[] { pLat, pLng, movingMs });
+            return true;
+        }
         double add = useSteps ? Math.min(d, taken * MAX_STRIDE) : d;
         distance += add;
         anchor(pLat, pLng, ms, steps);

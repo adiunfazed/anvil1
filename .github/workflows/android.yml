@@ -61,6 +61,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.exists.outputs.skip == 'false'
+        with:
+          gradle-version: '9.6.0'
+
       # GitHub's Ubuntu machines come with the Android SDK installed; just accept its licences
       - name: Android SDK
         if: steps.exists.outputs.skip == 'false'
@@ -101,8 +106,7 @@ jobs:
           echo "$ANVIL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/anvil-release.jks"
           export ANVIL_KEYSTORE="$RUNNER_TEMP/anvil-release.jks"
           cd android
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ANVIL.apk"
           rm -f "$ANVIL_KEYSTORE"
 

@@ -9,6 +9,22 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.22.0',
+    points: [
+      { title: 'Native step counting', text: 'Steps use your phone’s built-in pedometer on Android and iPhone. No extra health app or manual sync.' },
+      { title: 'Background counting', text: 'Android keeps a silent notification active so steps continue counting when ANVIL is closed.' },
+      { title: 'Reliable daily totals', text: 'Daily totals are read from the device pedometer with restart and day-boundary handling.' },
+      { title: 'Cleaner setup', text: 'One motion permission. No separate health app or manual syncing.' },
+    ],
+  },
+  {
+    version: '6.21.0',
+    points: [
+      { title: 'Steps opens from every tab', text: 'The Steps panel is available from both Train and You, with consistent back navigation.' },
+      { title: 'More reliable run routes', text: 'GPS filtering and pause/resume handling prevent route lines from jumping across gaps.' },
+    ],
+  },
+  {
     version: '6.20.2',
     points: [
       { title: 'More complete step totals', text: 'ANVIL now records the full step-counter total reported by your phone, without dropping steps through a second activity filter.' },

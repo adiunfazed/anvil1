@@ -39,6 +39,21 @@ public class Sim {
       RunTrack nw = run(1.4, 0, 6, 600, seed, 0, false, false);
       check("no step sensor, walk 840 m", nw.distance > 700 && nw.distance < 950, "dist=" + Math.round(nw.distance));
     }
+    // Pause/resume: the next GPS fix must re-anchor without counting the distance moved while paused.
+    RunTrack paused = new RunTrack();
+    paused.fix(12.97000, 77.59000, 5, 1000, 100f, true, true, 1.5, 1000);
+    paused.fix(12.97015, 77.59000, 5, 11000, 118f, true, true, 1.5, 11000);
+    double beforePause = paused.distance;
+    paused.restart();
+    paused.fix(12.98000, 77.59000, 5, 900000, 500f, true, true, 1.5, 12000);
+    check("resume after moving while paused adds no gap distance", Math.abs(paused.distance - beforePause) < 0.1, "before=" + Math.round(beforePause) + " after=" + Math.round(paused.distance));
+    // A one-fix teleport is a discontinuity; it must re-anchor rather than accrue distance later.
+    RunTrack jump = new RunTrack();
+    jump.fix(12.97000, 77.59000, 5, 1000, 100f, true, true, 1.5, 1000);
+    jump.fix(12.97010, 77.59000, 5, 11000, 118f, true, true, 1.5, 11000);
+    double jumpBase = jump.distance;
+    jump.fix(12.97500, 77.59000, 5, 12000, 121f, true, true, 1.5, 12000);
+    check("impossible GPS jump is discarded and re-anchored", Math.abs(jump.distance - jumpBase) < 0.1, "before=" + Math.round(jumpBase) + " after=" + Math.round(jump.distance));
     for (long seed = 1; seed <= 5; seed++) {
       // a 150 m square at walking pace (600 m), and a straight walk with weak GPS (12 m noise)
       Random r = new Random(seed); RunTrack t = new RunTrack(); double lat0 = 12.97, lng0 = 77.59, cos = Math.cos(Math.toRadians(lat0)); float steps = 0;

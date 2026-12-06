@@ -43,8 +43,16 @@ public class AnvilStepsPlugin extends Plugin {
         JSONObject h = Steps.hist(Steps.prefs(c));
         JSArray days = new JSArray();
         long now = System.currentTimeMillis();
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        day.setTimeInMillis(now);
+        day.set(java.util.Calendar.HOUR_OF_DAY, 12);
+        day.set(java.util.Calendar.MINUTE, 0);
+        day.set(java.util.Calendar.SECOND, 0);
+        day.set(java.util.Calendar.MILLISECOND, 0);
         for (int i = 29; i >= 0; i--) {
-            String d = Steps.day(now - i * 86400000L);
+            java.util.Calendar item = (java.util.Calendar) day.clone();
+            item.add(java.util.Calendar.DAY_OF_YEAR, -i);
+            String d = Steps.day(item.getTimeInMillis());
             JSObject o = new JSObject();
             o.put("date", d);
             o.put("steps", h.optInt(d, 0));
@@ -58,7 +66,12 @@ public class AnvilStepsPlugin extends Plugin {
     @PluginMethod
     public void status(PluginCall call) {
         Context c = getContext();
-        Steps.sample(c, () -> call.resolve(state()));
+        if (Steps.enabled(c) && Steps.allowed(c)) {
+            try { StepCounterService.start(c); } catch (RuntimeException ignored) {}
+        } else if (!Steps.allowed(c)) {
+            StepCounterService.stop(c);
+        }
+        call.resolve(state());
     }
 
     @PluginMethod
@@ -81,14 +94,23 @@ public class AnvilStepsPlugin extends Plugin {
         Context c = getContext();
         SharedPreferences p = Steps.prefs(c);
         if (!p.getBoolean("on", false)) {
-            // start fresh from this moment: only steps from now on count
-            p.edit().putBoolean("on", true).putFloat("lastRaw", -1f).putLong("lastAt", 0L).putLong("lastEl", 0L).putLong("since", System.currentTimeMillis()).apply();
+            // Preserve any previously aggregated history, then use the native sensor from this
+            // exact point forward. The first sensor reading establishes a baseline; it is not
+            // added as today's steps.
+            JSONObject previous = Steps.hist(p);
+            p.edit().putBoolean("health_source", false).putString("hist", previous.toString())
+                .putBoolean("on", true).putFloat("lastRaw", -1f).putLong("lastAt", 0L)
+                .putLong("lastEl", 0L).putLong("since", System.currentTimeMillis()).apply();
         }
-        Steps.schedule(c);
-        Steps.sample(c, () -> {
-            Widgets.refreshSteps(c);
-            call.resolve(state());
-        });
+        Steps.schedule(c); // cancel the old periodic sampling alarms
+        try {
+            StepCounterService.start(c);
+        } catch (RuntimeException e) {
+            call.reject("Could not start continuous background step counting", e);
+            return;
+        }
+        Widgets.refreshSteps(c);
+        call.resolve(state());
     }
 
     @PluginMethod
@@ -96,10 +118,12 @@ public class AnvilStepsPlugin extends Plugin {
         Context c = getContext();
         stopLive();
         Steps.prefs(c).edit().putBoolean("on", false).apply();
+        StepCounterService.stop(c);
         Steps.schedule(c);
         Widgets.refreshSteps(c);
         call.resolve(state());
     }
+
 
     /** What the widgets need to show progress and distance. */
     @PluginMethod

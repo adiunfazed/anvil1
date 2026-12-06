@@ -62,6 +62,7 @@ public class RunService extends Service {
     private android.hardware.SensorManager sm;
     private android.hardware.SensorEventListener stepListener;
     private float steps = -1f; // latest counter value, -1 before the first report
+    private long lastStepEventEl = -1L;
     private boolean stepSensor = false;
     private LocationManager lm;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -154,6 +155,7 @@ public class RunService extends Service {
             @Override
             public void onSensorChanged(android.hardware.SensorEvent e) {
                 steps = e.values[0];
+                lastStepEventEl = SystemClock.elapsedRealtime();
             }
 
             @Override
@@ -166,9 +168,9 @@ public class RunService extends Service {
         }
     }
 
-    /** Count steps, unless the step counter has said nothing for 90 s of running (a broken chip): then use GPS speed. */
+    /** Use the step sensor only while it is actively reporting; otherwise let GPS speed take over. */
     private boolean useSteps() {
-        return stepSensor && (steps >= 0 || moving() < 90000);
+        return stepSensor && lastStepEventEl >= 0 && SystemClock.elapsedRealtime() - lastStepEventEl < 30000;
     }
 
     void onFix(Location l) {

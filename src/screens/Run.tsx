@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, LocateFixed, Trash2, X } from 'lucide-react';
-import { fmtClock, fmtKm, fmtPace, paceSec, project, runKcal, runName, type Run } from '../lib/run';
+import { fmtClock, fmtKm, fmtPace, haversine, paceSec, project, runKcal, runName, type Run } from '../lib/run';
 import { isNative } from '../store/native';
 import { checkRun, finishRun, removeRun, RunNative, useRunLive, useRuns, type RunStatus } from '../store/run';
 import { useStore } from '../store/store';
@@ -26,7 +26,13 @@ function Route({ route, w, h, live = false }: { route: [number, number][]; w: nu
         {pts[0] && <circle cx={pts[0][0]} cy={pts[0][1]} r={7} fill="rgb(var(--heat))" />}
       </svg>
     );
-  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
+  // A long gap can mean the GPS lost lock or the run resumed after a pause. Keep
+  // one shared map scale, but start a new SVG sub-path instead of drawing a false shortcut.
+  let d = '';
+  for (let i = 0; i < pts.length; i++) {
+    const gap = i > 0 && haversine(route[i - 1], route[i]) > 30;
+    d += `${i === 0 || gap ? 'M' : 'L'}${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)} `;
+  }
   const end = pts[pts.length - 1];
   return (
     <svg width={w} height={h} role="img" aria-label="Your route">

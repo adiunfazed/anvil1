@@ -11,3 +11,4 @@ android/local.properties
 android/.gradle/
 android/**/build/
 .DS_Store
+.simclasses/

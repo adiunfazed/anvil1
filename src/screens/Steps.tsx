@@ -1,6 +1,6 @@
 /**
  * Steps: the small ring next to your streak, and the sheet it opens (today, your week, goal,
- * sharing). Counting happens on the phone's step chip (Android app); the website explains that.
+ * sharing). Counting happens on the phone's step chip (mobile app); the website explains that.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Footprints, Minus, Plus } from 'lucide-react';
@@ -33,7 +33,7 @@ function Ring({ size, frac, stroke, children }: { size: number; frac: number; st
   );
 }
 
-/** Next to the streak: a tiny goal ring around a shoe, and the count. Android app only. */
+/** Next to the streak: a tiny goal ring around a shoe, and the count. */
 export function StepsChip() {
   const s = useSteps();
   useToday();
@@ -118,14 +118,15 @@ export function StepsSheet() {
     setBusy(true);
     const ok = await enableSteps();
     setBusy(false);
-    if (ok) toast('Counting your steps from now');
+    if (ok) toast('Connected to your phone’s pedometer');
+    else toast('Motion permission is unavailable or not granted');
   };
 
   let body: React.ReactNode;
   if (!isNative) {
     body = (
       <>
-        <p className="text-[15px] text-muted leading-snug">Steps are counted by your phone’s own step sensor, in the ANVIL Android app. It works all day with the app closed and uses almost no battery.</p>
+        <p className="text-[15px] text-muted leading-snug">Step tracking uses your phone’s built-in pedometer in the ANVIL app. The browser version cannot access motion sensors.</p>
         {canOfferApk() && APK_URL && (
           <Button kind="primary" size="lg" className="w-full mt-5" onClick={() => void openExternal(APK_URL)}>
             Get the Android app
@@ -134,7 +135,14 @@ export function StepsSheet() {
       </>
     );
   } else if (!s.sensor) {
-    body = <p className="text-[15px] text-muted leading-snug">This phone doesn’t have a step sensor, so ANVIL can’t count steps on it.</p>;
+    body = (
+      <>
+        <p className="text-[15px] text-muted leading-snug">
+          Your phone does not provide a compatible step-counting sensor. ANVIL cannot count steps on this device.
+        </p>
+        
+      </>
+    );
   } else if (!counting) {
     const denied = s.permission === 'denied';
     body = (
@@ -144,12 +152,12 @@ export function StepsSheet() {
             <Footprints size={34} className="text-heat" />
           </Ring>
         </div>
-        <p className="text-[15px] text-muted leading-snug text-center">Count your steps all day, even with the app closed. ANVIL reads the full total from your phone’s built-in step sensor. Uses very little battery.</p>
+        <p className="text-[15px] text-muted leading-snug text-center">ANVIL uses your phone’s built-in pedometer. Allow motion access once; no extra health app, account or manual syncing is needed. On Android, a silent notification stays visible while background counting is active.</p>
         {denied ? (
           <>
-            <p className="text-[14px] text-dim leading-snug text-center mt-3">Steps need the “Physical activity” permission. Turn it on in Settings, then come back.</p>
+            <p className="text-[14px] text-dim leading-snug text-center mt-3">ANVIL needs motion permission to read the built-in pedometer. Allow it in the system prompt, then come back.</p>
             <Button kind="primary" size="lg" className="w-full mt-5" onClick={() => void openStepSettings()}>
-              Open Settings
+              Open app settings
             </Button>
           </>
         ) : (
@@ -201,7 +209,7 @@ export function StepsSheet() {
             Share
           </Button>
         </div>
-        <p className="text-[12px] text-dim text-center mt-4 leading-snug">Counted directly from your phone’s step sensor. Distance and kcal are estimates from your height and weight.</p>
+        <p className="text-[12px] text-dim text-center mt-4 leading-snug">Step totals come from your phone’s built-in pedometer. Distance and kcal are estimates from your height and weight.</p>
       </>
     );
   }

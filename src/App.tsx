@@ -39,6 +39,7 @@ import { BodyTab, LogFood } from './screens/BodyTab';
 import { SharedWorkoutSheet } from './screens/SharedWorkout';
 import { useShortcuts } from './ui/shortcuts';
 import { Tour } from './ui/Tour';
+import { StepsSheet } from './screens/Steps';
 
 export function App() {
   const theme = useStore((s) => s.settings.theme);
@@ -164,6 +165,7 @@ function Shell() {
       <DetailWork />
       <Yoga />
       <RunScreen />
+      <StepsSheet />
       <Celebration />
       <RankUpOverlay />
       <SharedWorkoutSheet />

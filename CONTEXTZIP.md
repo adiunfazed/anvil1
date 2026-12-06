@@ -21,6 +21,15 @@ If you return files as a ZIP, please make it easy to apply:
 
 ## Changes
 
+ANVIL 6.22.0 update:
+- Replaced Health Connect / HealthKit with native Android TYPE_STEP_COUNTER and iOS Core Motion CMPedometer; no additional health app is required.
+- Added a continuous Android health foreground service with a silent ongoing notification, as Android requires the step-counter sensor to remain registered for background counts.
+- Added a local Capacitor iOS pedometer plugin and automatic NSMotionUsageDescription configuration after iOS sync.
+- Migrated existing Android Health Connect history into the local step history when native counting is enabled; removed periodic short sensor sampling because it silently misses steps.
+- Fixed Android step-day handling after a device reboot across midnight.
+- Added native daily-total normalization tests and removed the Health Connect dependency.
+- Preserved the globally mounted Steps sheet and prior running GPS pause/resume and jump protections; run simulation remains passing.
+
 If you moved, renamed or want to delete files, list them here, one per
 line, using this format:
 
