@@ -55,7 +55,7 @@ describe('coach worker', () => {
 });
 
 // @ts-ignore plain JS worker
-import { cleanCompare, cleanFood, cleanScan, foodItem, FOODS, noGrams, parseJson, vision } from '../../../coach-worker/worker.js';
+import { cleanCompare, cleanFood, cleanScan, foodItem, FOODS, SCAN_RULES, noGrams, parseJson, vision } from '../../../coach-worker/worker.js';
 
 describe('photo scanner replies', () => {
   it('food: totals come from the items, and kcal is forced to agree with macros', () => {
@@ -104,6 +104,13 @@ describe('photo scanner replies', () => {
     expect(cleanCompare({}).changes[0]).toMatch(/Can't tell/);
     expect(parseJson('<think>hmm</think>```json\n{"type":"unsure"}\n```')).toEqual({ type: 'unsure' });
     expect(parseJson('nope')).toBe(null);
+  });
+  it('food: regional Indian recipes have stable reference values and photo guidance', () => {
+    expect(FOODS.himachali_madra).toEqual([131, 5, 12, 7]);
+    const madra = foodItem({ name: 'Himachali madra', grams: 150, ref: 'himachali_madra', per100: { kcal: 999, protein: 99, carbs: 1, fat: 1 } });
+    expect(madra).toMatchObject({ name: 'Himachali madra', kcal: 195, protein: 8, carbs: 18, fat: 11, ref: 'himachali_madra' });
+    expect(SCAN_RULES).toContain('Himachal Pradesh');
+    expect(SCAN_RULES).toContain('Do not collapse a recognisable regional sabzi');
   });
   it('food: a matched reference food takes its numbers from the table, not the model', () => {
     // 160 g cooked white rice = 1.6 × [130, 2.7, 28.2, 0.3]

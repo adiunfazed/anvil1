@@ -9,6 +9,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.25.0',
+    points: [
+      { title: 'More regional Indian foods', text: 'Spotr recognises more home-style sabzis and regional dishes, including Himachali, Punjabi, Rajasthani, Gujarati, Maharashtrian, Bengali, Kashmiri and South Indian foods.' },
+      { title: 'Better food photo estimates', text: 'Food scans now distinguish more regional preparations, estimate portions item by item and lower confidence when a photo cannot reveal the exact recipe.' },
+      { title: 'More foods in search', text: '42 regional dishes are available by English, transliterated and selected native-script names.' },
+    ],
+  },
+  {
     version: '6.24.0',
     points: [
       { title: 'Share workout cards properly', text: 'Share opens your phone’s native app chooser with the workout image attached.' },

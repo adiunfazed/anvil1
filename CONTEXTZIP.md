@@ -51,3 +51,10 @@ ANVIL 6.24.0 update:
 - Added a separate Save image action: Android writes to Pictures/ANVIL; iOS writes to Photos after add-only permission.
 - Retained the existing 4:5 premium session-card design.
 - Added the AnvilMedia native bridge for share and gallery export.
+
+
+ANVIL 6.25.0 update:
+- Expanded the Spotr food photo prompt with regional Indian/home-cooked dish recognition, with explicit guidance not to label identifiable sabzis as generic mixed vegetables and not to hallucinate a recipe when visual evidence is weak.
+- Added 42 regional Indian recipe references across Himachal/western Himalayas, Punjab, Rajasthan, Gujarat, Maharashtra, Bengal, Kashmir and South India, with English/transliterated/native-script search aliases.
+- Kept app and worker nutrition reference tables in sync; added regression tests for regional food search, Hindi-script search, scanner prompt guidance and stable reference nutrition values.
+- Bumped app version to 6.25.0. Recipe nutrition values are typical estimates and vary by household preparation.

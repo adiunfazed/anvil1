@@ -311,11 +311,55 @@ export const FOODS: Food[] = [
   F('green_peas_cooked', 'Green peas, cooked', [84, 5.4, 15.6, 0.2], ['katori', 'katoris', 100], 'matar'),
   F('mushroom_cooked', 'Mushrooms, cooked', [28, 2.2, 5.3, 0.5], ['cup', 'cups', 156], 'mushroom'),
   F('beetroot', 'Beetroot', [43, 1.6, 9.6, 0.2], ['medium beetroot', 'medium beetroots', 82], 'chukandar'),
+  // Regional Indian home-style dishes; recipe averages per 100 g as served.
+  F('himachali_madra', 'Himachali madra', [131, 5.0, 12.0, 7.0], ['katori', 'katoris', 150], 'chana madra rajma madra himachali dham madra pahari madra madra चना मदरा मदरा'),
+  F('himachali_sepu_vadi', 'Himachali sepu vadi', [118, 6.0, 10.0, 6.0], ['katori', 'katoris', 150], 'sepu badi sepu vadi palda himachali sepu सेपू बड़ी सेपू वड़ी'),
+  F('himachali_siddu', 'Himachali siddu', [237, 6.0, 42.0, 5.0], ['piece', 'pieces', 100], 'siddu sidu stuffed siddu himachali siddu सिड्डू'),
+  F('himachali_babru', 'Himachali babru', [288, 7.0, 38.0, 12.0], ['piece', 'pieces', 70], 'babru himachali kachori babroo बबरू'),
+  F('himachali_patande', 'Himachali patande', [227, 6.0, 35.0, 7.0], ['piece', 'pieces', 60], 'patande patandey himachali pancake पतांडे'),
+  F('himachali_khatta', 'Himachali khatta', [114, 1.5, 18.0, 4.0], ['katori', 'katoris', 150], 'khatta meetha chana khatta himachali khatta काला चना खट्टा'),
+  F('himachali_tudkiya_bhaat', 'Himachali tudkiya bhaat', [150, 3.5, 24.0, 4.5], ['katori', 'katoris', 180], 'tudkiya bhath tudkiya bhaat pahari rice himachali rice तुडकिया भात'),
+  F('himachali_gahat_dal', 'Himachali gahat dal', [124, 7.0, 15.0, 4.0], ['katori', 'katoris', 150], 'kulthi dal horse gram gahat ki dal pahari dal गहत दाल कुल्थी'),
+  F('himachali_lingri_sabzi', 'Lingri (fiddlehead fern) sabzi', [85, 3.0, 7.0, 5.0], ['katori', 'katoris', 120], 'lingri lingad fiddlehead fern sabzi himachali lingri लिंगड़ी लिंगड़ी की सब्जी'),
+  F('himachali_aloo_paleda', 'Himachali aloo palda', [109, 3.0, 13.0, 5.0], ['katori', 'katoris', 150], 'aloo palda aloo paleda pahari kadhi आलू पलदा'),
+  F('punjabi_sarson_saag', 'Sarson da saag', [107, 4.0, 7.0, 7.0], ['katori', 'katoris', 150], 'sarson ka saag mustard greens saag सरसों का साग'),
+  F('makki_roti', 'Makki di roti', [241, 5.0, 44.0, 5.0], ['roti', 'rotis', 60], 'makki roti maize roti cornmeal roti मक्की की रोटी'),
+  F('punjabi_pindi_chole', 'Pindi chole', [167, 7.0, 19.0, 7.0], ['katori', 'katoris', 150], 'pindi chana pindi chole punjabi chole पिंडी छोले'),
+  F('lauki_chana_dal', 'Lauki chana dal sabzi', [102, 4.5, 11.0, 4.5], ['katori', 'katoris', 150], 'lauki chana dal dudhi chana dal bottle gourd chana dal लौकी चना दाल'),
+  F('tinda_masala', 'Tinda masala', [85, 2.0, 8.0, 5.0], ['katori', 'katoris', 150], 'tinda sabzi apple gourd tinda टिंडा मसाला'),
+  F('bharwa_karela', 'Bharwa karela', [118, 2.5, 9.0, 8.0], ['piece', 'pieces', 80], 'stuffed bitter gourd bharwa karela karela भरवां करेला'),
+  F('gatte_ki_sabzi', 'Rajasthani gatte ki sabzi', [153, 5.0, 13.0, 9.0], ['katori', 'katoris', 150], 'gatta curry besan gatta gatte ki sabji राजस्थानी गट्टे की सब्जी'),
+  F('ker_sangri', 'Rajasthani ker sangri', [166, 4.0, 15.0, 10.0], ['katori', 'katoris', 120], 'ker sangri ker saangri rajasthan ker sangri केर सांगरी'),
+  F('dal_baati', 'Dal baati', [283, 8.0, 38.0, 11.0], ['serving', 'servings', 250], 'dal bati dal baati rajasthani dal baati दाल बाटी'),
+  F('gujarati_undhiyu', 'Gujarati undhiyu', [138, 3.5, 13.0, 8.0], ['katori', 'katoris', 150], 'undhiyu oondhiyu surti undhiyu ગુજરાતી ઊંધિયું ઉંધિયું'),
+  F('sev_tameta', 'Gujarati sev tameta nu shaak', [163, 4.0, 12.0, 11.0], ['katori', 'katoris', 150], 'sev tameta sev tomato curry sev tamatar શેવ ટમેટા'),
+  F('gujarati_kadhi', 'Gujarati kadhi', [80, 3.0, 8.0, 4.0], ['katori', 'katoris', 150], 'gujarati karhi kadhi ગુજરાતી કઢી કઢી'),
+  F('maharashtrian_pithla', 'Maharashtrian pithla', [135, 6.0, 12.0, 7.0], ['katori', 'katoris', 150], 'pithla pitla zunka pithale पिठलं पिठला'),
+  F('maharashtrian_bharli_vangi', 'Bharli vangi', [133, 3.0, 10.0, 9.0], ['katori', 'katoris', 150], 'bharli vangi stuffed brinjal maharashtrian भरली वांगी'),
+  F('maharashtrian_misal', 'Misal pav', [205, 7.0, 24.0, 9.0], ['plate', 'plates', 250], 'misal usal misal pav मिसळ पाव'),
+  F('bengali_shukto', 'Bengali shukto', [95, 2.5, 10.0, 5.0], ['katori', 'katoris', 150], 'shukto sukto bengali mixed vegetable curry শুকто শুক্তো'),
+  F('bengali_aloo_posto', 'Bengali aloo posto', [162, 3.0, 15.0, 10.0], ['katori', 'katoris', 150], 'aloo posto alu posto potato poppy seed curry আলু পোস্ত'),
+  F('south_indian_avial', 'Avial', [105, 2.5, 8.0, 7.0], ['katori', 'katoris', 150], 'aviyal avial kerala mixed vegetable coconut curry അവിയൽ'),
+  F('south_indian_poriyal', 'Vegetable poriyal', [91, 2.5, 9.0, 5.0], ['katori', 'katoris', 120], 'poriyal thoran stir fried vegetables பொரியல்'),
+  F('kerala_thoran', 'Kerala thoran', [105, 2.5, 8.0, 7.0], ['katori', 'katoris', 120], 'thoran cabbage thoran beans thoran തോരൻ'),
+  F('andhra_pappu', 'Andhra tomato pappu', [125, 6.0, 14.0, 5.0], ['katori', 'katoris', 150], 'tomato pappu kandi pappu dal andhra పప్పు టమాట పప్పు'),
+  F('kashmiri_haak', 'Kashmiri haak saag', [75, 2.5, 5.0, 5.0], ['katori', 'katoris', 150], 'haak haakh kashmiri collard greens हाक कश्मीरी हाक'),
+  F('kashmiri_dum_aloo', 'Kashmiri dum aloo', [163, 3.0, 13.0, 11.0], ['katori', 'katoris', 150], 'dum olav kashmiri dum aloo कश्मीरी दम आलू'),
+  // Additional Himalayan and eastern/southern regional preparations.
+  F('kumaoni_bhatt_churkani', 'Kumaoni bhatt ki churkani', [125, 7.0, 13.0, 5.0], ['katori', 'katoris', 150], 'bhatt churkani black soybean curry kumaoni bhatt ki churkani भट्ट की चुड़कानी भट्ट'),
+  F('kumaoni_chainsoo', 'Kumaoni chainsoo', [143, 8.0, 12.0, 7.0], ['katori', 'katoris', 150], 'chainsoo chainsu black gram urad dal kumaoni चैंसू'),
+  F('uttarakhand_aloo_gutke', 'Pahadi aloo ke gutke', [142, 2.0, 20.0, 6.0], ['katori', 'katoris', 150], 'aloo ke gutke pahadi aloo gutka kumaoni potato आलू के गुटके'),
+  F('kumaoni_kafuli', 'Kumaoni kafuli', [96, 3.5, 7.0, 6.0], ['katori', 'katoris', 150], 'kafuli kapli spinach fenugreek curry काफुली'),
+  F('odia_santula', 'Odia santula', [76, 2.0, 8.0, 4.0], ['katori', 'katoris', 150], 'santula odia mixed vegetable curry ଶାନ୍ତୁଳା'),
+  F('karnataka_ennegayi', 'Karnataka ennegayi', [148, 3.5, 11.0, 10.0], ['piece', 'pieces', 100], 'ennegayi badanekayi ennegai stuffed brinjal ಎಣ್ಣೆಗಾಯಿ'),
+  F('andhra_gutti_vankaya', 'Andhra gutti vankaya', [153, 3.5, 10.0, 11.0], ['katori', 'katoris', 150], 'gutti vankaya stuffed brinjal curry గుత్తి వంకాయ'),
+  F('kerala_olan', 'Kerala olan', [98, 2.0, 9.0, 6.0], ['katori', 'katoris', 150], 'olan ash gourd cowpea coconut curry ഓലൻ'),
+  F('bengali_chorchori', 'Bengali chorchori', [104, 2.5, 10.0, 6.0], ['katori', 'katoris', 150], 'chorchori chorchori mixed vegetable bengali চচ্চড়ি'),
 ];
 
 for (const f of FOODS) FOOD_BY_KEY.set(f.key, f);
 
-const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const norm = (s: string) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim();
 
 /** Best matches first: name start, then word start, then anywhere, in name or aliases; plain foods before dishes. */
 export function searchFoods(q: string, n = 20, pool: Food[] = FOODS): Food[] {

@@ -70,3 +70,8 @@ the release appears under Releases with `ANVIL.apk`.
 ## Keep the signing key safe
 `anvil-release.jks` and its password sign every update. If it's lost, installed apps can't be
 updated (people would have to uninstall and reinstall). Keep 2 private backups. Never commit it.
+
+## Food scanner updates (6.25.0)
+- The Spotr vision prompt now explicitly covers regional Indian home cooking and avoids collapsing identifiable sabzis into generic mixed vegetables.
+- Added 42 regional dish references and search aliases, including selected Hindi, Gujarati, Bengali, Telugu, Tamil and Malayalam spellings. Values are typical recipe estimates, not exact household recipes.
+- Food photo estimates still depend on visible ingredients and portion cues; oil, recipe variation and hidden ingredients cannot be measured precisely from a photo.

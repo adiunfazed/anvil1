@@ -36,14 +36,14 @@ Cloudflare → your worker → **Edit code** → paste the new `coach-worker/wor
 
 ## 6. Build the APK
 Repo → **Actions** → **Android APK** → **Run workflow** (it also runs by itself on every push to `main`).
-About 6–8 minutes later: repo → **Releases** → `ANVIL 6.24.0` with the signed **ANVIL.apk** asset. The workflow also runs automatically on pushes to `main` when the version has not already been released.
+About 6–8 minutes later: repo → **Releases** → `ANVIL 6.25.0` with the signed **ANVIL.apk** asset. The workflow also runs automatically on pushes to `main` when the version has not already been released.
 
 Install on a phone: open your website in Chrome → You → **Get the Android app** → Download → open the file →
 allow "Install unknown apps" for Chrome if asked → **Install**.
 If the run fails, open it in Actions, read the red step, and send me the error text.
 
 ## 7. Release an update
-1. Bump the version in **both** `package.json` and `src/lib/version.ts` (increment the current version, e.g. `6.24.0` → `6.24.1`).
+1. Bump the version in **both** `package.json` and `src/lib/version.ts` (increment the current version, e.g. `6.25.0` → `6.25.1`).
 2. Add the new version **at the top** of `src/lib/changelog.ts` with 2–4 short points. This is the "What's new" window people see after updating (a test fails if you forget).
 3. Push to `main`. GitHub Actions installs dependencies, runs tests and the production build, signs the APK with the existing keystore, creates the matching `vX.Y.Z` GitHub Release and uploads `ANVIL.apk`. Do not change or regenerate the signing keystore between releases.
 
@@ -81,3 +81,6 @@ The pedometer reads hardware-generated counts. Accuracy and background behavior 
 phone's sensor and operating-system implementation; ANVIL cannot promise identical totals to
 every manufacturer's proprietary fitness dashboard. Devices without a step-counting sensor are
 shown as unsupported rather than displaying fabricated totals.
+
+## Food scanner update (6.25.0)
+Deploy the updated `coach-worker/worker.js` to Cloudflare as well as the app. The larger regional food reference table is bundled in the app for search and in the worker for scan nutrition references. If only the APK/site is updated, photo-scan behavior on the old worker will not change.

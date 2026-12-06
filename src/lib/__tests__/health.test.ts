@@ -13,6 +13,7 @@ describe('food search', () => {
   it('has every food the scanner knows, with the same values, and every food once', () => {
     const app = Object.fromEntries(FOODS.map((f) => [f.key, f.per100]));
     for (const [k, v] of Object.entries(WORKER_FOODS)) expect(app[k], k).toEqual(v);
+    expect(Object.keys(WORKER_FOODS)).toHaveLength(FOODS.length);
     expect(new Set(FOODS.map((f) => f.key)).size).toBe(FOODS.length);
     expect(new Set(FOODS.map((f) => f.name.toLowerCase())).size).toBe(FOODS.length);
     expect(FOODS.length).toBeGreaterThanOrEqual(250);
@@ -39,6 +40,12 @@ describe('food search', () => {
     expect(searchFoods('golgappa')[0].key).toBe('pani_puri');
     expect(searchFoods('chai')[0].key).toBe('chai_milk_sugar');
     expect(searchFoods('maggi')[0].key).toBe('instant_noodles');
+    expect(searchFoods('madra')[0].key).toBe('himachali_madra');
+    expect(searchFoods('lingri')[0].key).toBe('himachali_lingri_sabzi');
+    expect(searchFoods('मदरा')[0].key).toBe('himachali_madra');
+    expect(searchFoods('undhiyu')[0].key).toBe('gujarati_undhiyu');
+    expect(searchFoods('bhatt ki churkani')[0].key).toBe('kumaoni_bhatt_churkani');
+    expect(searchFoods('gutti vankaya')[0].key).toBe('andhra_gutti_vankaya');
     expect(searchFoods('   ')).toEqual([]);
     expect(searchFoods('xyzzy')).toEqual([]);
   });
