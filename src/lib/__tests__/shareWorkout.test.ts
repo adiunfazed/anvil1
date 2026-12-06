@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOGUE_BY_ID } from '../catalogue';
-import { codeFromHash, decodeWorkout, encodeWorkout, workoutLink } from '../shareWorkout';
+import { codeFromHash, decodeWorkout, encodeWorkout, resolveShareOrigin, workoutLink } from '../shareWorkout';
 import type { Exercise, Template } from '../types';
 
 const mine: Exercise = { id: 'sandbag-shoulder', name: 'Sandbag Shoulder', section: 'Shoulders', muscles: ['Shoulders'], equipment: 'bodyweight', rest: 60, mode: 'reps', aliases: [], custom: true };
@@ -40,6 +40,12 @@ describe('share a workout', () => {
     expect(link.length).toBeLessThan(400);
     expect(codeFromHash(new URL(link).hash)).toBe(link.split('#w=')[1]);
     expect(codeFromHash('#something')).toBeNull();
+  });
+  it('never shares the Capacitor localhost origin and resolves the public app domain', () => {
+    expect(resolveShareOrigin('https://localhost', undefined, 'anvil.example.com')).toBe('https://anvil.example.com');
+    expect(resolveShareOrigin('capacitor://localhost', 'https://anvil.example.com')).toBe('https://anvil.example.com');
+    expect(resolveShareOrigin('http://localhost:5173', undefined, undefined)).toBeNull();
+    expect(resolveShareOrigin('https://anvil.example.com', undefined, undefined)).toBe('https://anvil.example.com');
   });
   it('refuses junk, tampering and unknown exercises', async () => {
     expect(await decodeWorkout('', known)).toBeNull();

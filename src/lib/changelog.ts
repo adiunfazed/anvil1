@@ -9,6 +9,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.24.0',
+    points: [
+      { title: 'Share workout cards properly', text: 'Share opens your phone’s native app chooser with the workout image attached.' },
+      { title: 'Save cards to your gallery', text: 'Save workout cards directly to Pictures/ANVIL on Android or Photos on iPhone.' },
+    ],
+  },
+  {
+    version: '6.23.0',
+    points: [
+      { title: 'Share working workout links', text: 'Workout links now use ANVIL’s public website address instead of the phone’s local app address.' },
+      { title: 'Import shared workouts', text: 'Open a shared link to preview its exercises, sets and reps, then add it to your own workouts.' },
+    ],
+  },
+  {
     version: '6.22.0',
     points: [
       { title: 'Native step counting', text: 'Steps use your phone’s built-in pedometer on Android and iPhone. No extra health app or manual sync.' },

@@ -89,9 +89,40 @@ export async function encodeWorkout(t: Template, lookup: (id: string) => Exercis
   return 'j' + toB64url(json);
 }
 
-/** The link to send: this app's address with the workout after #w= */
-export async function workoutLink(t: Template, lookup: (id: string) => Exercise | undefined, origin = location.origin): Promise<string> {
-  return `${origin}/#${SHARE_KEY}=${await encodeWorkout(t, lookup)}`;
+/**
+ * Resolve the public website origin. Capacitor serves the bundled app from a local origin
+ * (usually https://localhost), which must never escape into a share link. Native builds use the
+ * public URL injected at build time, falling back to the existing Firebase auth domain.
+ */
+export function resolveShareOrigin(currentOrigin: string, publicUrl?: string | null, authDomain?: string | null): string | null {
+  const isLocal = (host: string) => host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '::1' ||
+    /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host);
+  try {
+    const current = new URL(currentOrigin);
+    if (!isLocal(current.hostname) && current.protocol === 'https:') return current.origin;
+  } catch {}
+  for (const candidate of [publicUrl, authDomain]) {
+    if (!candidate?.trim()) continue;
+    try {
+      const value = candidate.trim();
+      const url = new URL(value.includes('://') ? value : `https://${value}`);
+      if (url.protocol === 'https:' && !isLocal(url.hostname) && !url.username && !url.password) return url.origin;
+    } catch {}
+  }
+  return null;
+}
+
+/** The link to send: the public app address with the workout after #w=. */
+export async function workoutLink(t: Template, lookup: (id: string) => Exercise | undefined, origin?: string): Promise<string> {
+  const base = origin ?? resolveShareOrigin(
+    location.origin,
+    import.meta.env.VITE_PUBLIC_APP_URL,
+    import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  );
+  if (!base) throw new Error('ANVIL public website URL is not configured for sharing.');
+  const url = new URL(base);
+  if (url.protocol !== 'https:') throw new Error('Workout sharing requires a secure public URL.');
+  return `${url.origin}/#${SHARE_KEY}=${await encodeWorkout(t, lookup)}`;
 }
 
 // ---------- decode ----------

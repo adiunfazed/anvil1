@@ -3,6 +3,7 @@
  * new records, and each exercise's best set. Laid out top to bottom with every line measured, so
  * nothing overlaps however long the names are (see cardKit).
  */
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { bestSet, workoutSets, workoutVolume } from '../lib/history';
 import type { Unit, Workout } from '../lib/types';
 import { fmtVolume, fmtWeight } from '../lib/units';
@@ -121,8 +122,40 @@ export async function drawSessionCard(w: Workout, unit: Unit, records: number, n
   return toBlob(cv);
 }
 
-/** Share the image with the phone's share sheet, or download it. Returns what happened. */
+type NativeMedia = {
+  shareImage(options: { base64: string; fileName: string; title: string }): Promise<{ shared: boolean }>;
+  saveImage(options: { base64: string; fileName: string }): Promise<{ saved: boolean; location?: string }>;
+};
+const AnvilMedia = registerPlugin<NativeMedia>('AnvilMedia');
+
+async function asBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunk, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+function downloadBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/** Open the real OS share sheet on native devices; use Web Share on browsers. */
 export async function shareImage(blob: Blob, name: string, title: string): Promise<'shared' | 'saved' | 'cancelled'> {
+  if (Capacitor.isNativePlatform()) {
+    await AnvilMedia.shareImage({ base64: await asBase64(blob), fileName: name, title });
+    return 'shared';
+  }
   const file = new File([blob], name, { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.share && nav.canShare?.({ files: [file] })) {
@@ -131,15 +164,19 @@ export async function shareImage(blob: Blob, name: string, title: string): Promi
       return 'shared';
     } catch (e: any) {
       if (e?.name === 'AbortError') return 'cancelled';
+      throw e;
     }
   }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  downloadBlob(blob, name);
   return 'saved';
+}
+
+/** Save the generated PNG to Pictures/ANVIL or the iOS Photos library. */
+export async function saveImage(blob: Blob, name: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    const result = await AnvilMedia.saveImage({ base64: await asBase64(blob), fileName: name });
+    if (!result?.saved) throw new Error('The image was not saved');
+    return;
+  }
+  downloadBlob(blob, name);
 }

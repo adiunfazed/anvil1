@@ -21,6 +21,12 @@ If you return files as a ZIP, please make it easy to apply:
 
 ## Changes
 
+ANVIL 6.23.0 update:
+- Fixed workout sharing from native builds: share links resolve to the public ANVIL website origin instead of Capacitor localhost. Android APK builds inject the public origin from the existing Firebase auth-domain secret.
+- Kept the existing validated, compressed workout payload in the URL fragment; recipients get a preview sheet and can add the workout to their own templates.
+- Added clipboard fallback and a clear setup error if a build has no public website URL; private workout weights remain excluded.
+- Updated browser guidance so Android and iOS users know that browser and installed-app data sync when signed into the same account.
+
 ANVIL 6.22.0 update:
 - Replaced Health Connect / HealthKit with native Android TYPE_STEP_COUNTER and iOS Core Motion CMPedometer; no additional health app is required.
 - Added a continuous Android health foreground service with a silent ongoing notification, as Android requires the step-counter sensor to remain registered for background counts.
@@ -38,3 +44,10 @@ moved: old/path.ts -> new/path.ts
 deleted: old/unused.ts
 ```
 
+
+
+ANVIL 6.24.0 update:
+- Workout-card sharing now uses the native Android/iOS share sheet with the PNG attached.
+- Added a separate Save image action: Android writes to Pictures/ANVIL; iOS writes to Photos after add-only permission.
+- Retained the existing 4:5 premium session-card design.
+- Added the AnvilMedia native bridge for share and gallery export.

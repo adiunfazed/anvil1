@@ -36,14 +36,14 @@ Cloudflare → your worker → **Edit code** → paste the new `coach-worker/wor
 
 ## 6. Build the APK
 Repo → **Actions** → **Android APK** → **Run workflow** (it also runs by itself on every push to `main`).
-About 6–8 minutes later: repo → **Releases** → `ANVIL 6.22.0` with the signed **ANVIL.apk** asset. The workflow also runs automatically on pushes to `main` when the version has not already been released.
+About 6–8 minutes later: repo → **Releases** → `ANVIL 6.24.0` with the signed **ANVIL.apk** asset. The workflow also runs automatically on pushes to `main` when the version has not already been released.
 
 Install on a phone: open your website in Chrome → You → **Get the Android app** → Download → open the file →
 allow "Install unknown apps" for Chrome if asked → **Install**.
 If the run fails, open it in Actions, read the red step, and send me the error text.
 
 ## 7. Release an update
-1. Bump the version in **both** `package.json` and `src/lib/version.ts` (increment the current version, e.g. `6.22.0` → `6.22.1`).
+1. Bump the version in **both** `package.json` and `src/lib/version.ts` (increment the current version, e.g. `6.24.0` → `6.24.1`).
 2. Add the new version **at the top** of `src/lib/changelog.ts` with 2–4 short points. This is the "What's new" window people see after updating (a test fails if you forget).
 3. Push to `main`. GitHub Actions installs dependencies, runs tests and the production build, signs the APK with the existing keystore, creates the matching `vX.Y.Z` GitHub Release and uploads `ANVIL.apk`. Do not change or regenerate the signing keystore between releases.
 
@@ -73,7 +73,7 @@ npm run cap:sync:ios
 npx cap open ios
 ```
 
-The sync script adds the required `NSMotionUsageDescription` to the generated app Info.plist.
+The sync script adds `NSMotionUsageDescription` and `NSPhotoLibraryAddUsageDescription` to the generated app Info.plist. The latter is used only when a user chooses to save a workout card to Photos.
 Build and sign the iOS app in Xcode. The repository's current GitHub Actions workflow publishes
 Android APKs only; iOS distribution requires an Apple Developer account and an Xcode archive.
 

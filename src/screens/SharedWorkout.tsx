@@ -26,10 +26,25 @@ export async function shareWorkout(t: Template) {
         if (e?.name === 'AbortError') return;
       }
     }
-    await navigator.clipboard.writeText(url);
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+    } else {
+      const field = document.createElement('textarea');
+      field.value = url;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (!copied) throw new Error('Clipboard unavailable');
+    }
     toast('Link copied. Send it to anyone with ANVIL.');
-  } catch {
-    toast('Couldn’t make the link. Try again.');
+  } catch (e) {
+    toast(e instanceof Error && e.message.includes('public website URL')
+      ? 'Workout sharing isn’t configured for this build.'
+      : 'Couldn’t make or copy the link. Try again.');
   }
 }
 
@@ -73,7 +88,7 @@ export function SharedWorkoutSheet() {
     toast(`Added “${name}” to your workouts`);
   };
 
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const mobileBrowser = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const standalone = matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone === true;
   return (
     <Sheet
@@ -119,7 +134,7 @@ export function SharedWorkoutSheet() {
             ))}
           </ul>
           <p className="text-[13px] text-dim mt-3 leading-snug">Exercises, sets and reps only. Weights come from your own last sessions.</p>
-          {ios && !standalone && <p className="text-[13px] text-dim mt-2 leading-snug">Opened in Safari. If you use ANVIL from your Home Screen, sign in there with the same account and it shows up there too.</p>}
+          {mobileBrowser && !standalone && <p className="text-[13px] text-dim mt-2 leading-snug">Opened in your browser. If you use the installed ANVIL app too, sign in with the same account in both so this template syncs across.</p>}
         </>
       )}
     </Sheet>

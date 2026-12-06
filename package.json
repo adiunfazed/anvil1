@@ -1,7 +1,7 @@
 {
   "name": "anvil",
   "private": true,
-  "version": "6.22.0",
+  "version": "6.24.0",
   "type": "module",
   "scripts": {
     "dev": "node scripts/copy-pose.mjs && vite",
@@ -27,7 +27,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "@capacitor/ios": "^9.0.0",
-    "@anvil/capacitor-pedometer": "file:./plugins/capacitor-pedometer"
+    "@anvil/capacitor-pedometer": "file:./plugins/capacitor-pedometer",
+    "@anvil/capacitor-media": "file:./plugins/capacitor-media"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.0.0",

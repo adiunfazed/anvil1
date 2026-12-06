@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookmarkPlus, Share, Trash2, Trophy } from 'lucide-react';
+import { ArrowLeft, BookmarkPlus, Download, Share, Trash2, Trophy } from 'lucide-react';
 import { bestSet, itemVolume, lastItem, workoutSets, workoutVolume } from '../lib/history';
 import { buildRecords, epley, prsInWorkout } from '../lib/records';
 import { uid } from '../lib/programs';
@@ -21,7 +21,7 @@ import { deleteDoc, getState, putDoc, useStore } from '../store/store';
 import { Button, Card, Confirm, cx, IconButton, Lift, Screen, toast } from '../ui/kit';
 import { play } from '../ui/sound';
 import { SpotrFace, type Mood } from '../ui/SpotrFace';
-import { drawSessionCard, shareImage } from '../ui/shareCard';
+import { drawSessionCard, saveImage, shareImage } from '../ui/shareCard';
 import { setUI, useUI } from '../ui/uiState';
 
 export function Summary() {
@@ -40,6 +40,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
   const o = other(unit);
   const [del, setDel] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [savingCard, setSavingCard] = useState(false);
   // records as they stood BEFORE this session, so the flags are honest even when viewed later
   const evs = useMemo(() => {
     const before = all.filter((x) => x.id !== w.id && x.endedAt && x.startedAt < w.startedAt);
@@ -99,14 +100,31 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
               try {
                 const blob = await drawSessionCard(w, unit, beaten.length, getState().profile.name);
                 const r = await shareImage(blob, `anvil-${new Date(w.startedAt).toISOString().slice(0, 10)}.png`, w.name);
-                if (r === 'saved') toast('Image saved');
+                if (r === 'saved') toast('Image downloaded');
               } catch {
-                toast('Couldn’t make the image. Try again.');
+                toast('Couldn’t share the workout card. Try again.');
               }
               setSharing(false);
             }}
           >
             <Share size={19} className={sharing ? 'opacity-40' : ''} />
+          </IconButton>
+          <IconButton
+            label="Save workout card to gallery"
+            onClick={async () => {
+              if (savingCard) return;
+              setSavingCard(true);
+              try {
+                const blob = await drawSessionCard(w, unit, beaten.length, getState().profile.name);
+                await saveImage(blob, `anvil-${new Date(w.startedAt).toISOString().slice(0, 10)}.png`);
+                toast('Workout card saved to gallery');
+              } catch (e: any) {
+                toast(e?.message || 'Couldn’t save the workout card. Try again.');
+              }
+              setSavingCard(false);
+            }}
+          >
+            <Download size={19} className={savingCard ? 'opacity-40' : ''} />
           </IconButton>
           <IconButton label="Delete session" onClick={() => setDel(true)}>
             <Trash2 size={19} />
