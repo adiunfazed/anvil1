@@ -120,8 +120,13 @@ describe('photo scanner replies', () => {
     // 2 boiled eggs, 100 g
     expect(foodItem({ name: 'Eggs', grams: 100, ref: 'egg_whole_boiled' })).toMatchObject({ kcal: 155, protein: 13, carbs: 1, fat: 11 });
     expect(Object.values(FOODS).every((v: any) => v.length === 4 && v.every((x: number) => x >= 0))).toBe(true);
-    // every table row is close to Atwater (USDA uses food-specific factors and counts fibre in carbs), checked for energy-dense foods (fibre-rich vegetables and fruit sit lower)
-    for (const [k, [kcal, p, c, f]] of Object.entries(FOODS) as [string, number[]][]) if (kcal > 100) expect(Math.abs(p * 4 + c * 4 + f * 9 - kcal) / kcal, k).toBeLessThan(0.17);
+    // Energy-dense foods should broadly match Atwater factors. Alcohol entries
+    // are excluded because ethanol contributes calories but is not represented
+    // in the table's protein/carbohydrate/fat columns.
+    const alcoholFoods = new Set(['beer', 'wine', 'spirits']);
+    for (const [k, [kcal, p, c, f]] of Object.entries(FOODS) as [string, number[]][]) {
+      if (kcal > 100 && !alcoholFoods.has(k)) expect(Math.abs(p * 4 + c * 4 + f * 9 - kcal) / kcal, k).toBeLessThan(0.17);
+    }
   });
   it('food: unknown foods use the model per-100 g values, made consistent and physically possible', () => {
     // a ref that isn't in the table is ignored; macros over 100 g per 100 g are scaled down
