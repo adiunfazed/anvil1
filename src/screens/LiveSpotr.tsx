@@ -7,6 +7,7 @@
  * rest that ran long, halfway, every set done), once each, in a small bubble. Drag it up or down
  * to move it out of the way.
  */
+import { useLapping } from '../ui/VictoryLap';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, X } from 'lucide-react';
 import { splitReply, typingMs } from '../lib/chat';
@@ -187,6 +188,7 @@ export function LiveSpotr({ w, stage }: { w: Workout; stage: Stage }) {
 // ---------- tucked against the edge ----------
 
 function Tucked({ mood, peek, onOpen }: { mood: Mood; peek: string | null; onOpen: () => void }) {
+  const lapping = useLapping();
   const [y, setY] = useState(loadY);
   const [pull, setPull] = useState(0);
   const [dragY, setDragY] = useState<number | null>(null);
@@ -211,7 +213,7 @@ function Tucked({ mood, peek, onOpen }: { mood: Mood; peek: string | null; onOpe
         aria-label="Spotr, your coach for this workout"
         data-peek
         className="fixed z-[46] touch-none select-none"
-        style={{ top: t, right: -FACE * 0.36 + pull, width: FACE, height: FACE, transition: start.current ? 'none' : 'right 220ms cubic-bezier(0.2,0.9,0.3,1), top 200ms' }}
+        style={{ top: t, right: -FACE * 0.36 + pull, width: FACE, height: FACE, opacity: lapping ? 0 : 1, transition: start.current ? 'none' : 'right 220ms cubic-bezier(0.2,0.9,0.3,1), top 200ms, opacity 200ms' }}
         onPointerDown={(e) => {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
           start.current = { x: e.clientX, y: e.clientY, mode: 'tap' };
@@ -284,7 +286,7 @@ function Card({ st, msgs, busy, typing, q, setQ, send, mood, close }: { st: Retu
     if (el) el.scrollTop = el.scrollHeight;
   }, [msgs.length, typing]);
   const e = st.ex;
-  const where = st.stage === 'warmup' ? 'Warming up' : st.stage === 'cooldown' ? 'Cooling down' : st.allDone ? 'Every set done' : e ? `${e.name}, set ${e.setNo} of ${e.sets}` : 'This workout';
+  const where = st.stage === 'warmup' ? 'Warming up' : st.stage === 'cooldown' ? 'Cooling down' : st.stage === 'cardio' ? 'Doing cardio' : st.stage === 'after' ? 'Lifting done' : st.allDone ? 'Every set done' : e ? `${e.name}, set ${e.setNo} of ${e.sets}` : 'This workout';
   const last = msgs[msgs.length - 1];
   const chips = last?.role === 'assistant' && !busy && !typing && ENDPOINT ? last.chips ?? [] : [];
   return (

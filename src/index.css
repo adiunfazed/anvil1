@@ -649,3 +649,10 @@ button:active:not(:disabled),
 .pt-safe-4 {
   padding-top: calc(16px + env(safe-area-inset-top));
 }
+
+/* Spotr: trembling with rage while shaken, a woozy wobble after hitting the edge */
+@keyframes spotr-rage { 0% { translate: 0 0 } 25% { translate: -2px 1px } 50% { translate: 2px -1px } 75% { translate: -1px -2px } 100% { translate: 0 0 } }
+@keyframes spotr-wobble { 0%, 100% { rotate: 0deg } 25% { rotate: -9deg } 75% { rotate: 9deg } }
+@media (prefers-reduced-motion: reduce) {
+  [style*='spotr-rage'], [style*='spotr-wobble'] { animation: none !important; }
+}

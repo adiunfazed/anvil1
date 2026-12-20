@@ -208,6 +208,84 @@ function useExit(open: boolean, ms = 220): boolean {
   return open || shown;
 }
 
+/**
+ * Pull a sheet down to close it, like iOS: drag from the grab bar or header, or from the content
+ * once it is scrolled to the top. It follows the finger; let go past a quarter of its height (or
+ * with a quick flick) and it closes from where it is, otherwise it springs back.
+ */
+function useSheetDrag(panel: React.RefObject<HTMLDivElement | null>, scrim: React.RefObject<HTMLDivElement | null>, active: boolean, close: () => void) {
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    const el = panel.current;
+    if (!active || !el) return;
+    // reopened while sliding away: start clean
+    el.style.transform = el.style.transition = '';
+    if (scrim.current) scrim.current.style.opacity = '';
+    let t: { x0: number; y0: number; dy: number; on: boolean; py: number; pt: number; v: number } | null = null;
+    const scrolled = (n: EventTarget | null) => {
+      for (let e = n as HTMLElement | null; e && e !== el; e = e.parentElement) if (e.scrollTop > 0) return true;
+      return false;
+    };
+    const start = (x: number, y: number, target: EventTarget | null) => {
+      const n = target as HTMLElement | null;
+      if (n?.closest('input,textarea,select,[data-nodrag]') || scrolled(target)) return (t = null);
+      t = { x0: x, y0: y, dy: 0, on: false, py: y, pt: performance.now(), v: 0 };
+    };
+    const move = (x: number, y: number, e: Event) => {
+      if (!t) return;
+      const d = y - t.y0;
+      if (!t.on) {
+        if (Math.abs(x - t.x0) > Math.abs(d) || d < -6) return Math.abs(x - t.x0) > 6 || d < -6 ? (t = null) : undefined;
+        if (d < 6) return;
+        t.on = true;
+        el.style.transition = 'none';
+        el.style.animation = 'none';
+      }
+      if (e.cancelable) e.preventDefault();
+      const now = performance.now();
+      t.v = (y - t.py) / Math.max(1, now - t.pt);
+      t.py = y;
+      t.pt = now;
+      t.dy = Math.max(0, d - 6);
+      el.style.transform = `translateY(${t.dy}px)`;
+      if (scrim.current) scrim.current.style.opacity = String(Math.max(0, 1 - t.dy / el.offsetHeight));
+    };
+    const end = () => {
+      const s = t;
+      t = null;
+      if (!s?.on) return;
+      el.style.animation = '';
+      if (s.dy > el.offsetHeight * 0.25 || s.v > 0.5) return closeRef.current(); // slides on from here
+      el.style.transition = 'transform 360ms cubic-bezier(0.32, 0.72, 0, 1)';
+      el.style.transform = '';
+      if (scrim.current) (scrim.current.style.transition = 'opacity 360ms ease'), (scrim.current.style.opacity = '');
+    };
+    const ts = (e: TouchEvent) => start(e.touches[0].clientX, e.touches[0].clientY, e.target);
+    const tm = (e: TouchEvent) => move(e.touches[0].clientX, e.touches[0].clientY, e);
+    const md = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      start(e.clientX, e.clientY, e.target);
+      const mm = (ev: PointerEvent) => move(ev.clientX, ev.clientY, ev);
+      const mu = () => (window.removeEventListener('pointermove', mm), window.removeEventListener('pointerup', mu), end());
+      window.addEventListener('pointermove', mm);
+      window.addEventListener('pointerup', mu);
+    };
+    el.addEventListener('touchstart', ts, { passive: true });
+    el.addEventListener('touchmove', tm, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    el.addEventListener('pointerdown', md);
+    return () => {
+      el.removeEventListener('touchstart', ts);
+      el.removeEventListener('touchmove', tm);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+      el.removeEventListener('pointerdown', md);
+    };
+  }, [active, panel, scrim]);
+}
+
 /** Bottom sheet. Pushes a back-stack layer; back button closes it. It slides down when closed. */
 export function Sheet({ open, onOpenChange, title, children, footer, tall, action }: { open: boolean; onOpenChange: (v: boolean) => void; title?: ReactNode; children: ReactNode; footer?: ReactNode; tall?: boolean; /** one extra button beside Close */ action?: ReactNode }) {
   const close = useLayer(open, onOpenChange);
@@ -221,12 +299,15 @@ export function Sheet({ open, onOpenChange, title, children, footer, tall, actio
   // what it showed last, so it doesn't go blank while sliding away
   const last = useRef<{ title?: ReactNode; children: ReactNode; footer?: ReactNode; action?: ReactNode }>({ title, children, footer, action });
   if (open) last.current = { title, children, footer, action };
+  const panel = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  useSheetDrag(panel, scrim, open && shown, close);
   if (!shown) return null;
   if (!open) ({ title, children, footer, action } = last.current);
   return (
     <div className={cx('fixed inset-0 z-50 flex flex-col justify-end', !open && 'pointer-events-none')} role="dialog" aria-modal="true" aria-hidden={!open || undefined}>
-      <div className={cx('absolute inset-0 bg-black/50 scrim-blur', open ? 'fade-in' : 'fade-out')} onClick={() => performance.now() - openedAt.current > 450 && close()} />
-      <div className={cx(open ? 'sheet-in' : 'sheet-out', 'relative glass border-t border-rule rounded-t-[28px] max-w-[560px] w-full mx-auto flex flex-col pb-safe', tall ? 'h-[92dvh]' : 'max-h-[88dvh]')}>
+      <div ref={scrim} className={cx('absolute inset-0 bg-black/50 scrim-blur', open ? 'fade-in' : 'fade-out')} onClick={() => performance.now() - openedAt.current > 450 && close()} />
+      <div ref={panel} className={cx(open ? 'sheet-in' : 'sheet-out', 'relative glass border-t border-rule rounded-t-[28px] max-w-[560px] w-full mx-auto flex flex-col pb-safe', tall ? 'h-[92dvh]' : 'max-h-[88dvh]')}>
         <div className="mx-auto mt-2.5 w-10 h-1 rounded-full bg-rule-strong" aria-hidden />
         <div className="flex items-center justify-between pl-5 pr-3 pt-1.5 pb-1 min-h-[52px]">
           <div className="strong text-[18px] text-ink truncate">{title}</div>

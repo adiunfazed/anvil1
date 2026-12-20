@@ -25,7 +25,7 @@ export function runFinisher(g: DetailGroup) {
   if (st.active) {
     if (items.length) setActive({ ...st.active, items: [...st.active.items, ...items] });
     // new exercises to do: a session waiting on its cool-down goes back to sets
-    if (items.length && flowFor(st.active) === 'cooldown') setStage(st.active.id, 'sets');
+    if (items.length && ['after', 'cardio', 'cooldown'].includes(flowFor(st.active))) setStage(st.active.id, 'sets');
     toast(items.length ? `Added ${items.length} exercise${items.length === 1 ? '' : 's'} to your workout` : 'Already in your workout');
   } else {
     const w = startWorkout(null, st.workouts, lookupExercise, `${g.name} finisher`);

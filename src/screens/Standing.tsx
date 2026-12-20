@@ -14,6 +14,7 @@ import { buyShield } from '../store/xp';
 import { useToday } from '../ui/useToday';
 import { Button, Confirm, cx, IconButton, Sheet, toast } from '../ui/kit';
 import { shareMoment } from '../ui/momentCard';
+import { ClimbHeader, useClimb, XPFeed } from './ClimbExtras';
 import { RankMap } from './RankMap';
 import { Flame, RANK_COLOR, RankEmblem, rankText } from '../ui/ranks';
 import { play } from '../ui/sound';
@@ -205,7 +206,9 @@ function DayCell({ state, date, label }: { state: string; date: number; label: b
 
 export function RankSheet() {
   const open = useUI((u) => u.rankSheet);
-  const { rank } = useStanding();
+  const standing = useStanding();
+  const { rank } = standing;
+  const climb = useClimb(standing);
   const name = useStore((s) => s.profile.name);
   const [how, setHow] = useState(false);
   return (
@@ -231,6 +234,13 @@ export function RankSheet() {
         }
       >
         <RankMap info={rank} />
+        <div className="mt-2">
+          <ClimbHeader info={rank} pace={climb.pace} week={climb.week} />
+        </div>
+        <div className="mt-6 mb-2">
+          <div className="text-[11px] font-bold tracking-[0.08em] text-dim mb-2">RECENT XP</div>
+          <XPFeed evs={climb.evs} />
+        </div>
       </Sheet>
       <XPRules open={how} onOpenChange={setHow} />
     </>

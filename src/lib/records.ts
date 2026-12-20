@@ -68,11 +68,13 @@ export interface RecordBook {
   history: PREvent[];
 }
 
-export function buildRecords(workouts: Workout[]): RecordBook {
+export type Resets = Record<string, number>;
+
+export function buildRecords(workouts: Workout[], resets: Resets = {}): RecordBook {
   const best: BestMap = new Map();
   const history: PREvent[] = [];
   for (const w of finished(workouts)) {
-    for (const ev of prsInWorkout(best, w)) {
+    for (const ev of prsInWorkout(best, w, resets)) {
       history.push(ev);
       const m = best.get(ev.entry.exerciseId) ?? {};
       m[ev.entry.dim] = ev.entry;
@@ -87,11 +89,14 @@ export function buildRecords(workouts: Workout[]): RecordBook {
  * Only the best set per exercise+dimension in the session is reported, compared with the
  * best from BEFORE the session, so "up from" is always the previous session's record.
  */
-export function prsInWorkout(prior: BestMap, w: Workout): PREvent[] {
+export function prsInWorkout(prior: BestMap, w: Workout, resets: Resets = {}): PREvent[] {
   const top = new Map<string, RecordEntry>();
   for (const item of w.items) {
+    const from = resets[item.exerciseId] ?? 0;
     for (const s of item.sets) {
       if (!countable(s)) continue;
+      // after a PR reset, only sets done later count
+      if (from && (s.doneAt ?? w.startedAt) <= from) continue;
       const weight = s.weight && s.weight > 0 ? s.weight : 0;
       const dim = dimOf(item.mode, weight);
       const value = scoreOf(dim, weight, s.reps);

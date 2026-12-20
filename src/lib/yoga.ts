@@ -66,6 +66,34 @@ export const ASANAS: Asana[] = [
     avoid: 'A knee injury: bend the front knee only a little.',
   },
   {
+    id: 'pranamasana', sanskrit: 'Pranamasana', english: 'Prayer pose', group: 'Standing', hold: 20, sides: false, pose: 'yoga-pranamasana',
+    steps: ['Stand tall with your feet together, weight even on both feet.', 'Bring your palms together in front of your chest, thumbs lightly touching the breastbone.', 'Relax your shoulders away from your ears.', 'Close your eyes or soften your gaze straight ahead.'],
+    breath: 'Slow, quiet breaths through the nose.',
+    benefits: 'Settles the breath and focus; the opening and closing position of Surya Namaskar.',
+    avoid: 'Dizziness: stand with your feet hip-width apart.',
+  },
+  {
+    id: 'hasta-uttanasana', sanskrit: 'Hasta Uttanasana', english: 'Raised arms pose', group: 'Standing', hold: 15, sides: false, pose: 'yoga-hasta-uttanasana',
+    steps: ['Stand in Pranamasana.', 'Sweep your arms up overhead, upper arms by your ears.', 'Gently lift your chest and lean back a little from the upper back, hips pressing slightly forward.', 'Keep your knees soft, not locked.'],
+    breath: 'Breathe in as you raise your arms.',
+    benefits: 'Stretches the front of the body and opens the chest and shoulders.',
+    avoid: 'A neck or low back injury, or vertigo: reach straight up without leaning back.',
+  },
+  {
+    id: 'malasana', sanskrit: 'Malasana', english: 'Garland pose', group: 'Standing', hold: 30, sides: false, pose: 'yoga-malasana',
+    steps: ['Stand with your feet a little wider than your hips, toes turned slightly out.', 'Bend your knees and lower your hips into a deep squat.', 'Keep your heels down if you can; roll a towel under them if not.', 'Join your palms at your chest and press your elbows gently against the inner knees to lengthen your spine.'],
+    breath: 'Breathe slowly into your lower back.',
+    benefits: 'Opens the hips and groin, stretches the ankles and lower back.',
+    avoid: 'Knee pain or a knee injury: sit on a block or a cushion instead of squatting all the way.',
+  },
+  {
+    id: 'virabhadrasana-3', sanskrit: 'Virabhadrasana III', english: 'Warrior III', group: 'Standing', hold: 20, sides: true, pose: 'yoga-virabhadrasana-3',
+    steps: ['Stand tall and shift your weight onto your left foot.', 'Hinge forward at the hips as your right leg lifts straight behind you.', 'Bring your body and lifted leg into one line, parallel to the floor, hips level.', 'Reach your arms forward, or keep your hands at your chest. Keep a soft bend in the standing knee.'],
+    breath: 'Breathe out as you tip forward, then keep the breath steady.',
+    benefits: 'Strengthens the standing leg, glutes and back; trains balance and focus.',
+    avoid: 'Poor balance or low back pain: rest your hands on a wall or a chair.',
+  },
+  {
     id: 'padahastasana', sanskrit: 'Padahastasana', english: 'Standing forward bend', group: 'Standing', hold: 30, sides: false, pose: 'yoga-padahastasana',
     steps: ['Stand in Tadasana and raise your arms overhead.', 'Breathing out, fold forward from the hips with a long back.', 'Bring your palms to the floor beside your feet, or hold your shins.', 'Let your head hang. Bend the knees if your back rounds.'],
     breath: 'Breathe out as you fold; with each out-breath, relax a little deeper.',
@@ -117,6 +145,13 @@ export const ASANAS: Asana[] = [
   },
   // ---------- on your front ----------
   {
+    id: 'ashwa-sanchalanasana', sanskrit: 'Ashwa Sanchalanasana', english: 'Equestrian pose (low lunge)', group: 'Seated and kneeling', hold: 30, sides: true, pose: 'yoga-ashwa-sanchalanasana',
+    steps: ['From hands and knees, step your right foot forward between your hands, knee over the ankle.', 'Lower your left knee to the floor with the top of the foot down.', 'Let your hips sink forward and down.', 'Keep your fingertips on the floor, lift your chest and look ahead.'],
+    breath: 'Breathe in as you lift your chest.',
+    benefits: 'Stretches the hip flexors and front of the thigh; strengthens the front leg.',
+    avoid: 'Knee pain: fold a blanket under the back knee. A hip injury: keep the lunge shallow.',
+  },
+  {
     id: 'marjaryasana', sanskrit: 'Marjaryasana–Bitilasana', english: 'Cat–cow', group: 'On your front', hold: 45, sides: false, pose: 'yoga-marjaryasana',
     steps: ['Come onto hands and knees, wrists under shoulders, knees under hips.', 'Breathing in, drop your belly and lift your chest and gaze (cow).', 'Breathing out, round your back up and tuck your chin (cat).', 'Keep moving slowly with your breath.'],
     breath: 'In for cow, out for cat.',
@@ -136,6 +171,20 @@ export const ASANAS: Asana[] = [
     breath: 'Breathe out to lift the hips; breathe evenly while you hold.',
     benefits: 'Stretches the hamstrings, calves and shoulders; strengthens the arms.',
     avoid: 'Wrist injury, high blood pressure or late pregnancy: skip it or rest on your forearms.',
+  },
+  {
+    id: 'phalakasana', sanskrit: 'Phalakasana', english: 'Plank pose', group: 'On your front', hold: 30, sides: false, pose: 'yoga-plank',
+    steps: ['Place your hands under your shoulders and step your feet back.', 'Make one straight line from your head to your heels.', 'Press the floor away and draw your belly in; squeeze your glutes.', 'Keep your neck long and look at the floor just ahead of your hands.'],
+    breath: 'Breathe steadily. Don’t hold your breath.',
+    benefits: 'Strengthens the core, shoulders and arms.',
+    avoid: 'Wrist pain: hold it on your forearms. If your lower back sags, drop your knees to the floor.',
+  },
+  {
+    id: 'makarasana', sanskrit: 'Makarasana', english: 'Crocodile pose', group: 'On your front', hold: 60, sides: false, pose: 'yoga-makarasana',
+    steps: ['Lie on your front with your legs apart and toes turned out.', 'Fold your arms and stack your forearms in front of you.', 'Rest your forehead on your forearms.', 'Let your shoulders, belly and legs sink into the floor.'],
+    breath: 'Feel your belly press into the floor as you breathe in; breathe out slowly.',
+    benefits: 'Relaxes the lower back and shoulders; a rest between back bends that teaches belly breathing.',
+    avoid: 'Pregnancy, or if lying on your front is uncomfortable: rest in Balasana instead.',
   },
   {
     id: 'bhujangasana', sanskrit: 'Bhujangasana', english: 'Cobra pose', group: 'On your front', hold: 20, sides: false, pose: 'cobra',
@@ -172,6 +221,27 @@ export const ASANAS: Asana[] = [
     breath: 'Keep breathing; don’t hold your breath.',
     benefits: 'Strengthens the core and hip flexors, improves balance.',
     avoid: 'Pregnancy, low back pain or a recent abdominal surgery: skip it, or keep the knees bent.',
+  },
+  {
+    id: 'pawanmuktasana', sanskrit: 'Pawanmuktasana', english: 'Wind-relieving pose', group: 'On your back', hold: 30, sides: false, pose: 'yoga-pawanmuktasana',
+    steps: ['Lie on your back with your legs straight.', 'Bend both knees and hug them towards your chest.', 'Clasp your hands around your shins.', 'Keep your head down, or lift your forehead towards your knees for more.'],
+    breath: 'Breathe out as you draw the knees in, then breathe slowly.',
+    benefits: 'Eases the lower back and gently massages the belly; traditionally used to relieve gas.',
+    avoid: 'Pregnancy, a hernia or a recent abdominal surgery: skip it. A neck problem: keep your head on the floor.',
+  },
+  {
+    id: 'ananda-balasana', sanskrit: 'Ananda Balasana', english: 'Happy baby pose', group: 'On your back', hold: 45, sides: false, pose: 'yoga-ananda-balasana',
+    steps: ['Lie on your back and draw your knees towards your armpits.', 'Hold the outer edges of your feet, or your ankles or shins.', 'Stack your ankles over your knees, soles facing the ceiling.', 'Gently pull your knees down, keeping your head and tailbone on the floor. Rock side to side if it feels good.'],
+    breath: 'Slow breaths into the belly.',
+    benefits: 'Releases the lower back, hips and inner thighs; calming.',
+    avoid: 'Late pregnancy, or a knee injury: hold the backs of your thighs instead of your feet.',
+  },
+  {
+    id: 'viparita-karani', sanskrit: 'Viparita Karani', english: 'Legs-up-the-wall pose', group: 'On your back', hold: 180, sides: false, pose: 'yoga-viparita-karani',
+    steps: ['Sit sideways right next to a wall.', 'Swing your legs up the wall as you lie back.', 'Rest your hips close to the wall, or a little away if your hamstrings are tight.', 'Let your arms rest by your sides, palms up, and relax.'],
+    breath: 'Natural, slow breaths. Let your belly soften.',
+    benefits: 'Calming before sleep; eases tired legs and feet.',
+    avoid: 'Glaucoma or other eye pressure problems, or uncontrolled high blood pressure: skip it.',
   },
   {
     id: 'shavasana', sanskrit: 'Shavasana', english: 'Corpse pose', group: 'On your back', hold: 180, sides: false, pose: 'yoga-shavasana',
@@ -289,6 +359,26 @@ export const BUILT_IN: YogaFlow[] = [
   {
     id: 'b-core', cover: 'naukasana', name: 'Core and balance', note: 'Steadiness, posture and a strong middle', createdAt: 0, builtIn: true,
     items: [i('tadasana'), i('vrikshasana'), i('utkatasana'), i('naukasana'), i('shalabhasana'), i('setu-bandhasana'), i('shavasana', 120)],
+  },
+  {
+    id: 'b-first', cover: 'vrikshasana', name: 'First steps', note: 'Easy poses for your first practice', createdAt: 0, builtIn: true,
+    items: [i('pranamasana'), i('tadasana'), i('vrikshasana'), i('vajrasana', 45), i('marjaryasana'), i('balasana', 45), i('bhujangasana'), i('shavasana', 120)],
+  },
+  {
+    id: 'b-desk', cover: 'malasana', name: 'Desk reset', note: 'Undoes hours of sitting', createdAt: 0, builtIn: true,
+    items: [i('hasta-uttanasana'), i('padahastasana'), i('malasana'), i('marjaryasana', 45), i('ashwa-sanchalanasana'), i('bhujangasana'), i('balasana', 45)],
+  },
+  {
+    id: 'b-sleep', cover: 'viparita-karani', name: 'Sleep better', note: 'Floor poses to slow the breath at night', createdAt: 0, builtIn: true,
+    items: [i('balasana', 60), i('pawanmuktasana', 45), i('ananda-balasana', 45), i('makarasana', 60), i('viparita-karani', 240), i('shavasana', 180)],
+  },
+  {
+    id: 'b-strength', cover: 'virabhadrasana-3', name: 'Strength flow', note: 'Holds that build legs, core and shoulders', createdAt: 0, builtIn: true,
+    items: [i('phalakasana'), i('adho-mukha-svanasana'), i('virabhadrasana-1'), i('virabhadrasana-3'), i('utkatasana', 40), i('naukasana'), i('setu-bandhasana'), i('shavasana', 90)],
+  },
+  {
+    id: 'b-legs', cover: 'ashwa-sanchalanasana', name: 'After leg day', note: 'Hips, quads and hamstrings, gently', createdAt: 0, builtIn: true,
+    items: [i('ashwa-sanchalanasana', 45), i('malasana'), i('paschimottanasana', 45), i('baddha-konasana', 60), i('ananda-balasana'), i('viparita-karani', 180)],
   },
 ];
 

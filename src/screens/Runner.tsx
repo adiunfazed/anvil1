@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowLeftRight, Check, ChevronDown, ChevronUp, Delete, Flame, Link2, Minus, MoreVertical, Play, Plus, Search, StickyNote, Timer, Trash2, TrendingUp, Trophy, X } from 'lucide-react';
 import { lastItem, sessionsInWeek, suggestProgression } from '../lib/history';
 import { buildRecords, dimOf, headline, scoreOf, type PREvent } from '../lib/records';
-import { blankSet, dropNext, dropWeight, itemFromExercise, moveItem, plateMath, smartRest, startWorkout, supersetNext, warmups } from '../lib/session';
+import { blankSet, dropNext, dropWeight, itemFromExercise, moveItem, plateMath, smartRest, startWorkout, supersetNext, supersetRoundStart, warmups } from '../lib/session';
 import type { Exercise, LoggedSet, SessionItem, Unit, Workout } from '../lib/types';
 import { cleanNum, fmtDuration, fmtSecs, fmtWeight, fromDisplay, increment, LIMITS, other, toDisplay, trim } from '../lib/units';
 import { clearRest, getRest, patchRest, startRest, setRestLength, addRest, useNow, useRest } from '../store/rest';
@@ -22,6 +22,9 @@ import { ExercisePicker } from './Picker';
 import { rankNow } from '../store/xp';
 import { milestoneOf, ordinal } from '../lib/milestones';
 import { clearFlow, isFinisher, rememberFinisher, setStage, useFinisher, useStage } from '../store/sessionFlow';
+import { startLap } from '../ui/VictoryLap';
+import { AfterChoice, CardioStage } from './Cardio';
+import { ResetPRRow } from './PRReset';
 import { CoolDownStage, WarmUpStage } from './CoolDown';
 import { MenuRow } from './Workouts';
 
@@ -56,7 +59,8 @@ function findSet(w: Workout, itemUid: string, setUid: string) {
 /** Prior bests (finished sessions only) — the bar a set has to clear to be a record. */
 function usePrior() {
   const ws = useStore((s) => s.workouts);
-  return useMemo(() => buildRecords(ws), [ws]);
+  const resets = useStore((s) => s.settings.prResets);
+  return useMemo(() => buildRecords(ws, resets), [ws, resets]);
 }
 
 /** Would this set be a celebrated record right now? Compared with history AND earlier sets this session. */
@@ -122,7 +126,7 @@ export function tickSet(itemUid: string, setUid: string, prior: ReturnType<typeo
     return;
   }
   // superset: no rest until the last exercise of the group
-  const nextInGroup = supersetNext(after, itemUid);
+  const nextInGroup = supersetNext(after, itemUid, setUid);
   if (nextInGroup) {
     const n = after.items.find((i) => i.uid === nextInGroup)!;
     clearRest();
@@ -134,7 +138,9 @@ export function tickSet(itemUid: string, setUid: string, prior: ReturnType<typeo
   const nextSet = it.sets.find((x) => !x.done && x.uid !== setUid);
   const st = getState();
   const r = smartRest(fresh.it!, fresh.s!, st.settings.defaultRest, st.profile.goal);
-  startRest(r.secs, itemUid, setUid, nextSet ? `${it.name}, next set` : 'Next exercise', r.why);
+  // a finished superset round: rest, then the round starts again from its first exercise
+  const round = it.group ? supersetRoundStart(after, itemUid) : null;
+  startRest(r.secs, itemUid, setUid, round ? `Superset: ${round.name} next` : nextSet ? `${it.name}, next set` : 'Next exercise', r.why);
   if (!pr && !exerciseComplete) setTimeout(() => play('restStart'), 380);
 }
 
@@ -142,6 +148,7 @@ export function tickSet(itemUid: string, setUid: string, prior: ReturnType<typeo
 export function celebrate(e: PREvent) {
   play('fanfare');
   liveCue('celebrate');
+  setTimeout(startLap, 900); // after the record card lands
   showRecord(e);
 }
 /** The record card lives in ui/Celebrate (mounted once in App). */
@@ -250,8 +257,12 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
     <>
       {stage === 'warmup' ? (
         <WarmUpStage w={w} title={w.name} minimise={minimise} onCancel={() => setDiscard(true)} onDone={() => setStage(w.id, 'sets')} />
+      ) : stage === 'after' ? (
+        <AfterChoice w={w} onBack={() => setStage(w.id, 'sets')} onCardio={() => setStage(w.id, 'cardio')} onCoolDown={() => setStage(w.id, 'cooldown')} />
+      ) : stage === 'cardio' ? (
+        <CardioStage w={w} onBack={() => setStage(w.id, 'after')} onDone={() => setStage(w.id, 'cooldown')} />
       ) : stage === 'cooldown' ? (
-        <CoolDownStage w={w} onBack={() => setStage(w.id, 'sets')} onFinished={finishWorkout} />
+        <CoolDownStage w={w} onBack={() => setStage(w.id, 'after')} onFinished={finishWorkout} />
       ) : (
       <>
       <div className="pt-safe bg-ground">
@@ -671,6 +682,7 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
           />
           <MenuRow icon={<Timer size={18} />} label="Rest time" detail={fmtSecs(it.rest)} onClick={() => (back(), setRestSheet(true))} />
           <MenuRow icon={<StickyNote size={18} />} label={it.note ? 'Edit note' : 'Add note'} onClick={() => (back(), setNote(true))} />
+          <ResetPRRow exerciseId={it.exerciseId} name={it.name} onDone={back} />
           {idx < w.items.length - 1 && (!it.group || w.items[idx + 1].group !== it.group) && (
             <MenuRow
               icon={<Link2 size={18} />}
@@ -1334,7 +1346,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
           : left > 0
             ? `${left} set${left > 1 ? 's' : ''} not ticked won't be saved — only what you actually did goes into your log.`
             : 'Every set is logged.'}
-        {done > 0 && !finisher && ' Last step: a short cool-down. Your workout is saved when it’s done.'}
+        {done > 0 && !finisher && ' Next: cardio or a cool-down. Your workout is saved when the cool-down is done.'}
       </p>
       <div className="mt-6 flex gap-3">
         <Button size="lg" className="flex-1" onClick={() => back()}>
@@ -1360,7 +1372,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
             onClick={() => {
               back();
               if (finisher) finishWorkout();
-              else setStage(w.id, 'cooldown');
+              else setStage(w.id, 'after');
             }}
           >
             {finisher ? (
@@ -1368,7 +1380,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
                 <Check size={18} strokeWidth={3} /> Finish
               </>
             ) : (
-              'Cool down'
+              'Next'
             )}
           </Button>
         )}
@@ -1409,6 +1421,7 @@ export function finishWorkout() {
     if (before < target && before + 1 >= target) setTimeout(() => toast('Weekly target hit'), 600);
   }
   cueSpotr(mile || rankAfter.i !== rankBefore.i ? 'celebrate' : 'proud');
+  setTimeout(startLap, 700);
   clearFlow();
   setUI({ runner: false, summaryId: record.id });
 }

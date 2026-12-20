@@ -346,6 +346,18 @@ export const POSES: Record<string, Pose> = {
     altBow: -2.5,
     hi: ['torso'],
   },
+  // garland pose: a deep squat, heels down, palms together, elbows inside the knees
+  'yoga-malasana': { view: 'side', floorMat: true, j: { head: [57, 41], neck: [55, 51], hip: [47, 81], sR: [55, 53], eR: [63, 65], wR: [61, 55], sL: [55, 53], eL: [62, 66], wL: [60, 56], kR: [65, 70], fR: [56, 91], tR: [64, 91], kL: [64, 71], fL: [55, 91], tL: [63, 91] }, hi: ['thighR'] },
+  // happy baby: on the back, knees towards the armpits, ankles over knees, hands on the feet
+  'yoga-ananda-balasana': { view: 'side', floorMat: true, j: { head: [20, 86], neck: [28, 88], hip: [50, 89], sR: [28, 88], eR: [37, 74], wR: [48, 57], sL: [28, 88], eL: [38, 75], wL: [49, 58], kR: [42, 72], fR: [47, 55], tR: [55, 54], kL: [43, 73], fL: [48, 56], tL: [56, 55] }, hi: ['torso'] },
+  // legs up the wall: lying back, hips close to the wall, legs straight up it, arms resting
+  'yoga-viparita-karani': { view: 'side', floorMat: true, wall: 76, j: { head: [18, 86], neck: [27, 88], hip: [64, 88], sR: [27, 88], eR: [38, 90], wR: [48, 90], sL: [27, 88], eL: [38, 91], wL: [48, 91], kR: [68, 62], fR: [71, 36], tR: [75, 31], kL: [68, 62], fL: [71, 36], tL: [75, 31] }, hi: ['legR'] },
+  // wind-relieving pose: on the back, both knees hugged to the chest
+  'yoga-pawanmuktasana': { view: 'side', floorMat: true, j: { head: [22, 85], neck: [30, 87], hip: [52, 89], sR: [30, 87], eR: [40, 80], wR: [47, 73], sL: [30, 87], eL: [41, 81], wL: [48, 74], kR: [40, 66], fR: [55, 74], tR: [60, 70], kL: [41, 67], fL: [56, 75], tL: [61, 71] }, hi: ['torso'] },
+  // crocodile: face down, legs apart, forehead resting on stacked forearms
+  'yoga-makarasana': { view: 'side', floorMat: true, j: { head: [83, 82], neck: [76, 86], hip: [50, 89], sR: [76, 87], eR: [88, 90], wR: [80, 86], sL: [76, 87], eL: [87, 91], wL: [79, 87], kR: [33, 90], fR: [16, 90], tR: [13, 92], kL: [33, 90], fL: [17, 90], tL: [14, 92] }, hi: [] },
+  // warrior III: balancing on one leg, body and the lifted leg in one line parallel to the floor, arms forward
+  'yoga-virabhadrasana-3': { view: 'side', j: { head: [80, 46], neck: [71, 48], hip: [48, 51], sR: [70, 49], eR: [81, 48], wR: [92, 47], sL: [70, 49], eL: [81, 49], wL: [92, 48], kL: [48, 72], fL: [48, 92], tL: [55, 92], kR: [30, 51], fR: [13, 51], tR: [11, 56] }, hi: ['thighL', 'torso'] },
   'yoga-shavasana': { view: 'side', floorMat: true, j: { head: [16, 86], neck: [25, 88], hip: [52, 89], sR: [25, 88], eR: [38, 90], wR: [50, 90], sL: [25, 88], eL: [38, 91], wL: [50, 91], kR: [70, 89], fR: [88, 89], tR: [91, 84], kL: [70, 89], fL: [88, 89], tL: [91, 84] }, hi: [] },
 
 };

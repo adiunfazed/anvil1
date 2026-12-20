@@ -5,7 +5,7 @@
  * the end of each hold.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronRight, Flower2, Minus, Pause, Play, Plus, SkipBack, SkipForward, Sun, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronRight, Flower2, Minus, Pause, Play, Plus, Search, SkipBack, SkipForward, Sun, X } from 'lucide-react';
 import {
   ASANAS, asanaById, BUILT_IN, flowPlan, FLOW_MAX, fmtHold, fmtTotal, HOLD_MAX, HOLD_MIN, planSeconds, SURYA, SURYA_ROUNDS, suryaPlan, YOGA_GROUPS,
   type Asana, type FlowItem, type YogaFlow, type YogaStep,
@@ -29,12 +29,13 @@ export function Yoga() {
   const [draft, setDraft] = useState<YogaFlow | null>(null);
   const [plan, setPlan] = useState<{ steps: YogaStep[]; title: string } | null>(null);
   const [info, setInfo] = useState<Asana | null>(null);
+  const [library, setLibrary] = useState(false);
   const all = [...BUILT_IN, ...mine];
   const view = all.find((f) => f.id === viewId) ?? null;
   return (
     <>
       <Screen open={open} onOpenChange={(v) => setUI({ yoga: v })}>
-        {(close) => <Home close={close} mine={mine} onOpen={setViewId} onNew={() => setDraft({ id: '', name: '', items: [], createdAt: 0 })} />}
+        {(close) => <Home close={close} mine={mine} onOpen={setViewId} onNew={() => setDraft({ id: '', name: '', items: [], createdAt: 0 })} onLibrary={() => setLibrary(true)} />}
       </Screen>
       <Screen open={!!view} onOpenChange={(v) => !v && setViewId(null)} z={45}>
         {(close) =>
@@ -55,7 +56,8 @@ export function Yoga() {
       <Screen open={!!plan} onOpenChange={(v) => !v && setPlan(null)} z={55}>
         {(close) => (plan ? <Session steps={plan.steps} title={plan.title} close={close} /> : null)}
       </Screen>
-      <PoseInfo a={info} onClose={() => setInfo(null)} />
+      <Library open={library} onOpenChange={setLibrary} onPick={setInfo} />
+      <PoseInfo a={info} onClose={() => setInfo(null)} onPractise={(a, secs) => (setInfo(null), setPlan({ steps: flowPlan([{ asana: a.id, secs }]), title: a.sanskrit }))} />
     </>
   );
 }
@@ -88,7 +90,7 @@ function FlowTile({ f, onOpen }: { f: YogaFlow; onOpen: () => void }) {
   );
 }
 
-function Home({ close, mine, onOpen, onNew }: { close: () => void; mine: YogaFlow[]; onOpen: (id: string) => void; onNew: () => void }) {
+function Home({ close, mine, onOpen, onNew, onLibrary }: { close: () => void; mine: YogaFlow[]; onOpen: (id: string) => void; onNew: () => void; onLibrary: () => void }) {
   const sorted = [...mine].sort((a, b) => a.createdAt - b.createdAt);
   const surya = BUILT_IN.find((f) => f.surya)!;
   return (
@@ -118,6 +120,18 @@ function Home({ close, mine, onOpen, onNew }: { close: () => void; mine: YogaFlo
               <span className="block text-[13px] text-muted mt-1">12 positions on the breath</span>
             </span>
             <ChevronRight size={20} className="relative text-dim shrink-0" />
+          </Card>
+        </button>
+        <button onClick={() => (play('select'), onLibrary())} className="btn w-full text-left mt-2.5">
+          <Card className="p-3.5 flex items-center gap-3.5">
+            <span className="w-12 h-12 rounded-[14px] bg-sunk flex items-center justify-center shrink-0 overflow-hidden">
+              <Figure id="yoga-vrikshasana" size={52} at={0} decorative />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[16px] font-bold text-ink">Single poses</span>
+              <span className="block text-[13px] text-muted mt-0.5 num">{ASANAS.length} asanas · hold any one with your own timer</span>
+            </span>
+            <ChevronRight size={20} className="text-dim shrink-0" />
           </Card>
         </button>
         <h3 className="text-[13px] font-semibold text-muted mt-7 mb-2 px-1">Ready-made</h3>
@@ -293,6 +307,16 @@ function Editor({ draft, close, onSaved, onDeleted, onInfo }: { draft: YogaFlow;
           <span className="text-[13px] font-semibold text-muted">Poses</span>
           {items.length > 0 && <span className="text-[13px] text-dim num">about {fmtTotal(total)}</span>}
         </div>
+        {items.length > 1 && (
+          <div className="flex items-center gap-1.5 mb-2.5 overflow-x-auto no-scrollbar">
+            <span className="text-[12px] font-semibold text-dim shrink-0 pr-1">Hold every pose</span>
+            {[30, 45, 60, 120].map((v) => (
+              <button key={v} onClick={() => (play('select'), setItems((xs) => xs.map((x) => ({ ...x, secs: v }))))} className={cx('btn h-8 px-3 rounded-full text-[12px] font-bold num shrink-0 border', items.every((x) => x.secs === v) ? 'bg-heat text-on-heat border-heat' : 'bg-sunk text-muted border-rule')}>
+                {fmtHold(v)}
+              </button>
+            ))}
+          </div>
+        )}
         {items.length > 0 && (
           <Card className="divide-y divide-rule overflow-hidden">
             {items.map((it, k) => {
@@ -371,11 +395,71 @@ function Editor({ draft, close, onSaved, onDeleted, onInfo }: { draft: YogaFlow;
   );
 }
 
+
+/** Matches a search against the Sanskrit and English names (ignores case and accents). */
+const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const matches = (a: Asana, q: string) => !q.trim() || norm(`${a.sanskrit} ${a.english}`).includes(norm(q.trim()));
+
+function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="relative mb-4">
+      <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-dim pointer-events-none" />
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Search, e.g. tree or Vrikshasana"
+        aria-label="Search poses"
+        className="w-full h-11 pl-10 pr-4 rounded-[14px] bg-sunk border border-rule text-[15px] text-ink placeholder:text-dim outline-none focus:border-rule-strong"
+      />
+    </div>
+  );
+}
+
+/** Every asana, to read about one and hold it with your own timer. */
+function Library({ open, onOpenChange, onPick }: { open: boolean; onOpenChange: (v: boolean) => void; onPick: (a: Asana) => void }) {
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    if (open) setQ('');
+  }, [open]);
+  const shown = ASANAS.filter((a) => matches(a, q));
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="Single poses" tall>
+      <SearchBox value={q} onChange={setQ} />
+      {!shown.length && <p className="text-[14px] text-muted px-1">No pose by that name.</p>}
+      {YOGA_GROUPS.map((g) => {
+        const xs = shown.filter((a) => a.group === g);
+        if (!xs.length) return null;
+        return (
+          <section key={g} className="mb-5">
+            <h3 className="text-[13px] font-semibold text-muted mb-2 px-1">{g}</h3>
+            <Card className="divide-y divide-rule overflow-hidden">
+              {xs.map((a) => (
+                <button key={a.id} onClick={() => (play('select'), onPick(a))} className="w-full flex items-center gap-3 px-3 py-2 text-left active:bg-sunk">
+                  <span className="w-[52px] h-[43px] rounded-[9px] bg-sunk flex items-center justify-center shrink-0 overflow-hidden">
+                    <Figure id={a.pose} size={52} at={0} decorative />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[15px] font-bold text-ink truncate">{a.sanskrit}</span>
+                    <span className="block text-[12px] text-muted truncate">{a.english}</span>
+                  </span>
+                  <span className="text-[12px] font-semibold text-dim num shrink-0">{fmtHold(a.hold)}</span>
+                  <ChevronRight size={18} className="text-dim shrink-0" />
+                </button>
+              ))}
+            </Card>
+          </section>
+        );
+      })}
+    </Sheet>
+  );
+}
+
 /** Choose asanas to add, grouped like the library. */
 function Picker({ open, onOpenChange, room, onAdd }: { open: boolean; onOpenChange: (v: boolean) => void; room: number; onAdd: (ids: string[]) => void }) {
   const [sel, setSel] = useState<string[]>([]);
+  const [q, setQ] = useState('');
   useEffect(() => {
-    if (open) setSel([]);
+    if (open) (setSel([]), setQ(''));
   }, [open]);
   const toggle = (id: string) => {
     play('select');
@@ -402,11 +486,12 @@ function Picker({ open, onOpenChange, room, onAdd }: { open: boolean; onOpenChan
         </Button>
       }
     >
-      {YOGA_GROUPS.map((g) => (
+      <SearchBox value={q} onChange={setQ} />
+      {YOGA_GROUPS.filter((g) => ASANAS.some((a) => a.group === g && matches(a, q))).map((g) => (
         <section key={g} className="mb-5">
           <h3 className="text-[13px] font-semibold text-muted mb-2 px-1">{g}</h3>
           <Card className="divide-y divide-rule overflow-hidden">
-            {ASANAS.filter((a) => a.group === g).map((a) => {
+            {ASANAS.filter((a) => a.group === g && matches(a, q)).map((a) => {
               const on = sel.includes(a.id);
               return (
                 <button key={a.id} onClick={() => toggle(a.id)} className="w-full flex items-center gap-3 px-3 py-2 text-left active:bg-sunk" aria-pressed={on}>
@@ -429,9 +514,35 @@ function Picker({ open, onOpenChange, room, onAdd }: { open: boolean; onOpenChan
 }
 
 /** How to do one pose: diagram, steps, breath, why, and when to leave it out. */
-function PoseInfo({ a, onClose }: { a: Asana | null; onClose: () => void }) {
+const PRACTISE = [15, 30, 45, 60, 120, 180, 300] as const;
+function PoseInfo({ a, onClose, onPractise }: { a: Asana | null; onClose: () => void; onPractise: (a: Asana, secs: number) => void }) {
+  const [secs, setSecs] = useState<number | null>(null);
+  useEffect(() => setSecs(null), [a?.id]);
+  const hold = secs ?? a?.hold ?? 30;
   return (
-    <Sheet open={!!a} onOpenChange={(v) => !v && onClose()} title={a?.sanskrit ?? ''} tall>
+    <Sheet
+      open={!!a}
+      onOpenChange={(v) => !v && onClose()}
+      title={a?.sanskrit ?? ''}
+      tall
+      footer={
+        a && (
+          <div>
+            <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-2.5 no-scrollbar" role="radiogroup" aria-label="Hold for">
+              {[...new Set([...PRACTISE, a.hold])].sort((x, y) => x - y).map((o) => (
+                <button key={o} role="radio" aria-checked={hold === o} onClick={() => (play('select'), setSecs(o))} className={cx('btn h-9 px-3.5 rounded-full text-[13px] font-bold num shrink-0', hold === o ? 'bg-heat text-on-heat' : 'bg-sunk text-muted border border-rule')}>
+                  {fmtHold(o)}
+                </button>
+              ))}
+            </div>
+            <Button kind="primary" size="lg" className="w-full" onClick={() => onPractise(a, hold)}>
+              <Play size={17} fill="currentColor" /> Hold for {fmtHold(hold)}
+              {a.sides ? ' each side' : ''}
+            </Button>
+          </div>
+        )
+      }
+    >
       {a && (
         <>
           <p className="text-[15px] text-muted -mt-1">{a.english}</p>
@@ -469,6 +580,7 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
   const [left, setLeft] = useState(steps[0].secs * 1000);
   const [paused, setPaused] = useState(false);
   const [done, setDone] = useState(false);
+  const [extra, setExtra] = useState(0); // ms added to this hold
   const held = useRef(0);
   const logged = useRef(false);
   const step = steps[i];
@@ -512,6 +624,7 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
     const k = Math.max(0, to);
     setI(k);
     setLeft(steps[k].secs * 1000);
+    setExtra(0);
   };
 
   useEffect(() => {
@@ -524,7 +637,7 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
     go(i + 1);
   }, [left <= 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const frac = Math.max(0, Math.min(1, 1 - left / (step.secs * 1000)));
+  const frac = Math.max(0, Math.min(1, 1 - left / (step.secs * 1000 + extra)));
   const size = 248;
   const r = (size - 10) / 2;
   const c = 2 * Math.PI * r;
@@ -571,6 +684,9 @@ function Session({ steps, title, close }: { steps: YogaStep[]; title: string; cl
         <div className="display-num num text-[54px] text-ink mt-2 leading-none">
           {Math.floor(shown / 60)}:{String(shown % 60).padStart(2, '0')}
         </div>
+        <button onClick={() => (play('add'), setLeft((l) => l + 15000), setExtra((e) => e + 15000))} className={cx('btn mt-3 h-9 px-4 rounded-full bg-sunk border border-rule text-[13px] font-bold text-ink num', quick && 'invisible')}>
+          +15 s
+        </button>
       </div>
       <div className="px-4 pb-5">
         <Card className="px-4 py-2.5 flex items-center gap-2 min-h-[44px]">

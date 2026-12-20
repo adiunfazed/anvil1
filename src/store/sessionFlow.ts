@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 import type { Workout } from '../lib/types';
 import { getState, subscribe as subscribeStore } from './store';
 
-export type Stage = 'warmup' | 'sets' | 'cooldown';
+export type Stage = 'warmup' | 'sets' | 'after' | 'cardio' | 'cooldown';
 export interface Flow {
   workoutId: string;
   stage: Stage;
@@ -27,7 +27,7 @@ function load() {
   savedSpace = getState().space;
   try {
     const v = JSON.parse(localStorage.getItem(key()) ?? 'null');
-    saved = v && typeof v.workoutId === 'string' && ['warmup', 'sets', 'cooldown'].includes(v.stage) ? v : null;
+    saved = v && typeof v.workoutId === 'string' && ['warmup', 'sets', 'after', 'cardio', 'cooldown'].includes(v.stage) ? v : null;
   } catch {
     saved = null;
   }

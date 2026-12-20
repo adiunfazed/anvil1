@@ -19,7 +19,8 @@ export function ExerciseSheet() {
   const ex = id ? lookupExercise(id) : undefined;
   const workouts = useStore((s) => s.workouts);
   const unit = useStore((s) => s.settings.unit);
-  const book = useMemo(() => buildRecords(workouts), [workouts]);
+  const resets = useStore((s) => s.settings.prResets);
+  const book = useMemo(() => buildRecords(workouts, resets), [workouts, resets]);
   const [metric, setMetric] = useState<'e1rm' | 'best' | 'volume'>('e1rm');
   const sessions = useMemo(() => (id ? exerciseSessions(workouts, id) : []), [workouts, id]);
   const name = ex?.name ?? sessions[0]?.item.name ?? id ?? '';

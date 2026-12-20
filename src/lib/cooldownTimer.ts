@@ -109,6 +109,13 @@ export class CooldownTimer {
     return this.phases.reduce((a, p) => a + (p.kind === 'hold' ? p.ms : 0), 0);
   }
 
+  /** Hold the current stretch a little longer (this one only). Not for guided moves like Kegels. */
+  extend(ms: number) {
+    const p = this.phase;
+    if (!p || p.kind !== 'hold' || this.steps[p.step].stretch.pulse) return;
+    p.ms = Math.min(p.ms + ms, 10 * 60_000);
+  }
+
   /**
    * Change how long stretches are held, from the current stretch on (guided moves like Kegels
    * keep their own length). A hold already past the new length ends on the next tick.

@@ -17,6 +17,7 @@ import { Onboarding } from './screens/Onboarding';
 import { TrainTab } from './screens/Train';
 import { WorkoutsTab } from './screens/Workouts';
 import { YouTab } from './screens/You';
+import { VictoryLap } from './ui/VictoryLap';
 import { Celebration, Runner } from './screens/Runner';
 import { RankUpOverlay } from './ui/Celebrate';
 import './store/widgets';
@@ -167,6 +168,7 @@ function Shell() {
       <RunScreen />
       <StepsSheet />
       <Celebration />
+      <VictoryLap />
       <RankUpOverlay />
       <SharedWorkoutSheet />
       <Tour />

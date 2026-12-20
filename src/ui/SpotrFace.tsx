@@ -20,7 +20,7 @@ type Step = { expression: string; holdMs: number; transitionMs: number };
 type Anim = { steps: Step[]; blink: { enabled: boolean; initialDelayMs: number; minIntervalMs: number; maxIntervalMs: number; durationMs: number } };
 
 /** Animations from the file, plus 'roam' (idle that looks all around), 'furious' and 'uneasy'. */
-/** An effect over the face for one reaction: relief (sweat and a breath out), hearts, or dizzy stars. */
+/** An effect over the face for one reaction: relief (sweat and a breath out), hearts, or dizzy spirals. */
 export type Fx = 'phew' | 'hearts' | 'dizzy' | null;
 
 export type Mood = 'roam' | 'furious' | 'uneasy' | 'idle' | 'sleeping' | 'waking' | 'listening' | 'thinking' | 'searching' | 'working' | 'excited' | 'bored' | 'suspicious' | 'angry' | 'drowsy' | 'happy' | 'curious' | 'confused' | 'surprised' | 'proud' | 'shy' | 'sad' | 'laughing' | 'scared' | 'playful' | 'celebrate';
@@ -465,18 +465,26 @@ function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number,
       }
       dbg.sparks++;
     } else if (fx === 'dizzy') {
-      // flung: stars whizzing round the head
-      for (let i = 0; i < 3; i++) {
-        const a = t * 6 + (i * Math.PI * 2) / 3;
+      // knocked into the edge: two little spirals circling over the head, like a cartoon daze
+      for (let i = 0; i < 2; i++) {
+        const a = t * 4.2 + i * Math.PI;
         const depth = (Math.sin(a) + 1) / 2;
         c.save();
-        c.globalAlpha = k * (0.4 + 0.6 * depth);
-        c.translate(Math.cos(a) * 84, -120 + Math.sin(a) * 16);
-        c.rotate(-t * 4);
-        c.scale(15 + depth * 6, 15 + depth * 6);
-        star(c);
-        c.fillStyle = GOLD;
-        c.fill();
+        c.globalAlpha = k * (0.5 + 0.5 * depth);
+        c.translate(Math.cos(a) * 74, -128 + Math.sin(a) * 14);
+        c.rotate(-t * 9);
+        c.strokeStyle = i ? heat : '#FFFFFF';
+        c.lineWidth = 6;
+        c.lineCap = 'round';
+        c.beginPath();
+        for (let q = 0; q <= 34; q++) {
+          const th = q * 0.42;
+          const r = 2 + q * 0.62 * (0.8 + depth * 0.3);
+          const x = Math.cos(th) * r;
+          const y = Math.sin(th) * r;
+          q ? c.lineTo(x, y) : c.moveTo(x, y);
+        }
+        c.stroke();
         c.restore();
       }
       dbg.sparks++;
@@ -494,24 +502,6 @@ function paint(cv: HTMLCanvasElement, p: Pose, m: Move, mood: Mood, now: number,
           dbg.sparks++;
         }
       c.globalAlpha = 1;
-    }
-    if (!fx && (mood === 'happy' || mood === 'laughing')) {
-      // a ring of little stars circling over the head
-      for (let i = 0; i < 5; i++) {
-        const a = t * 1.8 + (i * Math.PI * 2) / 5;
-        const depth = (Math.sin(a) + 1) / 2; // 0 behind, 1 in front
-        c.save();
-        c.globalAlpha = k * (0.45 + 0.55 * depth);
-        c.translate(Math.cos(a) * 84, -140 + Math.sin(a) * 16);
-        c.rotate(t * 2 + i);
-        const sc = 9 + depth * 5;
-        c.scale(sc, sc);
-        star(c);
-        c.fillStyle = i % 2 ? heat : GOLD;
-        c.fill();
-        c.restore();
-        dbg.sparks++;
-      }
     }
     if (!fx && (mood === 'sad' || mood === 'surprised' || mood === 'scared')) {
       // a tear rolling down, or a drop of sweat on the side of the head

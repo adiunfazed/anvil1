@@ -9,6 +9,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.27.0',
+    points: [
+      { title: 'Pull sheets down to close', text: 'Drag any pop-up window down by its bar (or from the top of its content) to close it.' },
+      { title: 'Cardio or cool-down', text: 'After your last set, pick cardio or a cool-down, with advice on when each one fits. Cardio is three taps: pick what you are doing, pick how long, start.' },
+      { title: 'Shape your cool-down', text: 'Tap a stretch to skip it, see the time update, and add 15 seconds to any stretch while you hold it.' },
+      { title: 'Reset a PR', text: 'Logged an exercise under the wrong name? Reset its record from the exercise menu in a workout or a template. Your history stays.' },
+      { title: 'Supersets fixed', text: 'Do the exercises in any order: after each set you are sent to the one you haven’t done yet, and rest starts when the round is done.' },
+      { title: 'Spotr, livelier', text: 'Throw him at an edge and he bonks off it, dizzy. New records and finished workouts get a victory lap. Meet Spotr in settings shows everything he does.' },
+      { title: 'Your climb', text: 'See your XP pace to the next rank and a feed of exactly what earned your XP.' },
+      { title: 'More yoga', text: '10 new asanas, 5 new ready-made sessions, search, and hold any single pose with your own timer.' },
+    ],
+  },
+  {
     version: '6.26.0',
     points: [
       { title: 'GPS lock before the clock', text: 'A run waits for a usable GPS fix before its timer starts.' },

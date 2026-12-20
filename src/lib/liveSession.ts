@@ -7,7 +7,7 @@ import { exerciseSessions } from './history';
 import type { LoggedSet, SessionItem, Unit, Workout } from './types';
 import { fmtWeight } from './units';
 
-export type Stage = 'warmup' | 'sets' | 'cooldown';
+export type Stage = 'warmup' | 'sets' | 'after' | 'cardio' | 'cooldown';
 
 export interface RestNow {
   endsAt: number;
@@ -154,7 +154,7 @@ export function liveOpening(st: LiveState, unit: Unit): Opening {
 /** The live block the coach reads first: everything about this moment, from the real log. */
 export function liveContext(st: LiveState, w: Workout, unit: Unit): string {
   const L: string[] = [];
-  L.push(`LIVE WORKOUT IN PROGRESS RIGHT NOW: "${w.name}", ${st.minutes} min in. Stage: ${st.stage === 'warmup' ? 'warming up' : st.stage === 'cooldown' ? 'cooling down (all lifting done)' : 'lifting'}. Sets ticked: ${st.done} of ${st.total}.`);
+  L.push(`LIVE WORKOUT IN PROGRESS RIGHT NOW: "${w.name}", ${st.minutes} min in. Stage: ${st.stage === 'warmup' ? 'warming up' : st.stage === 'cooldown' ? 'cooling down (all lifting done)' : st.stage === 'cardio' ? 'doing cardio after lifting' : st.stage === 'after' ? 'lifting done, choosing cardio or cool-down' : 'lifting'}. Sets ticked: ${st.done} of ${st.total}.`);
   L.push('The user is mid-workout, reading on their phone between sets. Answer about this exact moment in 1-3 short sentences (no lists unless they ask). If they ask what to lift, give one weight and rep target for the next set, based on today’s sets and last time. If a set felt easy, suggest a small step up; if it felt really hard or form broke down, hold or drop the weight. If something hurts, tell them to stop that exercise.');
   const e = st.ex;
   if (e) {

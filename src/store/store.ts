@@ -47,6 +47,7 @@ export function defaultSettings(): Settings {
     camManual: false,
     gear: 'gym',
     shieldBuys: [],
+    prResets: {},
     updatedAt: 0,
   };
 }
@@ -78,8 +79,25 @@ export function normaliseSettings(raw: any): Settings {
     camManual: raw.camManual === true,
     gear: raw.gear === 'home' || raw.gear === 'body' ? raw.gear : 'gym',
     shieldBuys: cleanBuys(raw.shieldBuys),
+    prResets: cleanResets(raw.prResets),
     updatedAt: cleanNum(raw.updatedAt, 0, 1e13) ?? 0,
   };
+}
+
+/** PR resets: exercise id → time, valid timestamps only (at most 500 exercises). */
+function cleanResets(raw: any): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, t] of Object.entries(raw).slice(0, 500)) {
+    const v = cleanNum(t, 1, 1e13);
+    if (id && id.length <= 80 && v !== null) out[id] = v;
+  }
+  return out;
+}
+
+/** Start an exercise's records fresh from now: earlier sets stay in history but no longer count as PRs. */
+export function resetPR(exerciseId: string) {
+  saveSettings({ prResets: { ...state.settings.prResets, [exerciseId]: Date.now() } });
 }
 
 /** Shield purchase times: whole positive timestamps, unique, oldest first (at most 1,000, far beyond any real use). */

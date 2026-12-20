@@ -207,7 +207,7 @@ function ActiveHero() {
   const [cancel, setCancel] = useState(false);
   return (
     <Card className="p-4">
-      <span className="text-[14px] font-semibold text-accent-ink">{stage === 'warmup' ? 'In progress · warm-up first' : stage === 'cooldown' ? 'In progress · cool-down to finish' : 'In progress'}</span>
+      <span className="text-[14px] font-semibold text-accent-ink">{stage === 'warmup' ? 'In progress · warm-up first' : stage === 'cooldown' ? 'In progress · cool-down to finish' : stage === 'cardio' ? 'In progress · cardio' : stage === 'after' ? 'In progress · lifting done' : 'In progress'}</span>
       <h1 className="display text-[26px] text-ink mt-1.5">{a.name}</h1>
       <div className="mt-3 flex gap-4">
         <Stat n={`${done}/${total}`} label="sets" />

@@ -152,5 +152,7 @@ export interface Settings {
   gear: Gear;
   /** when each streak shield was bought with XP (timestamps); merged across devices, never dropped */
   shieldBuys: number[];
+  /** per exercise: records count only sets done after this time (a PR reset); synced, never deletes history */
+  prResets: Record<string, number>;
   updatedAt: number;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookmarkPlus, Download, Share, Trash2, Trophy } from 'lucide-react';
+import { ArrowLeft, BookmarkPlus, Download, Share, HeartPulse, Trash2, Trophy } from 'lucide-react';
 import { bestSet, itemVolume, lastItem, workoutSets, workoutVolume } from '../lib/history';
 import { buildRecords, epley, prsInWorkout } from '../lib/records';
 import { uid } from '../lib/programs';
@@ -11,6 +11,7 @@ import { STRETCH_XP } from '../lib/stretches';
 import { QUEST_XP, questXP } from '../lib/quests';
 import { questInput } from '../store/quests';
 import { CoolDownCard } from './CoolDown';
+import { cardioAfter, useCardio } from '../store/cardio';
 import { dayKey, MIN_SETS, shieldSpend, streakInfo } from '../lib/streak';
 import { Flame, RANK_COLOR, RankEmblem, rankText } from '../ui/ranks';
 import { milestoneOf, ordinal } from '../lib/milestones';
@@ -42,10 +43,11 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
   const [sharing, setSharing] = useState(false);
   const [savingCard, setSavingCard] = useState(false);
   // records as they stood BEFORE this session, so the flags are honest even when viewed later
+  const resets = useStore((s) => s.settings.prResets);
   const evs = useMemo(() => {
     const before = all.filter((x) => x.id !== w.id && x.endedAt && x.startedAt < w.startedAt);
-    return prsInWorkout(buildRecords(before).best, w);
-  }, [all, w]);
+    return prsInWorkout(buildRecords(before, resets).best, w, resets);
+  }, [all, w, resets]);
   const beaten = evs.filter((e) => e.prev);
   const baselines = evs.filter((e) => !e.prev);
   const prSets = new Set<string>();
@@ -145,6 +147,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
 
         <MilestoneCard w={w} all={all} />
         <StandingCard w={w} all={all} />
+        <CardioLine id={w.id} />
         <CoolDownCard w={w} />
 
         {beaten.length > 0 && (
@@ -379,5 +382,20 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
       <div className="text-[13px] font-medium text-muted mt-1.5">{label}</div>
       {sub && <div className="text-[11px] text-dim num mt-0.5">{sub}</div>}
     </Card>
+  );
+}
+
+/** "Cardio · 18 min · Cycle" when cardio followed this session. */
+function CardioLine({ id }: { id: string }) {
+  const all = useCardio();
+  const xs = cardioAfter(all, id);
+  if (!xs.length) return null;
+  const secs = xs.reduce((a, e) => a + e.seconds, 0);
+  const what = [...new Set(xs.map((e) => e.activity))].join(', ');
+  return (
+    <div className="mt-3 flex items-center gap-2 px-1 text-[14px] font-semibold text-ink">
+      <HeartPulse size={16} className="text-accent-ink" />
+      Cardio <span className="text-muted font-medium num">· {Math.max(1, Math.round(secs / 60))} min · {what}</span>
+    </div>
   );
 }

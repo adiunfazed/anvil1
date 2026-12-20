@@ -134,12 +134,34 @@ export function moveItem(items: SessionItem[], idx: number, dir: -1 | 1): Sessio
   return out;
 }
 
-export function supersetNext(w: Workout, itemUid: string): string | null {
-  const idx = w.items.findIndex((i) => i.uid === itemUid);
-  const it = w.items[idx];
+/**
+ * Supersets go in rounds: one set of each exercise, then rest. After a set of `itemUid`, the next
+ * exercise in its group that hasn't done this round yet (looking forward, wrapping round, so the
+ * order you do them in doesn't matter). Null when the round is complete (time to rest) or the set
+ * wasn't part of a superset round (a warm-up set, or the others are finished).
+ */
+export function supersetNext(w: Workout, itemUid: string, setUid?: string): string | null {
+  const it = w.items.find((i) => i.uid === itemUid);
   if (!it || !it.group) return null;
-  const nxt = w.items[idx + 1];
-  return nxt && nxt.group === it.group ? nxt.uid : null;
+  if (setUid && it.sets.find((s) => s.uid === setUid)?.warmup) return null;
+  const members = w.items.filter((i) => i.group === it.group);
+  if (members.length < 2) return null;
+  const doneN = (i: SessionItem) => i.sets.filter((s) => s.done && !s.warmup).length;
+  const left = (i: SessionItem) => i.sets.some((s) => !s.done && !s.warmup);
+  const k = members.indexOf(it);
+  const mine = doneN(it);
+  for (let j = 1; j < members.length; j++) {
+    const m = members[(k + j) % members.length];
+    if (left(m) && doneN(m) < mine) return m.uid;
+  }
+  return null;
+}
+
+/** The exercise a superset's next round starts with (the first in the group with sets left), or null. */
+export function supersetRoundStart(w: Workout, itemUid: string): SessionItem | null {
+  const it = w.items.find((i) => i.uid === itemUid);
+  if (!it || !it.group) return null;
+  return w.items.find((i) => i.group === it.group && i.sets.some((s) => !s.done && !s.warmup)) ?? null;
 }
 
 // ---------- warm-ups ----------

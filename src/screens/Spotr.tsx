@@ -1,3 +1,4 @@
+import { useLapping } from '../ui/VictoryLap';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRunBar } from '../store/run';
 import { ArrowLeft, ArrowUp, Check, Minus, SquarePen } from 'lucide-react';
@@ -58,7 +59,7 @@ function useCoachInput(book: ReturnType<typeof buildRecords>): CoachInput {
  */
 export function useCoachContext(): (live?: string) => string {
   const s = useStore((x) => x);
-  const book = useMemo(() => buildRecords(s.workouts), [s.workouts]);
+  const book = useMemo(() => buildRecords(s.workouts, s.settings.prResets), [s.workouts, s.settings.prResets]);
   const inp = useCoachInput(book);
   const ref = useRef({ s, book, inp });
   ref.current = { s, book, inp };
@@ -74,7 +75,7 @@ export function useCoachContext(): (live?: string) => string {
 /** The coach's current tips (shared by the header button and the panel). */
 function useInsights() {
   const s = useStore((x) => x);
-  const book = useMemo(() => buildRecords(s.workouts), [s.workouts]);
+  const book = useMemo(() => buildRecords(s.workouts, s.settings.prResets), [s.workouts, s.settings.prResets]);
   const inp = useCoachInput(book);
   const clock = useClock();
   const insights = useMemo(() => topInsights(inp, s.dismissed), [inp.workouts, inp.templates, inp.settings, inp.profile, inp.body, book, s.dismissed, inp.food, inp.water?.ml, inp.water?.target, inp.sleep, Math.floor(clock / 9e5)]);
@@ -170,6 +171,10 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
   useEffect(() => onAuth((u) => setChatty(!!u?.emailVerified)), []);
   const [angry, setAngry] = useState(false);
   const meter = useRef(new ShakeMeter());
+  // a squash for a moment: against a wall after a throw ('left'/'right'), or landing after a drop
+  const [squash, setSquash] = useState<'left' | 'right' | 'land' | null>(null);
+  const flying = useRef(false);
+  const lapping = useLapping();
   const [bored, setBored] = useState(false);
   const clock = useClock(60e3);
   useEffect(() => {
@@ -255,6 +260,43 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
   const right = drag ? undefined : pos.side === 'right' ? 14 : undefined;
   const bottom = drag ? window.innerHeight - drag.y - size / 2 : shown.bottom;
   const mood: Mood = angry ? 'furious' : drag ? 'surprised' : touring ? (tourStep === TOUR.length - 1 ? 'playful' : 'listening') : (react ?? (say ? say.mood : nightNow(new Date(clock)) ? 'sleeping' : bored ? 'bored' : 'roam'));
+  /** Fly from the last drag point to the wall the throw was heading for, then bonk. */
+  function throwTo(a: { x: number; y: number; t: number }, b: { x: number; y: number; t: number }) {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const dt = Math.max(1, b.t - a.t);
+    const vx = (b.x - a.x) / dt;
+    const vy = (b.y - a.y) / dt;
+    const side: 'left' | 'right' = Math.abs(vx) > 0.25 ? (vx < 0 ? 'left' : 'right') : b.x < W / 2 ? 'left' : 'right';
+    const x1 = side === 'left' ? size / 2 : W - size / 2;
+    const ms = Math.max(110, Math.min(300, Math.abs(x1 - b.x) / Math.max(0.6, Math.abs(vx))));
+    const y1 = Math.min(H - 150, Math.max(110, b.y + vy * ms * 0.5));
+    const t0 = performance.now();
+    flying.current = true;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms);
+      const e = 1 - (1 - k) * (1 - k); // eases out as it flies
+      setDrag({ x: b.x + (x1 - b.x) * e, y: b.y + (y1 - b.y) * e });
+      if (k < 1) return void requestAnimationFrame(step);
+      // impact
+      flying.current = false;
+      setSquash(side);
+      setTimeout(() => setSquash(null), 260);
+      play('bonk');
+      try {
+        navigator.vibrate?.(28);
+      } catch {}
+      setReact([['confused', 2000], ['uneasy', 1100]]);
+      setFx('dizzy', 2400);
+      const next = { side, bottom: Math.round(Math.min(maxBottom(), Math.max(84, H - y1 - size / 2))) } as const;
+      setPos(next);
+      try {
+        localStorage.setItem(POS_KEY, JSON.stringify(next));
+      } catch {}
+      setDrag(null);
+    };
+    requestAnimationFrame(step);
+  }
   const open = () => {
     const go = say?.go ?? onTap;
     setSay(null);
@@ -276,8 +318,20 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
       <button
         aria-label={insight ? 'Spotr, you have a tip' : 'Spotr'}
         className="fixed z-[41] rounded-full flex items-center justify-center touch-none select-none"
-        style={{ width: size, height: size, left, right, bottom: drag ? bottom : `calc(${bottom}px + env(safe-area-inset-bottom))`, transition: drag ? 'none' : 'left 200ms, right 200ms, bottom 200ms' }}
+        style={{
+          width: size,
+          height: size,
+          left,
+          right,
+          bottom: drag ? bottom : `calc(${bottom}px + env(safe-area-inset-bottom))`,
+          transition: drag ? 'none' : 'left 200ms, right 200ms, bottom 200ms, opacity 200ms, transform 220ms cubic-bezier(0.3, 1.6, 0.5, 1)',
+          opacity: lapping ? 0 : 1,
+          transform: squash === 'left' || squash === 'right' ? 'scale(0.66, 1.18)' : squash === 'land' ? 'scale(1.16, 0.84)' : undefined,
+          transformOrigin: squash === 'left' ? 'left center' : squash === 'right' ? 'right center' : 'center bottom',
+          animation: angry ? 'spotr-rage 90ms linear infinite' : squash === null && fx === 'dizzy' ? 'spotr-wobble 700ms ease-in-out 2' : undefined,
+        }}
         onPointerDown={(e) => {
+          if (flying.current || lapping) return;
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
           start.current = { x: e.clientX, y: e.clientY, moved: false, at: e.timeStamp };
           trail.current = [];
@@ -329,18 +383,21 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
             setAngry(false);
             setReact([['furious', 2400], ['suspicious', 4600]]);
           } else if (moved && flung) {
-            // thrown: dizzy, stars whizzing round
-            setReact([['confused', 2300]]);
-            setFx('dizzy', 2300);
-            play('boing');
+            // thrown: he flies on to the edge he was thrown at, hits it (squash + a knock), and is dizzy
+            dragged.current = true;
+            throwTo(a, b);
+            return;
           } else if (moved && held > 3000) {
             // carried for a long time: sweaty, then a big breath out (phew)
             setReact([['happy', 2300]]);
             setFx('phew', 2300);
             play('phew');
           } else if (moved) {
-            setReact([['happy', 2300]]);
-            play('twinkle');
+            // set down gently: a soft landing bounce
+            setReact([['playful', 1600]]);
+            setSquash('land');
+            setTimeout(() => setSquash(null), 380);
+            play('plop');
           }
           if (moved) {
             dragged.current = true;
@@ -379,17 +436,16 @@ function Bubble({ insight, onTap }: { insight: Insight | null; onTap: () => void
 }
 
 /**
- * Big, visible feelings around the floating Spotr (his face is small): steam when he's angry, a
- * burst of stars when he's happy, hearts when you hold him, Zzz while he sleeps, confetti when he
+ * Big, visible feelings around the floating Spotr (his face is small): steam when he's angry,
+ * hearts when you hold him, Zzz while he sleeps, confetti when he
  * celebrates. Pure CSS, drawn outside the button so it isn't clipped, and it restarts each time
  * his mood changes.
  */
-const STAR = 'M12 2l2.9 6.6 7.1.7-5.4 4.8 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.3l7.1-.7z';
 const HEART = 'M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.5 1.2 4.3 2.5.8-1.3 2.2-2.5 4.3-2.5 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z';
 function SpotrFx({ mood }: { mood: Mood }) {
-  const kind = mood === 'furious' || mood === 'angry' ? 'steam' : mood === 'happy' || mood === 'laughing' ? 'joy' : mood === 'shy' ? 'love' : mood === 'sleeping' ? 'zzz' : mood === 'celebrate' ? 'party' : null;
+  const kind = mood === 'furious' || mood === 'angry' ? 'steam' : mood === 'shy' ? 'love' : mood === 'sleeping' ? 'zzz' : mood === 'celebrate' ? 'party' : null;
   if (!kind) return null;
-  const n = kind === 'party' ? 14 : kind === 'joy' ? 8 : kind === 'steam' ? 6 : kind === 'love' ? 5 : 3;
+  const n = kind === 'party' ? 14 : kind === 'steam' ? 6 : kind === 'love' ? 5 : 3;
   return (
     <span key={kind} aria-hidden className="spotr-fx absolute inset-0 pointer-events-none">
       {Array.from({ length: n }, (_, i) => {
@@ -405,8 +461,8 @@ function SpotrFx({ mood }: { mood: Mood }) {
         if (kind === 'zzz') return <span key={i} className="fx-zzz" style={style}>z</span>;
         if (kind === 'party') return <span key={i} className="fx-confetti" style={{ ...style, background: ['#FF6324', '#FFD60A', '#FFFFFF'][i % 3] }} />;
         return (
-          <svg key={i} viewBox="0 0 24 24" className={kind === 'joy' ? 'fx-burst' : 'fx-heart'} style={style}>
-            <path d={kind === 'joy' ? STAR : HEART} fill={kind === 'joy' ? (i % 2 ? '#FFD60A' : '#FF6324') : '#FF6324'} />
+          <svg key={i} viewBox="0 0 24 24" className="fx-heart" style={style}>
+            <path d={HEART} fill="#FF6324" />
           </svg>
         );
       })}

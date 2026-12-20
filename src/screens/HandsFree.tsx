@@ -288,7 +288,7 @@ function useFinish(onClose: () => void, owns: boolean) {
     clearRest();
     const a = getState().active;
     if (created.current && a) {
-      setStage(a.id, 'cooldown');
+      setStage(a.id, 'after');
       onClose();
       setUI({ runner: true });
       return;
@@ -309,7 +309,8 @@ function CameraSets({ plan, owns, onLeave, onClose }: { plan: Plan; owns: boolea
   const m = MOVEMENTS[plan.key];
   const ex = useMemo(() => exerciseFor(m), [plan.key]);
   const ws = useStore((s) => s.workouts);
-  const prior = useMemo(() => buildRecords(ws), [ws]);
+  const resets = useStore((s) => s.settings.prResets);
+  const prior = useMemo(() => buildRecords(ws, resets), [ws, resets]);
   const priorRef = useRef(prior);
   priorRef.current = prior;
   const video = useRef<HTMLVideoElement>(null);

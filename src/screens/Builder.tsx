@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ResetPRRow } from './PRReset';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Link2, Link2Off, MoreVertical, Play, Plus, StickyNote, Timer, Trash2, X } from 'lucide-react';
 import { newItem, templateSummary, uid } from '../lib/programs';
 import type { PlanSet, Template, TemplateItem, Unit } from '../lib/types';
@@ -359,6 +360,7 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
             <MenuRow icon={<Timer size={18} />} label="Rest time" detail={fmtSecs(t.items[menu].rest)} onClick={() => { const m = menu; back(); setRestFor(m); }} />
             <MenuRow icon={<StickyNote size={18} />} label={t.items[menu].note ? 'Edit note' : 'Add note'} onClick={() => { const m = menu; back(); setNoteFor(m); }} />
             <MenuRow icon={<Play size={18} />} label="How to do it" onClick={() => { const e = t.items[menu].exerciseId; back(); setUI({ exerciseId: e }); }} />
+            <ResetPRRow exerciseId={t.items[menu].exerciseId} name={lookupExercise(t.items[menu].exerciseId)?.name ?? 'this exercise'} onDone={back} />
             <MenuRow
               icon={<Trash2 size={18} />}
               label="Remove from workout"

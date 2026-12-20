@@ -24,13 +24,18 @@
  *   steam        Spotr gets angry (shaken): a hiss of steam
  *   twinkle      Spotr is happy (dropped gently): a warm rising ta-da
  *   love         Spotr is held (long press): two soft boops
+ *   bonk         Spotr thrown into the edge: a woody knock, then a dizzy wobble
+ *   plop         Spotr set down gently: a soft landing
+ *   cheer        Spotr's victory lap: a rising whistle into a bright chord
+ *   go / ease    cardio intervals: the hard part starts / the easy part starts
  */
 import { getState } from '../store/store';
 
 export type Sfx =
   | 'tick' | 'select' | 'log' | 'exerciseDone' | 'stepUp' | 'stepDown' | 'undo' | 'add' | 'remove' | 'next'
   | 'restStart' | 'pip1' | 'pip2' | 'pip3' | 'chime' | 'levelUp' | 'fanfare' | 'triad' | 'weekGoal'
-  | 'thud' | 'swell' | 'toggleOn' | 'toggleOff' | 'rankUp' | 'steam' | 'twinkle' | 'love' | 'phew' | 'boing';
+  | 'thud' | 'swell' | 'toggleOn' | 'toggleOff' | 'rankUp' | 'steam' | 'twinkle' | 'love' | 'phew' | 'boing'
+  | 'bonk' | 'plop' | 'cheer' | 'go' | 'ease';
 
 
 const HAPTIC: Partial<Record<Sfx, number | number[]>> = {
@@ -212,7 +217,8 @@ function build(c: AudioContext) {
   set('thud', [{ f: 140, sweepTo: 70, at: 0, dur: 0.12, gain: 0.5 }], 0.13);
   set('swell', [{ f: 110, sweepTo: 220, at: 0, dur: 0.45, gain: 0.32 }, { f: 220, sweepTo: 440, at: 0.05, dur: 0.4, gain: 0.1 }, { f: N.G5, at: 0.38, dur: 0.5, gain: 0.1, type: 'bell', decay: 6 }], 0.9);
   // Spotr's feelings: a hiss of steam (noise with a low huff), and a little run of bells
-  set('steam', [{ f: 180, sweepTo: 90, at: 0, dur: 0.22, gain: 0.22 }, { f: 160, sweepTo: 80, at: 0.32, dur: 0.2, gain: 0.16 }], 0.8, { at: 0, dur: 0.75, gain: 0.32 });
+  // angry: a short growl (a stutter of low notes, like a rolled 'grr') under a hiss of steam
+  set('steam', [...Array.from({ length: 7 }, (_, i) => ({ f: 118 - i * 4, sweepTo: 96 - i * 4, at: i * 0.055, dur: 0.05, gain: 0.3, type: 'tri' as const, decay: 9 })), { f: 150, sweepTo: 70, at: 0.4, dur: 0.22, gain: 0.14 }], 0.85, { at: 0.12, dur: 0.7, gain: 0.3 });
   // happy: a quick, warm rising "ta-da" (C major, soft triangle) with a little bell sparkle on top
   // happy: a music-box run up a G major chord, soft bells with a little sparkle on top
   set('twinkle', [
@@ -226,6 +232,28 @@ function build(c: AudioContext) {
   set('phew', [{ f: 520, sweepTo: 210, at: 0.02, dur: 0.42, gain: 0.08 }], 0.6, { at: 0, dur: 0.5, gain: 0.2 });
   // flung across the screen: a springy boing
   set('boing', [{ f: 190, sweepTo: 620, at: 0, dur: 0.11, gain: 0.2 }, { f: 620, sweepTo: 240, at: 0.11, dur: 0.3, gain: 0.15 }], 0.45);
+  // thrown into the edge: a short woody knock (two hollow partials + contact noise), then a wobble
+  // that slides down and back like a head spinning
+  set('bonk', [
+    { f: 310, sweepTo: 150, at: 0, dur: 0.09, gain: 0.42 },
+    { f: 720, sweepTo: 420, at: 0, dur: 0.05, gain: 0.16, type: 'tri', decay: 30 },
+    { f: 620, sweepTo: 520, at: 0.12, dur: 0.12, gain: 0.07 },
+    { f: 520, sweepTo: 600, at: 0.24, dur: 0.12, gain: 0.06 },
+    { f: 600, sweepTo: 480, at: 0.36, dur: 0.16, gain: 0.05 },
+  ], 0.6, { at: 0, dur: 0.04, gain: 0.5 });
+  // set down gently: a soft, round landing
+  set('plop', [{ f: 460, sweepTo: 170, at: 0, dur: 0.09, gain: 0.26 }, { f: 230, sweepTo: 120, at: 0.07, dur: 0.08, gain: 0.12 }], 0.2, { at: 0.005, dur: 0.02, gain: 0.12 });
+  // victory lap: a slide-whistle "wheee" up, a bright major chord, and a second little whoop
+  set('cheer', [
+    { f: 520, sweepTo: 1560, at: 0, dur: 0.32, gain: 0.12 },
+    { f: N.C6, at: 0.3, dur: 0.7, gain: 0.1, type: 'bell', decay: 4.5 },
+    { f: N.E6, at: 0.33, dur: 0.7, gain: 0.09, type: 'bell', decay: 4.5 },
+    { f: N.G6, at: 0.36, dur: 0.8, gain: 0.09, type: 'bell', decay: 4 },
+    { f: 880, sweepTo: 1760, at: 0.62, dur: 0.18, gain: 0.07 },
+  ], 1.3);
+  // cardio: the hard part starts (two quick rising pips), the easy part starts (one soft falling tone)
+  set('go', [{ f: N.A5, at: 0, dur: 0.09, gain: 0.22, type: 'bell', decay: 12 }, { f: N.E6, at: 0.11, dur: 0.16, gain: 0.22, type: 'bell', decay: 9 }], 0.4);
+  set('ease', [{ f: N.E5, sweepTo: N.C5, at: 0, dur: 0.32, gain: 0.16, type: 'tri', decay: 4 }], 0.4);
   // love (a long press): two soft "boops" sliding up
   set('love', [
     { f: N.G5, sweepTo: N.C6, at: 0, dur: 0.14, gain: 0.2 },
@@ -255,10 +283,11 @@ export function unlockAudio() {
  *   tick    ± on reps / weight / sets, adding a set, and each rep the camera counts
  *   ding    rest is over
  *   record  a new personal record
- *   steam / twinkle / phew / boing  Spotr angry / happy / relieved / dizzy
+ *   steam / plop / phew / bonk / love / cheer  Spotr angry / set down / relieved / thrown / held / victory lap
+ *   go / ease / pips  cardio interval cues
  * Every other call site stays silent (kept so a sound can be brought back in one place).
  */
-const AUDIBLE: Partial<Record<Sfx, Sfx>> = { tick: 'tick', stepUp: 'tick', stepDown: 'tick', add: 'tick', chime: 'chime', fanfare: 'fanfare', steam: 'steam', twinkle: 'twinkle', love: 'love', phew: 'phew', boing: 'boing' };
+const AUDIBLE: Partial<Record<Sfx, Sfx>> = { tick: 'tick', stepUp: 'tick', stepDown: 'tick', add: 'tick', chime: 'chime', fanfare: 'fanfare', steam: 'steam', twinkle: 'twinkle', love: 'love', phew: 'phew', boing: 'boing', bonk: 'bonk', plop: 'plop', cheer: 'cheer', go: 'go', ease: 'ease', pip1: 'pip1', pip2: 'pip2', pip3: 'pip3' };
 
 export function play(s: Sfx, opts: { force?: boolean } = {}) {
   const real = AUDIBLE[s];
@@ -270,7 +299,7 @@ export function play(s: Sfx, opts: { force?: boolean } = {}) {
     const src = ctx.createBufferSource();
     src.buffer = buffers.get(real)!;
     const g = ctx.createGain();
-    g.gain.value = real === 'tick' ? 0.6 : real === 'steam' || real === 'twinkle' || real === 'love' || real === 'phew' || real === 'boing' ? 0.7 : 0.9;
+    g.gain.value = real === 'tick' ? 0.6 : ['steam', 'twinkle', 'love', 'phew', 'boing', 'bonk', 'plop', 'cheer'].includes(real) ? 0.7 : 0.9;
     src.connect(g).connect(ctx.destination);
     src.start();
   } catch {}

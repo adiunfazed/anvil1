@@ -21,6 +21,17 @@ If you return files as a ZIP, please make it easy to apply:
 
 ## Changes
 
+ANVIL 6.27.0 update:
+- Every bottom sheet (ui/kit.tsx Sheet) can be pulled down to close: it follows the finger from the grab bar, header, or content scrolled to the top; past a quarter of its height or a quick flick it closes, otherwise it springs back.
+- After the last set, a new step offers Cardio or Cool down as two cards with when-and-why advice (goal-aware "Fits your goal" tag). Cardio is simple: pick an activity (Walk, Run, Cycle, Row, Other), pick a time (no limit, 10, 15, 20 or 30 min), Start; one big clock with Pause and Done, a chime at the goal. Cardio always ends in the cool-down, so workouts are still saved the same way. Cardio is logged per account on the device (store/cardio.ts) and shown on the summary.
+- Cool-down: tap a move to skip it (live total, at least two moves kept) and +15 s on the current stretch while holding.
+- Per-exercise PR reset from the live exercise menu and the template editor menu. Synced in settings as prResets (exercise id -> time); records only count sets done after it, history is untouched, the first set after a reset is a baseline (no rank farming). Firestore rules unchanged.
+- Superset fix: rounds in any order. After a set, go to the group member that hasn't done this round; rest only when the round is complete; rest label names the next round's first exercise. Tests added.
+- Spotr: throwing him flies him into the edge with a squash, a woody bonk and dizzy spirals (no stars, no happy face); a gentle drop is a soft landing; no star ring on happy; trembling when shaken, growl+hiss sound. New full-screen victory lap (ui/VictoryLap.tsx) on a live PR and a finished workout, skipped with reduced motion. New sounds: bonk, plop, cheer, and cardio go/ease cues. "Meet Spotr" guide in You settings.
+- Your climb: XP pace card (XP this week, weeks to next rank at your recent pace) and a Recent XP feed grouped by day.
+- Yoga: 10 new asanas (Pranamasana, Hasta Uttanasana, Malasana, Virabhadrasana III, Ashwa Sanchalanasana, Phalakasana, Makarasana, Pawanmuktasana, Ananda Balasana, Viparita Karani) with 6 new diagrams, 5 new ready-made sessions, a searchable Single poses library where any pose can be held with a chosen timer (15 s to 5 min), +15 s during holds, search in Add poses, and "Hold every pose" in the template editor.
+- Version 6.27.0. The open-source licences screen is unchanged: it is a static attribution list required by the packages' licences and sends no data.
+
 ANVIL 6.23.0 update:
 - Fixed workout sharing from native builds: share links resolve to the public ANVIL website origin instead of Capacitor localhost. Android APK builds inject the public origin from the existing Firebase auth-domain secret.
 - Kept the existing validated, compressed workout payload in the URL fragment; recipients get a preview sheet and can add the workout to their own templates.

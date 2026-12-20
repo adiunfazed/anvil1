@@ -106,7 +106,7 @@ function StandaloneCoolDown({ workoutId, basedOn, close }: { workoutId: string |
   const focusId = workoutId ?? basedOn;
   const w = useStore((s) => (focusId ? s.workouts.find((x) => x.id === focusId && !x.deleted) ?? null : null));
   const worked = useMemo(() => doneFocus(w), [w]);
-  const [run, setRun] = useState<{ mode: CooldownMode; hold: HoldOption; n: number } | null>(null);
+  const [run, setRun] = useState<{ mode: CooldownMode; hold: HoldOption; skip: string[]; n: number } | null>(null);
   const [result, setResult] = useState<{ held: number; counted: boolean; xp: boolean } | null>(null);
   const stretches = useStretches();
   const [stop, setStop] = useState<{ held: number; planned: number; resume: () => void } | null>(null);
@@ -120,10 +120,10 @@ function StandaloneCoolDown({ workoutId, basedOn, close }: { workoutId: string |
     setResult({ held, counted: ok, xp });
   };
   if (result) return <CoolDownDone result={result} onDone={close} onAgain={() => (setResult(null), setRun(null))} />;
-  if (!run) return <CoolDownPick subtitle={w ? (workoutId ? `After ${w.name}` : `Rest day · loosens up after ${w.name}`) : 'Full-body stretching'} worked={worked} onBack={close} onStart={(mode, hold) => setRun({ mode, hold, n: 1 })} />;
+  if (!run) return <CoolDownPick subtitle={w ? (workoutId ? `After ${w.name}` : `Rest day · loosens up after ${w.name}`) : 'Full-body stretching'} worked={worked} onBack={close} onStart={(mode, hold, skip) => setRun({ mode, hold, skip, n: 1 })} />;
   return (
     <>
-      <GuidedRun key={run.n} kind="cooldown" steps={buildCooldown(run.mode, worked, run.hold, loadSqueeze())} initialHold={run.hold} exitLabel="Stop cool-down" onExit={(held, planned, resume) => setStop({ held, planned, resume })} onComplete={finish} />
+      <GuidedRun key={run.n} kind="cooldown" steps={buildCooldown(run.mode, worked, run.hold, loadSqueeze()).filter((x) => !run.skip.includes(x.stretch.id))} initialHold={run.hold} exitLabel="Stop cool-down" onExit={(held, planned, resume) => setStop({ held, planned, resume })} onComplete={finish} />
       <Confirm
         open={!!stop}
         onOpenChange={(v) => {
@@ -171,7 +171,7 @@ function CoolDownDone({ result, onDone, onAgain }: { result: { held: number; cou
 
 // ---------- choose quick or full, and the hold ----------
 
-function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel = 'Back' }: { subtitle: string; worked: Focus; onBack: () => void; onStart: (mode: CooldownMode, hold: HoldOption) => void; footerNote?: string; backLabel?: string }) {
+function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel = 'Back' }: { subtitle: string; worked: Focus; onBack: () => void; onStart: (mode: CooldownMode, hold: HoldOption, skip: string[]) => void; footerNote?: string; backLabel?: string }) {
   const stretches = useStretches();
   const today = dayKey(Date.now());
   const xpLeft = !stretches.some((e) => e.date === today);
@@ -179,14 +179,22 @@ function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel
   const [hold, setHoldRaw] = useState<HoldOption>(loadHold);
   const setHold = (v: HoldOption) => (setHoldRaw(v), saveHold(v));
   const squeeze = loadSqueeze();
+  const [skip, setSkip] = useState<string[]>([]);
   const quick = buildCooldown('quick', worked, hold, squeeze);
   const full = buildCooldown('full', worked, hold, squeeze);
-  const steps = mode === 'quick' ? quick : full;
-  const list = steps.filter((x, i) => i === 0 || steps[i - 1].stretch.id !== x.stretch.id);
+  const all = mode === 'quick' ? quick : full;
+  const list = all.filter((x, i) => i === 0 || all[i - 1].stretch.id !== x.stretch.id);
+  const steps = all.filter((x) => !skip.includes(x.stretch.id));
+  const kept = list.length - list.filter((x) => skip.includes(x.stretch.id)).length;
+  const toggle = (id: string) => {
+    if (!skip.includes(id) && kept <= 2) return toast('Keep at least two moves');
+    play(skip.includes(id) ? 'add' : 'remove');
+    setSkip((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
+  };
   const trained = Object.keys(worked.score).length > 0;
   const opt = (m: CooldownMode, title: string, sub: string, secs: number, n: number) => (
     <button
-      onClick={() => (play('select'), setMode(m))}
+      onClick={() => (play('select'), setMode(m), setSkip([]))}
       aria-pressed={mode === m}
       className={cx('btn flex-1 min-w-0 p-3.5 rounded-[16px] border text-left flex flex-col justify-start', mode === m ? 'border-accent bg-accent/10' : 'border-rule bg-surface')}
     >
@@ -223,15 +231,29 @@ function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel
         </div>
         <div className="mt-4 text-[13px] font-semibold text-muted mb-2">Hold each stretch</div>
         <HoldChips value={hold} onChange={setHold} />
-        <div className="mt-5 text-[13px] font-semibold text-muted mb-1">In this routine</div>
+        <div className="mt-5 flex items-baseline justify-between mb-1">
+          <span className="text-[13px] font-semibold text-muted">In this routine</span>
+          <span className="text-[12px] text-dim">Tap a move to skip it</span>
+        </div>
         <ol className="divide-y divide-rule">
-          {list.map((st, i) => (
-            <MoveRow key={st.stretch.id} n={i + 1} st={st} after="After your" right={st.stretch.pulse ? `${KEGEL_REPS} × ${st.pulse ?? st.stretch.pulse} s` : `${holdLabel(st.hold)}${st.stretch.sides ? ' each side' : ''}`} />
-          ))}
+          {list.map((st, i) => {
+            const off = skip.includes(st.stretch.id);
+            return (
+              <MoveRow
+                key={st.stretch.id}
+                n={i + 1}
+                st={st}
+                after="After your"
+                off={off}
+                onToggle={() => toggle(st.stretch.id)}
+                right={off ? 'Skipped' : st.stretch.pulse ? `${KEGEL_REPS} × ${st.pulse ?? st.stretch.pulse} s` : `${holdLabel(st.hold)}${st.stretch.sides ? ' each side' : ''}`}
+              />
+            );
+          })}
         </ol>
       </div>
       <div className="shrink-0 border-t border-rule px-4 pt-3 pb-safe">
-        <Button kind="primary" size="lg" className="w-full mb-3" onClick={() => onStart(mode, hold)}>
+        <Button kind="primary" size="lg" className="w-full mb-3" onClick={() => onStart(mode, hold, skip)}>
           <Play size={17} fill="currentColor" /> Start · ~{mins(cooldownSeconds(steps))} min
         </Button>
         {(footerNote || xpLeft) && <p className="text-[12px] text-dim text-center -mt-1 mb-3">{footerNote ?? `+${STRETCH_XP} XP when you finish`}</p>}
@@ -241,19 +263,22 @@ function CoolDownPick({ subtitle, worked, onBack, onStart, footerNote, backLabel
 }
 
 /** One move in a routine list: diagram, name, and what it's for in this session. */
-function MoveRow({ n, st, after, right }: { n: number; st: StretchStep; after: string; right: string }) {
+function MoveRow({ n, st, after, right, off, onToggle }: { n: number; st: StretchStep; after: string; right: string; off?: boolean; onToggle?: () => void }) {
   const m = st.stretch;
   return (
-    <li className="flex items-center gap-3 py-2">
+    <li className={cx('flex items-center gap-3 py-2 transition-opacity', onToggle && 'cursor-pointer', off && 'opacity-45')} onClick={onToggle} role={onToggle ? 'checkbox' : undefined} aria-checked={onToggle ? !off : undefined}>
       <span className="w-5 text-[13px] font-bold text-dim num shrink-0">{n}</span>
       <span className="w-14 h-12 shrink-0 rounded-[10px] bg-sunk flex items-center justify-center overflow-hidden">
         <Figure id={m.id} size={56} decorative />
       </span>
       <span className="flex-1 min-w-0">
-        <span className="block text-[15px] font-semibold text-ink truncate">{m.name}</span>
+        <span className={cx('block text-[15px] font-semibold text-ink leading-tight', onToggle ? 'line-clamp-2' : 'truncate')}>{m.name}</span>
         <span className="block text-[12px] text-dim truncate">{st.for ? `${after} ${st.for}` : m.area}</span>
       </span>
-      <span className="text-[12px] font-semibold num shrink-0 text-muted">{right}</span>
+      <span className={cx('text-[12px] font-semibold num shrink-0', off ? 'text-dim line-through' : 'text-muted')}>{right}</span>
+      {onToggle && (
+        <span className={cx('w-6 h-6 rounded-full border flex items-center justify-center shrink-0', off ? 'border-rule-strong' : 'bg-accent border-accent text-on-accent')}>{!off && <Check size={14} strokeWidth={3} />}</span>
+      )}
     </li>
   );
 }
@@ -450,6 +475,13 @@ function GuidedRun({
                 }}
               />
             )}
+            {kind === 'cooldown' && !m.pulse && holding && (
+              <div className="flex justify-center mt-3">
+                <button onClick={() => (play('add'), t.extend(15_000), force((n) => n + 1))} className="btn h-9 px-4 rounded-full bg-sunk border border-rule text-[13px] font-bold text-ink num">
+                  +15 s on this stretch
+                </button>
+              </div>
+            )}
             {kind === 'cooldown' && !m.pulse && (
               <HoldChips
                 className="mt-3"
@@ -593,7 +625,7 @@ function forWhat(f: Focus): string {
 /** Session stage 3: the cool-down. The session is saved when it's done. */
 export function CoolDownStage({ w, onBack, onFinished }: { w: Workout; onBack: () => void; onFinished: () => void }) {
   const worked = useMemo(() => doneFocus(w), [w.items]);
-  const [run, setRun] = useState<{ mode: CooldownMode; hold: HoldOption; n: number } | null>(null);
+  const [run, setRun] = useState<{ mode: CooldownMode; hold: HoldOption; skip: string[]; n: number } | null>(null);
   const [short, setShort] = useState(false);
   if (short)
     return (
@@ -611,12 +643,12 @@ export function CoolDownStage({ w, onBack, onFinished }: { w: Workout; onBack: (
       </div>
     );
   if (!run)
-    return <CoolDownPick subtitle={`Step 3 of 3 · ${w.name}`} worked={worked} onBack={onBack} backLabel="Back to workout" onStart={(mode, hold) => setRun({ mode, hold, n: 1 })} footerNote="Your workout is saved when the cool-down is done" />;
+    return <CoolDownPick subtitle={`Last step · ${w.name}`} worked={worked} onBack={onBack} backLabel="Back to workout" onStart={(mode, hold, skip) => setRun({ mode, hold, skip, n: 1 })} footerNote="Your workout is saved when the cool-down is done" />;
   return (
     <GuidedRun
       key={run.n}
       kind="cooldown"
-      steps={buildCooldown(run.mode, worked, run.hold, loadSqueeze())}
+      steps={buildCooldown(run.mode, worked, run.hold, loadSqueeze()).filter((x) => !run.skip.includes(x.stretch.id))}
       initialHold={run.hold}
       exitLabel="Back to the cool-down list"
       onExit={() => setRun(null)}
