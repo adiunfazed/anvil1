@@ -6,6 +6,10 @@ Paths are relative to the project root.
 Snapshot: 1-9f59gt
 Size: 258 files, 652,977 tokens (o200k_base).
 
+## Changes in 6.27.1
+- Cardio or cool-down is now either/or: finishing cardio saves the workout straight away (Runner: CardioStage onDone = finishWorkout). Copy updated on the choice screen, the cardio screen ("Last step"), the finish button ("Finish workout") and the under-a-minute confirm.
+- Version 6.27.1 (package.json, src/lib/version.ts) with a What's new entry.
+
 ## Replying with files
 
 If you return files as a ZIP, please make it easy to apply:

@@ -260,7 +260,7 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
       ) : stage === 'after' ? (
         <AfterChoice w={w} onBack={() => setStage(w.id, 'sets')} onCardio={() => setStage(w.id, 'cardio')} onCoolDown={() => setStage(w.id, 'cooldown')} />
       ) : stage === 'cardio' ? (
-        <CardioStage w={w} onBack={() => setStage(w.id, 'after')} onDone={() => setStage(w.id, 'cooldown')} />
+        <CardioStage w={w} onBack={() => setStage(w.id, 'after')} onDone={finishWorkout} />
       ) : stage === 'cooldown' ? (
         <CoolDownStage w={w} onBack={() => setStage(w.id, 'after')} onFinished={finishWorkout} />
       ) : (
@@ -1389,7 +1389,7 @@ function FinishSheet({ open, onOpenChange, w }: { open: boolean; onOpenChange: (
   );
 }
 
-/** Save the session (called when its cool-down is done) and show the summary. */
+/** Save the session (called when its cardio or cool-down is done) and show the summary. */
 export function finishWorkout() {
   const w = getState().active;
   if (!w) return;

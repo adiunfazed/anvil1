@@ -5,7 +5,7 @@
  *   CardioStage  pick what you're doing (a picture), pick how long (or no limit), Start.
  *                Then one big clock with Pause and Done.
  *
- * Cardio always ends in the cool-down, so a session is still saved the same way (store/sessionFlow).
+ * Either choice is the last step: finishing cardio or the cool-down saves the workout (Runner finishWorkout).
  */
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bike, Check, ChevronRight, Footprints, HeartPulse, Pause, Play, Waves, Wind, X, Zap } from 'lucide-react';
@@ -26,14 +26,14 @@ export function AfterChoice({ w, onBack, onCardio, onCoolDown }: { w: Workout; o
       <Header title="Lifting done" sub={w.name} onBack={onBack} backLabel="Back to workout" />
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6">
         <h1 className="display text-[28px] text-ink leading-tight">How do you want to finish?</h1>
-        <p className="text-[15px] text-muted mt-1.5 leading-snug">Both end with your cool-down, and the workout is saved when that's done.</p>
+        <p className="text-[15px] text-muted mt-1.5 leading-snug">Pick one. Your workout is saved when it's done.</p>
 
         <ChoiceCard
           className="mt-5"
           tone="accent"
           icon={<HeartPulse size={22} strokeWidth={2.2} />}
           title="Cardio"
-          meta="10–30 min, then the cool-down"
+          meta="10–30 min at your own pace"
           tag={pick === 'cardio' ? 'Fits your goal' : undefined}
           best={['Fat loss, heart health or stamina is the goal', 'You still have energy left after lifting']}
           why="Lifting first keeps your strength sets fresh. Easy to moderate cardio afterwards adds calories burned and fitness without eating into your muscle gains."
@@ -143,7 +143,7 @@ function CardioPick({ onBack, onStart }: { onBack: () => void; onStart: (p: { ki
   };
   return (
     <>
-      <Header title="Cardio" sub="Then the cool-down" onBack={onBack} backLabel="Back" />
+      <Header title="Cardio" sub="Last step" onBack={onBack} backLabel="Back" />
       <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6">
         <h1 className="display text-[28px] text-ink leading-tight mt-2">What are you doing?</h1>
         <div className="grid grid-cols-5 gap-2 mt-4" role="radiogroup" aria-label="Cardio">
@@ -255,7 +255,7 @@ function CardioRun({ kind, mins, workoutId, onDone }: { kind: string; mins: numb
           <p className="text-[16px] text-muted mt-2">{kind}</p>
         </div>
         <Button kind="primary" size="lg" className="w-full mb-4" onClick={onDone}>
-          Now cool down
+          Finish workout
         </Button>
       </div>
     );
@@ -295,8 +295,8 @@ function CardioRun({ kind, mins, workoutId, onDone }: { kind: string; mins: numb
         open={asking}
         onOpenChange={setAsking}
         title="Less than a minute"
-        body="Cardio under a minute isn't saved. Go to the cool-down anyway?"
-        confirm="Go to cool-down"
+        body="Cardio under a minute isn't saved. Finish the workout anyway?"
+        confirm="Finish workout"
         cancel="Keep going"
         onConfirm={onDone}
       />

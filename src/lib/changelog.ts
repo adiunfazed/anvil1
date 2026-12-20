@@ -9,6 +9,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.27.1',
+    points: [
+      { title: 'Cardio or cool-down, not both', text: 'After lifting, pick one. Finishing cardio now saves your workout right away, no cool-down needed.' },
+    ],
+  },
+  {
     version: '6.27.0',
     points: [
       { title: 'Pull sheets down to close', text: 'Drag any pop-up window down by its bar (or from the top of its content) to close it.' },
