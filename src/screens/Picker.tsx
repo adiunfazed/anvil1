@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
-import { exercisePool, customExercise, SECTIONS, searchExercises, slug } from '../lib/catalogue';
+import { exercisePool, findByName, SECTIONS, searchExercises, slug } from '../lib/catalogue';
 import { gearAllows } from '../lib/gear';
 import type { Exercise, Section } from '../lib/types';
-import { putExercise, useStore } from '../store/store';
+import { useStore } from '../store/store';
 import { Button, Chip, cx, Sheet } from '../ui/kit';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { setUI } from '../ui/uiState';
+import { ExerciseForm } from './ExerciseForm';
 
 const EQUIP_LABEL: Record<string, string> = { barbell: 'Barbell', dumbbell: 'Dumbbell', machine: 'Machine', cable: 'Cable', bodyweight: 'Bodyweight', kettlebell: 'Kettlebell' };
 
@@ -18,6 +19,7 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
   const [added, setAdded] = useState(0);
   const gear = useStore((s) => s.settings.gear);
   const [anyGear, setAnyGear] = useState(false);
+  const [draft, setDraft] = useState<{ name: string; section: Section } | null>(null);
   useEffect(() => {
     if (open) {
       setAdded(0);
@@ -30,9 +32,8 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
   const fits = useMemo(() => (gear === 'gym' || anyGear ? found : found.filter((e) => gearAllows(e, gear))), [found, gear, anyGear]);
   const hidden = found.length - fits.length;
   const results = fits; // the whole list: every exercise can be found by browsing, not only by search
-  const qn = q.trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  // an exact name or alias match means the exercise exists — never offer to create a duplicate
-  const exact = q.trim() && all.some((e) => e.id === slug(q) || e.aliases.some((a) => a.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === qn));
+  // the same name (singular or plural, any hyphens) or an alias means it exists: never offer a duplicate
+  const exact = q.trim() && (all.some((e) => e.id === slug(q)) || !!findByName(all, q));
   const add = (ex: Exercise) => {
     play('add');
     onAdd(ex);
@@ -77,12 +78,7 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
 
       {q.trim() && !exact && (
         <button
-          onClick={() => {
-            const ex = customExercise(q, (sec === 'All' ? 'Full body' : sec) as Section);
-            putExercise(ex);
-            add(ex);
-            setQ('');
-          }}
+          onClick={() => (play('select'), setDraft({ name: q.trim(), section: (sec === 'All' ? 'Full body' : sec) as Section }))}
           className="btn w-full mt-2 flex items-center gap-3 p-3.5 rounded-[14px] bg-accent/12 text-left"
         >
           <span className="w-10 h-10 rounded-full btn-primary flex items-center justify-center shrink-0">
@@ -90,7 +86,7 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
           </span>
           <span className="flex-1 min-w-0">
             <span className="block text-[15px] font-bold text-ink truncate">Create “{q.trim()}”</span>
-            <span className="block text-[13px] text-muted">New exercise{sec !== 'All' ? ` in ${sec}` : ''}</span>
+            <span className="block text-[13px] text-muted">Choose reps or time, and the equipment</span>
           </span>
         </button>
       )}
@@ -123,6 +119,13 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
         })}
         {results.length === 0 && !q && !hidden && <li className="py-8 text-center text-dim text-[14px]">Nothing in this section yet.</li>}
       </ul>
+      <ExerciseForm
+        open={!!draft}
+        onOpenChange={(v) => !v && setDraft(null)}
+        initial={draft}
+        onSaved={(ex) => (add(ex), setQ(''))}
+        onUseExisting={(ex) => (add(ex), setQ(''))}
+      />
       {hidden > 0 && (
         <button onClick={() => (play('select'), setAnyGear(true))} className="btn w-full mt-2 mb-1 py-3 rounded-[12px] bg-sunk text-[14px] font-semibold text-muted">
           {hidden} more need equipment you don’t have · <span className="text-accent-ink">Show</span>

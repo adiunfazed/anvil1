@@ -65,7 +65,7 @@ export function QuestCard() {
   );
   const label = `Today’s quest: ${q.title}. ${q.done ? 'Done' : unit ? `${q.have} of ${q.target}` : 'Not done yet'}. ${QUEST_XP} XP.`;
   return (
-    <div className={cx('mt-3 rounded-card transition-[box-shadow,border-color] duration-500', q.done ? 'bg-surface border border-rule' : 'quest-glow')}>
+    <div className={cx('mt-3 rounded-card border card-glass transition-opacity duration-500', q.done && 'opacity-80')}>
       {go ? (
         <button onClick={() => (play('select'), go())} aria-label={label} className="btn relative w-full flex items-center gap-3.5 p-4 text-left rounded-card">
           {body}

@@ -40,6 +40,12 @@
   --danger: 255 69 58;
   --glow: 0;
   --seg-on: 99 99 102;
+  --heat-2: 255 150 60;
+  --amb-1: 255 99 36;
+  --amb-2: 140 150 175;
+  /* base helpers the styles use */
+  --hi: 255 255 255;
+  --drop: 0 0 #0000;
   color-scheme: dark;
 }
 
@@ -68,6 +74,10 @@
   --danger: 215 0 21;
   --glow: 0;
   --seg-on: 255 255 255;
+  --heat-2: 255 140 50;
+  --amb-1: 255 140 80;
+  --amb-2: 176 192 222;
+  --drop: 0 1px 2px rgb(0 0 0 / 0.05);
   color-scheme: light;
 }
 
@@ -207,8 +217,9 @@ button:active:not(:disabled),
 }
 /* Buttons: flat. The primary one is solid orange, nothing glows. */
 .btn-primary {
-  background-color: rgb(var(--heat));
+  background: var(--btn-bg, rgb(var(--heat)));
   color: rgb(var(--on-heat));
+  box-shadow: var(--btn-shadow, none);
 }
 
 .fade-in {
@@ -223,11 +234,11 @@ button:active:not(:disabled),
 @keyframes rise {
   from {
     opacity: 0;
-    top: 8px;
+    translate: 0 8px;
   }
   to {
     opacity: 1;
-    top: 0;
+    translate: 0 0;
   }
 }
 /* content entering a screen: fades and rises 8px, once */
@@ -590,24 +601,6 @@ button:active:not(:disabled),
   }
 }
 
-/* ===== Frosted cards (v6.13): cards are a pane of frosted glass, lit faintly from above, with a
-   hairline edge. The page behind is black with a gradient too faint to see, only felt as depth.
-   No colour washes. Light mode keeps clean white cards with the same hairline and top light. */
-:root:not([data-theme='light']) body,
-[data-theme='dark'] body {
-  background: linear-gradient(180deg, #0b0b0c 0%, #050505 38%, #000 100%) fixed;
-}
-[data-theme='dark'] .card-glass,
-:root:not([data-theme='light']) .card-glass {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.085), rgb(255 255 255 / 0.06));
-  border-color: rgb(255 255 255 / 0.085);
-  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.12);
-}
-[data-theme='light'] .card-glass {
-  border-color: rgb(0 0 0 / 0.06);
-  box-shadow: inset 0 0.5px 0 rgb(255 255 255 / 1), 0 1px 2px rgb(0 0 0 / 0.04);
-}
-
 /* runs: the live position pulses; the GPS icon breathes while it searches */
 @keyframes gps-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @keyframes gps-search { 0%, 100% { opacity: 0.45; transform: scale(0.94); } 50% { opacity: 1; transform: scale(1); } }
@@ -655,4 +648,117 @@ button:active:not(:disabled),
 @keyframes spotr-wobble { 0%, 100% { rotate: 0deg } 25% { rotate: -9deg } 75% { rotate: 9deg } }
 @media (prefers-reduced-motion: reduce) {
   [style*='spotr-rage'], [style*='spotr-wobble'] { animation: none !important; }
+}
+
+/* ===== Choice tiles (v6.28): a quiet sunk tile; the chosen one gets an accent ring and tint */
+.pick-tile {
+  background: rgb(var(--sunk));
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition: box-shadow 0.18s ease, background-color 0.18s ease, transform 0.12s ease;
+}
+.pick-tile.is-on {
+  background: rgb(var(--accent) / 0.1);
+  box-shadow: inset 0 0 0 2px rgb(var(--accent));
+}
+.pick-tile:active {
+  transform: scale(0.97);
+}
+
+
+/* ===== Appearance styles (v6.28). A style is a treatment over any theme: it only decides how
+   the page, cards, the rows inside them and the primary button are painted. Everything is a
+   variable on the element that carries data-style, so the studio preview keeps its own look. */
+:root,
+[data-style] {
+  --page-bg: linear-gradient(180deg, rgb(var(--surface) / 0.32), rgb(var(--ground)) 42%) rgb(var(--ground));
+  --card-bg: linear-gradient(180deg, rgb(var(--hi) / 0.05), rgb(var(--hi) / 0) 70%) rgb(var(--surface));
+  --card-edge: rgb(var(--rule) / 0.9);
+  --card-shadow: inset 0 0.5px 0 rgb(var(--hi) / 0.12), var(--drop);
+  --row-bg: rgb(var(--surface-sunk));
+  --row-shadow: none;
+  --btn-bg: rgb(var(--heat));
+  --btn-shadow: none;
+}
+[data-style='minimal'] {
+  --page-bg: rgb(var(--ground));
+  --card-bg: rgb(var(--surface));
+  --card-edge: rgb(var(--rule) / 0.55);
+  --card-shadow: none;
+  --row-bg: rgb(var(--surface-sunk) / 0.85);
+}
+[data-style='bold'] {
+  --page-bg: rgb(var(--ground));
+  --card-bg: rgb(var(--surface));
+  --card-edge: rgb(var(--rule-strong));
+  --card-shadow: 0 3px 0 rgb(var(--rule-strong) / 0.9);
+  --row-bg: rgb(var(--surface-sunk));
+  --row-shadow: inset 0 0 0 1px rgb(var(--rule-strong) / 0.7);
+  --btn-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.22), 0 3px 0 rgb(var(--heat) / 0.35);
+}
+:root body {
+  background: var(--page-bg);
+  background-attachment: fixed;
+}
+.card-glass {
+  background: var(--card-bg) !important;
+  border-color: var(--card-edge) !important;
+  box-shadow: var(--card-shadow);
+}
+.card-glass .bg-sunk,
+.pick-tile:not(.is-on) {
+  background: var(--row-bg) !important;
+  box-shadow: var(--row-shadow);
+}
+/* the studio preview paints its own page */
+.ap-canvas { background: var(--page-bg); color: rgb(var(--ink)); }
+
+/* a short colour cross-fade when the look changes (added for 320 ms by the appearance store) */
+.theme-fade,
+.theme-fade *,
+.theme-fade *::before,
+.theme-fade *::after {
+  transition: background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease, fill 0.28s ease, stroke 0.28s ease, box-shadow 0.28s ease !important;
+}
+
+/* Reduce motion, from the app setting (the phone's own setting is handled where each animation lives) */
+[data-motion='reduce'] *,
+[data-motion='reduce'] *::before,
+[data-motion='reduce'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Appearance Studio. Springy but short: cards press in and settle, the chosen one carries a
+   clean ring in its own colour, the style pill slides, the preview cross-fades. Nothing loops. */
+.ap-theme {
+  box-shadow: inset 0 0 0 1px rgb(var(--rule) / 0.7);
+  transition: box-shadow 0.25s ease, transform 0.45s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.ap-theme:active { transform: scale(0.96); transition-duration: 0.12s; }
+.ap-theme.is-on { box-shadow: inset 0 0 0 2px var(--sw); transform: translateY(-2px); }
+.ap-check { animation: ap-pop 0.42s cubic-bezier(0.34, 1.6, 0.64, 1) both; }
+@keyframes ap-pop { from { transform: scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
+.ap-pill { transition: transform 0.42s cubic-bezier(0.32, 1.25, 0.6, 1); }
+.ap-rail { scroll-snap-type: x mandatory; scroll-padding-inline: 20px; }
+.ap-rail > * { scroll-snap-align: start; }
+.ap-live { transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.ap-live.is-swap { opacity: 0.55; transform: scale(0.985); }
+@media (prefers-reduced-motion: reduce) {
+  .ap-theme, .ap-pill, .ap-live { transition: none; }
+  .ap-check { animation: none; }
+}
+
+/* a press settles back with a small spring (the press itself stays instant) */
+.btn,
+button {
+  transition: scale 0.32s cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+.btn:active:not(:disabled),
+button:active:not(:disabled) {
+  transition-duration: 0.08s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, button { transition: none; }
 }

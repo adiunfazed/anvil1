@@ -1,6 +1,7 @@
 /** Draws a posture diagram from src/lib/poses.ts. Moving exercises animate between their two positions. */
 import { useEffect, useRef, useState } from 'react';
 import { POSES, type Joint, type P2, type Part, type Pose } from '../lib/poses';
+import { reducedMotion } from '../lib/appearance';
 
 const INK = 'rgb(var(--ink))';
 const ACCENT = 'rgb(var(--heat))';
@@ -27,7 +28,7 @@ function useCycle(on: boolean, period = 1600): number {
   const [t, setT] = useState(0);
   const raf = useRef(0);
   useEffect(() => {
-    const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce = reducedMotion();
     if (!on || reduce) {
       setT(0);
       return;

@@ -15,6 +15,9 @@ import { openLayer, resetLayers, back } from '../ui/nav';
 import { play } from '../ui/sound';
 import { setUI } from '../ui/uiState';
 import { EmailSheet } from './EmailSheet';
+import { Rail, ThemeCard } from './Appearance';
+import { saveLook, systemDark, useAppearance } from '../store/appearance';
+import { BASIC, PREMIUM, type ThemeId } from '../lib/appearance';
 
 type Step = 'welcome' | 'name' | 'goal' | 'experience' | 'days' | 'gear' | 'units' | 'body' | 'theme' | 'plan';
 const ORDER: Step[] = ['welcome', 'name', 'goal', 'experience', 'days', 'gear', 'units', 'body', 'theme', 'plan'];
@@ -425,55 +428,36 @@ function Field({ label, children, right }: { label: string; children: React.Reac
 }
 
 /** Each preview card renders in its own theme, whatever the current one is. */
-function ThemeStep({ value, onPick, onDone }: { value: Theme; onPick: (t: Theme) => void; onDone: () => void }) {
+function ThemeStep({ onDone }: { value?: Theme; onPick?: (t: Theme) => void; onDone: () => void }) {
+  const look = useAppearance();
+  const sys = systemDark();
+  // the whole screen is the preview: a tap re-themes it straight away
+  const pick = (id: ThemeId) => id !== look.theme && (play('select'), saveLook({ ...look, theme: id }));
   return (
     <Question
       title="Pick your look"
-      sub="Dark is easier on the eyes in most gyms. You can switch in settings."
+      sub="Change it any time in Settings, Appearance Studio."
       footer={
         <Button kind="primary" size="lg" className="w-full" onClick={onDone}>
           Continue
         </Button>
       }
     >
-      <div className="grid grid-cols-2 gap-3">
-        {(['dark', 'light'] as Theme[]).map((t) => (
-          <ThemePreview key={t} theme={t} selected={value === t} onPick={() => onPick(t)} />
+      <div className="text-[13px] font-semibold text-muted mb-2 px-0.5">Mode</div>
+      <div className="grid grid-cols-3 gap-2">
+        {BASIC.map((id) => (
+          <ThemeCard key={id} id={id} look={look} sys={sys} on={look.theme === id} onPick={() => pick(id)} />
         ))}
       </div>
-    </Question>
-  );
-}
-
-export function ThemePreview({ theme, selected, onPick }: { theme: Theme; selected: boolean; onPick: () => void }) {
-  return (
-    <button
-      data-theme={theme}
-      onClick={() => {
-        play('select');
-        onPick();
-      }}
-      aria-pressed={selected}
-      aria-label={theme === 'dark' ? 'Dark theme' : 'Light theme'}
-      className={cx('btn rounded-[12px] p-3 text-left bg-ground border-2 transition-colors', selected ? 'border-accent' : 'border-rule')}
-    >
-      <div className="rounded-[14px] bg-surface p-2.5">
-        <div className="strong text-[13px] text-ink">Bench Press</div>
-        {[1, 2].map((n) => (
-          <div key={n} className="mt-1.5 flex items-center gap-1.5 rounded-[8px] bg-sunk px-1.5 py-1">
-            <span className="text-[10px] text-dim w-3 num">{n}</span>
-            <span className="text-[11px] text-ink font-semibold num flex-1 whitespace-nowrap">60 kg</span>
-            <span className="text-[11px] text-ink num flex-1">10</span>
-            <span className={cx('w-4 h-4 rounded-[5px] flex items-center justify-center', n === 1 ? 'bg-accent text-on-accent' : 'border border-rule-strong')}>{n === 1 && <Check size={10} strokeWidth={3} />}</span>
+      <div className="text-[13px] font-semibold text-muted mt-5 mb-2 px-0.5">Themes</div>
+      <Rail selected={look.theme}>
+        {PREMIUM.map((id) => (
+          <div key={id} className="w-[132px] shrink-0" data-id={id}>
+            <ThemeCard id={id} look={look} sys={sys} on={look.theme === id} onPick={() => pick(id)} />
           </div>
         ))}
-        <div className="mt-2 h-6 rounded-[8px] btn-primary text-[10px] font-semibold flex items-center justify-center">Finish</div>
-      </div>
-      <div className="mt-2.5 flex items-center justify-between">
-        <span className="text-[15px] font-bold text-ink">{theme === 'dark' ? 'Dark' : 'Light'}</span>
-        <span className={cx('w-5 h-5 rounded-full border-2 flex items-center justify-center', selected ? 'border-accent bg-accent text-on-accent' : 'border-rule-strong')}>{selected && <Check size={12} strokeWidth={3} />}</span>
-      </div>
-    </button>
+      </Rail>
+    </Question>
   );
 }
 

@@ -16,6 +16,7 @@ import { back, layerDepth, useLayer } from './nav';
 import { SpotrFace, type Mood } from './SpotrFace';
 import { cueSpotr, setTourState, tourState } from './spotrLive';
 import { getUI, setUI, useUI } from './uiState';
+import { reducedMotion } from '../lib/appearance';
 
 interface Step {
   /** the data-tour name, or a CSS selector */
@@ -56,7 +57,7 @@ const ROOM = 230; // room the card needs below the control, else it goes above
 const SETTLE = 380; // a scroll into view has settled by then
 const reduced = () => {
   try {
-    return matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return reducedMotion();
   } catch {
     return false;
   }

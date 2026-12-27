@@ -11,6 +11,7 @@ import { MEASURES, type MeasureKey } from '../lib/measures';
 import type { BodyEntry, Exercise, Profile, Settings, Template, Workout } from '../lib/types';
 import { normaliseSchedule } from '../lib/programs';
 import { cleanNum, LIMITS } from '../lib/units';
+import { normaliseAppearance } from '../lib/appearance';
 
 export interface State {
   space: string;
@@ -32,6 +33,7 @@ export const DEFAULT_PLATES_LB = [45, 35, 25, 10, 5, 2.5];
 export function defaultSettings(): Settings {
   return {
     theme: 'dark',
+    appearance: null,
     unit: 'kg',
     sound: true,
     restAlertsOnly: false,
@@ -64,6 +66,7 @@ export function normaliseSettings(raw: any): Settings {
   const sch = raw.schedule ?? {};
   return {
     theme: raw.theme === 'light' ? 'light' : 'dark',
+    appearance: raw.appearance && typeof raw.appearance === 'object' ? normaliseAppearance(raw.appearance, raw.theme === 'light' ? 'light' : 'dark') : null,
     unit: raw.unit === 'lb' ? 'lb' : 'kg',
     sound: raw.sound !== false,
     restAlertsOnly: raw.restAlertsOnly === true,

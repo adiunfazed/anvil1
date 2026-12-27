@@ -27,6 +27,16 @@ service cloud.firestore {
       return request.time.toMillis() + 86400000;
     }
     // Every synced doc carries updatedAt (newest wins) and may be a tombstone (deleted: true).
+    // the Appearance Studio choice: absent, or exactly these three fields with known values
+    function validLook(a) {
+      return a == null
+        || (a is map
+            && a.keys().hasOnly(['theme', 'style', 'reduceMotion'])
+            && a.get('theme', '') in ['system', 'light', 'dark', 'arctic', 'sandstone', 'crimson', 'cyber', 'emerald']
+            && a.get('style', '') in ['classy', 'bold', 'minimal']
+            && a.get('reduceMotion', false) is bool);
+    }
+
     function stamped(d) {
       return num(d.get('updatedAt', null), 0, soon())
         && (d.get('deleted', false) is bool);
@@ -121,7 +131,8 @@ service cloud.firestore {
         allow write: if own(uid) && doc == 'main'
           && stamped(request.resource.data)
           && request.resource.data.get('unit', null) in ['kg', 'lb']
-          && request.resource.data.get('theme', null) in ['dark', 'light'];
+          && request.resource.data.get('theme', null) in ['dark', 'light']
+          && validLook(request.resource.data.get('appearance', null));
       }
 
       // records and ranks: never client-writable

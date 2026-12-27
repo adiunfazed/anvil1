@@ -6,9 +6,30 @@ Paths are relative to the project root.
 Snapshot: 1-9f59gt
 Size: 258 files, 652,977 tokens (o200k_base).
 
-## Changes in 6.27.1
-- Cardio or cool-down is now either/or: finishing cardio saves the workout straight away (Runner: CardioStage onDone = finishWorkout). Copy updated on the choice screen, the cardio screen ("Last step"), the finish button ("Finish workout") and the under-a-minute confirm.
-- Version 6.27.1 (package.json, src/lib/version.ts) with a What's new entry.
+## Changes in 6.29.0
+- Train tab: the quest card uses the normal card surface, no glow. The feature cards (Run on Android, Yoga, Stretch, Detail work, Hands-free) are unchanged.
+- You tab: Equipment, sessions, sets per muscle, default rest and bar/plates moved into a "Training" sheet; App tour and Meet Spotr into a "Help" sheet; "Back up body data" moved to Your data. Nothing removed.
+- Weekly recap: Share button renders a branded card (ui/recapCard.ts) and opens the share sheet.
+- Reminders: usualTrainingTime() (lib/remindPlan.ts) suggests a time 15 min before your median start over the last 8 weeks (4+ sessions).
+- Appearance sync: settings.appearance { theme, style, reduceMotion } saved with the account and adopted on other devices; firestore.rules validLook() checks it (rules tests added in rules-test/test.mjs, run them with the emulator before deploying the rules).
+- Onboarding "Pick your look" uses the live Mode and Theme cards and re-themes the screen as you tap.
+- Duplicates: nameKey()/findByName() (lib/catalogue.ts) match singular/plural/hyphens/aliases in search and in the new-exercise form ("Use it").
+- Unknown custom exercises: the form asks Spotr (existing coach endpoint) once the name settles; the answer is accepted only if section/equipment/muscles are known values (parseExerciseInfo).
+- Motion: tab entrance uses transform; presses settle with a small spring. Reduced motion respected.
+- Version 6.29.0 with a What's new entry; tests added.
+
+## Changes in 6.28.0
+- Appearance Studio (You → Settings): Light, Dark, System and five themes (Arctic, Sandstone, Crimson, Cyber, Emerald), each with three styles (Classy, Bold, Minimal), plus Reduce motion. Live, isolated preview pinned on top; Apply / Cancel / Reset. Retired trial themes and styles (Obsidian, Inferno, Royal, Titanium, Aurora; Glow, Glass, Gradient) map to their nearest survivor if saved.
+- Themes are semantic tokens in src/lib/appearance.ts mapped onto the existing CSS variables; styles are CSS variables in index.css; store/appearance.ts applies them to <html> and saves them on the device (anvil:appearance, anvil:look). index.html applies the saved look before first paint. The synced settings.theme still holds light/dark (Firestore rules unchanged).
+- The old Look (Dark/Light) switch in Settings is replaced by the Appearance Studio row.
+- Timed sets: starting a hold clears the running rest timer (only one clock); the button shows a stop ✕ while holding.
+- Custom exercises: new ExerciseForm asks only Reps or Time; muscles, section and equipment (incl. bodyweight) are detected from the name against the catalogue, with an optional equipment override. Custom exercises can be edited from their info sheet and the live exercise menu; any live exercise can switch reps/time before its first set.
+- Reduced-motion checks use reducedMotion() (phone setting or the app switch).
+- Version 6.28.0, What's new entry, tests for themes (contrast on every theme) and exercise detection.
+
+```
+deleted: postcss-radius.cjs
+```
 
 ## Replying with files
 
@@ -24,6 +45,8 @@ If you return files as a ZIP, please make it easy to apply:
    Changes section below.
 
 ## Changes
+
+ANVIL 6.28.0 update: see "Changes in 6.28.0" above.
 
 ANVIL 6.27.0 update:
 - Every bottom sheet (ui/kit.tsx Sheet) can be pulled down to close: it follows the finger from the grab bar, header, or content scrolled to the top; past a quarter of its height or a quick flick it closes, otherwise it springs back.

@@ -9,6 +9,25 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.29.0',
+    points: [
+      { title: 'Tidier settings', text: 'Training preferences and Help each live behind one row. Body backup moved to Your data.' },
+      { title: 'Share your week', text: 'The Sunday recap now has a Share button that makes a clean ANVIL card of your week.' },
+      { title: 'Reminders that know you', text: 'Training reminders suggest a time from when you usually start, a little before it.' },
+      { title: 'Your look, everywhere', text: 'Your Appearance Studio choice is saved to your account, so a new phone starts with it. Pick your look in setup, too.' },
+      { title: 'No more duplicates', text: 'Typing an exercise you already have, singular or plural, finds it instead of making a copy. Spotr fills in exercises the library doesn’t know.' },
+    ],
+  },
+  {
+    version: '6.28.0',
+    points: [
+      { title: 'Appearance Studio', text: 'You → Settings → Appearance Studio. Light, Dark or System, plus five themes: Arctic, Sandstone, Crimson, Cyber and Emerald. Pick Classy, Bold or Minimal and see it live before you apply.' },
+      { title: 'Timed sets fixed', text: 'Starting a hold now stops the rest timer, so only one clock runs. Tap the ✕ to stop a hold.' },
+      { title: 'Smarter custom exercises', text: 'Just choose reps or time. ANVIL works out the muscles and equipment from the name, bodyweight included.' },
+      { title: 'Reps or time, any exercise', text: 'Switch how an exercise is counted from its menu in a workout, before the first set.' },
+    ],
+  },
+  {
     version: '6.27.1',
     points: [
       { title: 'Cardio or cool-down, not both', text: 'After lifting, pick one. Finishing cardio now saves your workout right away, no cool-down needed.' },

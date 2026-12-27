@@ -13,6 +13,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import def from './freddy.json';
+import { reducedMotion } from '../lib/appearance';
 
 type Eye = { width: number; height: number; x: number; y: number; angle: number };
 type Expr = { head: { x: number; y: number; z: number }; eyes: { left: Eye; right: Eye; spacing: number }; motion: { eyes: string; body: string }; colors?: { body?: string; eyes?: string } };
@@ -155,7 +156,7 @@ const subscribe = (s: Sub) => {
 
 const reduced = () => {
   try {
-    return matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return reducedMotion();
   } catch {
     return false;
   }

@@ -1,3 +1,4 @@
+import type { Appearance } from './appearance';
 // Core data shapes. Every weight in storage is KILOGRAMS. Units only change display/input.
 
 export type Unit = 'kg' | 'lb';
@@ -133,6 +134,8 @@ export interface Profile {
 
 export interface Settings {
   theme: Theme;
+  /** the Appearance Studio choice, synced so a new device starts with your look; null = never chosen */
+  appearance: Appearance | null;
   unit: Unit;
   sound: boolean;
   restAlertsOnly: boolean;

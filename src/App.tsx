@@ -41,20 +41,23 @@ import { SharedWorkoutSheet } from './screens/SharedWorkout';
 import { useShortcuts } from './ui/shortcuts';
 import { Tour } from './ui/Tour';
 import { StepsSheet } from './screens/Steps';
+import { adoptLook, followBase, startAppearance } from './store/appearance';
 
 export function App() {
   const theme = useStore((s) => s.settings.theme);
   const onboarded = useStore((s) => s.profile.onboarded);
   const space = useStore((s) => s.space);
 
+  // the look itself lives in store/appearance; a later change to the synced light/dark setting
+  // (onboarding, another device) moves the basic themes; the first value never overrides the saved look
+  const firstTheme = useRef(true);
+  const look = useStore((s) => s.settings.appearance);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem('anvil:theme', theme);
-    } catch {}
-    const g = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim();
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', `rgb(${g.split(' ').join(',')})`);
-  }, [theme]);
+    startAppearance();
+    if (look) adoptLook(look); // the account has a look: it wins
+    else if (firstTheme.current) firstTheme.current = false;
+    else followBase(theme); // older accounts: only light/dark is synced
+  }, [theme, look]);
 
   useEffect(() => {
     const u = () => unlockAudio();

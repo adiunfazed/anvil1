@@ -496,6 +496,24 @@ export function searchExercises(list: Exercise[], query: string, section: string
 }
 
 /** Make a custom exercise from a typed name. Same name as a catalogue entry → returns that entry. */
+/** A name reduced to its words, singular: "Diamond Push-ups" and "diamond push up" read the same. */
+export function nameKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(' ')
+    .map((w) => (w.length >= 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w))
+    .join(' ');
+}
+
+/** The exercise already in the pool under this name or one of its aliases, if there is one. */
+export function findByName(pool: Exercise[], name: string): Exercise | null {
+  const k = nameKey(name);
+  if (!k) return null;
+  return pool.find((e) => nameKey(e.name) === k || e.aliases.some((a) => nameKey(a) === k)) ?? null;
+}
+
 export function customExercise(name: string, section: Section = 'Full body', equipment: Equipment = 'barbell', mode: Mode = 'reps'): Exercise {
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 60);
   const id = slug(clean);

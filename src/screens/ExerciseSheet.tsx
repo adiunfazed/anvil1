@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { guideUrl, hasGuide } from '../lib/guides';
-import { Trophy } from 'lucide-react';
+import { Pencil, Trophy } from 'lucide-react';
+import { ExerciseForm } from './ExerciseForm';
 import { bestSet, exerciseSessions, itemVolume } from '../lib/history';
 import { buildRecords, epley, type Dim } from '../lib/records';
 import { fmtVolume, fmtWeight } from '../lib/units';
 import { lookupExercise, useStore } from '../store/store';
 import { Card, H2, Label, Lift, Segmented, Sheet } from '../ui/kit';
+import { play } from '../ui/sound';
 import { LineChart, type Pt } from '../ui/Chart';
 import { setUI, useUI } from '../ui/uiState';
 import { Figure } from '../ui/Figure';
@@ -16,6 +18,7 @@ const DIM_LABEL: Record<Dim, string> = { loaded: 'Heaviest (est. 1RM)', bw: 'Mos
 
 export function ExerciseSheet() {
   const id = useUI((u) => u.exerciseId);
+  const [editing, setEditing] = useState(false);
   const ex = id ? lookupExercise(id) : undefined;
   const workouts = useStore((s) => s.workouts);
   const unit = useStore((s) => s.settings.unit);
@@ -46,11 +49,19 @@ export function ExerciseSheet() {
   return (
     <Sheet open={!!id} onOpenChange={(v) => !v && setUI({ exerciseId: null })} title={name} tall>
       {ex && (
-        <div className="text-[15px] text-muted -mt-1">
-          {ex.muscles.join(', ')}. {EQUIP[ex.equipment]}
-          {isTime ? ', timed' : ''}
+        <div className="flex items-start gap-3 -mt-1">
+          <div className="flex-1 text-[15px] text-muted">
+            {ex.muscles.join(', ')}. {EQUIP[ex.equipment]}
+            {isTime ? ', timed' : ''}
+          </div>
+          {ex.custom && (
+            <button onClick={() => (play('select'), setEditing(true))} className="btn h-9 px-3.5 rounded-full bg-sunk text-[13px] font-semibold text-ink inline-flex items-center gap-1.5 shrink-0">
+              <Pencil size={14} strokeWidth={2.4} /> Edit
+            </button>
+          )}
         </div>
       )}
+      {ex?.custom && <ExerciseForm open={editing} onOpenChange={setEditing} initial={ex} />}
       {ex && hasGuide(ex.id) && <GuideVideo id={ex.id} name={ex.name} />}
       {ex && !hasGuide(ex.id) && POSES[ex.id] && (
         <div className="mt-4 rounded-[16px] bg-sunk flex justify-center pt-2 px-2">

@@ -6,8 +6,9 @@ import { fmtWeight } from '../lib/units';
 import { useStore } from '../store/store';
 import { RANK_COLOR, RankEmblem } from './ranks';
 import { haptic, play } from './sound';
+import { reducedMotion } from '../lib/appearance';
 
-const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => reducedMotion();
 
 /** Counts a number up once on mount (instant under reduced motion). */
 function useCount(to: number, ms = 700) {

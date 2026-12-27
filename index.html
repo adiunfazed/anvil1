@@ -9,8 +9,21 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>ANVIL</title>
     <script>
-      // Apply saved theme before first paint so there is no flash.
-      try { var t = localStorage.getItem('anvil:theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+      // Apply the saved look before first paint so there is no flash (see store/appearance.ts).
+      try {
+        var h = document.documentElement, L = JSON.parse(localStorage.getItem('anvil:look') || 'null');
+        if (L && L.vars && L.attrs) {
+          var sys = JSON.parse(localStorage.getItem('anvil:appearance') || '{}').theme === 'system';
+          if (sys && (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') !== L.base) L = null;
+        }
+        if (L && L.vars && L.attrs) {
+          for (var k in L.vars) h.style.setProperty(k, L.vars[k]);
+          for (var a in L.attrs) h.setAttribute(a, L.attrs[a]);
+        } else {
+          var t = localStorage.getItem('anvil:theme');
+          if (t) h.dataset.theme = t;
+        }
+      } catch (e) {}
     </script>
   </head>
   <body>

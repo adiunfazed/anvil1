@@ -9,7 +9,10 @@ import { fmtVolume, fmtWeight } from '../lib/units';
 import { weekStreak } from '../lib/history';
 import { getState, subscribe, useStore } from '../store/store';
 import { nativeScheduleRecap } from '../store/native';
-import { Button, Sheet } from './kit';
+import { Button, Sheet, toast } from './kit';
+import { drawRecapCard } from './recapCard';
+import { shareImage } from './shareCard';
+import { Share2 } from 'lucide-react';
 import { play } from './sound';
 import { whatsNewDue } from './WhatsNew';
 
@@ -49,6 +52,19 @@ export function Recap() {
   const end = new Date(start + 6 * 864e5);
   const range = `${new Date(start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
   const streak = weekStreak(ws, target, start + 6 * 864e5);
+  const [sharing, setSharing] = useState(false);
+  const share = async () => {
+    play('select');
+    setSharing(true);
+    try {
+      const blob = await drawRecapCard(r, { unit, target, streak, name: getState().profile.name, range });
+      const res = await shareImage(blob, `anvil-week-${new Date(start).toISOString().slice(0, 10)}.png`, 'My week on ANVIL');
+      if (res === 'saved') toast('Image saved');
+    } catch {
+      toast('Couldn’t make the image. Try again.');
+    }
+    setSharing(false);
+  };
   const tile = (big: React.ReactNode, small: React.ReactNode) => (
     <div className="rounded-[16px] bg-sunk p-3.5">
       <div className="display-num text-[26px] leading-none text-ink num">{big}</div>
@@ -62,9 +78,14 @@ export function Recap() {
       onOpenChange={(v) => !v && close()}
       title="Your week"
       footer={
-        <Button kind="primary" size="lg" className="w-full" onClick={() => (play('select'), close())}>
-          Nice
-        </Button>
+        <div className="flex gap-2">
+          <Button size="lg" className="flex-1" disabled={sharing} onClick={share}>
+            <Share2 size={18} /> Share
+          </Button>
+          <Button kind="primary" size="lg" className="flex-1" onClick={() => (play('select'), close())}>
+            Nice
+          </Button>
+        </div>
       }
     >
       <p className="text-[13px] font-semibold text-muted -mt-2 mb-3 num">{range}</p>

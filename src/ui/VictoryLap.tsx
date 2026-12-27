@@ -7,6 +7,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { SpotrFace } from './SpotrFace';
 import { play } from './sound';
+import { reducedMotion } from '../lib/appearance';
 
 let running = false;
 let lastAt = 0;
@@ -22,7 +23,7 @@ export function startLap() {
   const now = Date.now();
   if (running || now - lastAt < GAP) return;
   try {
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion()) return;
   } catch {}
   lastAt = now;
   running = true;

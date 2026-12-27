@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowLeftRight, Check, ChevronDown, ChevronUp, Delete, Flame, Link2, Minus, MoreVertical, Play, Plus, Search, StickyNote, Timer, Trash2, TrendingUp, Trophy, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeftRight, Check, ChevronDown, ChevronUp, Delete, Flame, Hourglass, Link2, Minus, MoreVertical, Pencil, Play, Plus, Repeat, Search, StickyNote, Timer, Trash2, TrendingUp, Trophy, X } from 'lucide-react';
 import { lastItem, sessionsInWeek, suggestProgression } from '../lib/history';
 import { buildRecords, dimOf, headline, scoreOf, type PREvent } from '../lib/records';
 import { blankSet, dropNext, dropWeight, itemFromExercise, moveItem, plateMath, smartRest, startWorkout, supersetNext, supersetRoundStart, warmups } from '../lib/session';
@@ -27,6 +27,7 @@ import { AfterChoice, CardioStage } from './Cardio';
 import { ResetPRRow } from './PRReset';
 import { CoolDownStage, WarmUpStage } from './CoolDown';
 import { MenuRow } from './Workouts';
+import { ExerciseForm } from './ExerciseForm';
 
 
 // ---------- active-session mutations (all go through setActive → localStorage synchronously) ----------
@@ -435,6 +436,7 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
   const [plates, setPlates] = useState<number | null>(null);
   const [swap, setSwap] = useState(false);
   const [timing, setTiming] = useState<string | null>(null); // a timed set being counted down
+  const [editEx, setEditEx] = useState(false);
   const rest = useRest();
   const done = it.sets.filter((s) => s.done).length;
   const working = it.sets.filter((s) => !s.warmup);
@@ -582,13 +584,13 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
                   </span>
                 </StepField>
                 <button
-                  onClick={() => (timed ? (play('select'), setTiming(timing === s.uid ? null : s.uid)) : onTick(s))}
-                  aria-label={s.done ? `Undo set ${n}` : timed ? `Start ${s.reps} second timer for set ${n}` : `Log set ${n}`}
+                  onClick={() => (timed ? (play('select'), timing !== s.uid && clearRest(), setTiming(timing === s.uid ? null : s.uid)) : onTick(s))}
+                  aria-label={s.done ? `Undo set ${n}` : timed && timing === s.uid ? `Stop the timer for set ${n}` : timed ? `Start ${s.reps} second timer for set ${n}` : `Log set ${n}`}
                   aria-pressed={s.done}
-                  className={cx('btn h-11 rounded-[12px] flex items-center justify-center', live ? 'bg-gold text-on-gold' : s.done ? 'btn-primary' : timed && timing, s.done && justTicked === s.uid && 'tick-on' === s.uid ? 'bg-accent/15 text-accent-ink' : 'border border-rule-strong text-dim')}
+                  className={cx('btn h-11 rounded-[12px] flex items-center justify-center', live ? 'bg-gold text-on-gold' : s.done ? 'btn-primary' : timing === s.uid ? 'bg-accent/15 text-accent-ink shadow-[inset_0_0_0_2px_rgb(var(--accent))]' : 'border border-rule-strong text-dim')}
                 >
-                  <span key={String(s.done) + String(!!live)} className={s.done ? 'pop' : ''}>
-                    {live ? <Trophy size={18} strokeWidth={2.4} /> : timed ? <Play size={17} fill="currentColor" className="translate-x-px" /> : <Check size={19} strokeWidth={3} />}
+                  <span key={String(s.done) + String(!!live)} className={s.done && justTicked === s.uid ? 'pop' : ''}>
+                    {live ? <Trophy size={18} strokeWidth={2.4} /> : timed && timing === s.uid ? <X size={18} strokeWidth={2.8} /> : timed ? <Play size={17} fill="currentColor" className="translate-x-px" /> : <Check size={19} strokeWidth={3} />}
                   </span>
                 </button>
               </div>
@@ -681,6 +683,22 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
             onClick={() => (back(), done ? toast('Sets are already logged for this exercise. Add the new one instead.') : setSwap(true))}
           />
           <MenuRow icon={<Timer size={18} />} label="Rest time" detail={fmtSecs(it.rest)} onClick={() => (back(), setRestSheet(true))} />
+          <MenuRow
+            icon={isTime ? <Repeat size={18} /> : <Hourglass size={18} />}
+            label={isTime ? 'Count reps instead' : 'Count time instead'}
+            detail={done ? 'Only before the first set is logged' : isTime ? 'Log reps for each set' : 'Each set becomes a hold with a timer'}
+            onClick={() => {
+              back();
+              if (done) return toast('Sets are already logged. Change it before the first set.');
+              play('select');
+              mutate((x) => {
+                const i = x.items.find((y) => y.uid === it.uid)!;
+                i.mode = isTime ? 'reps' : 'time';
+                for (const st of i.sets) if (!st.done) st.reps = isTime ? 10 : 30;
+              });
+            }}
+          />
+          {ex?.custom && <MenuRow icon={<Pencil size={18} />} label="Edit exercise" detail="Name, reps or time, equipment" onClick={() => (back(), setEditEx(true))} />}
           <MenuRow icon={<StickyNote size={18} />} label={it.note ? 'Edit note' : 'Add note'} onClick={() => (back(), setNote(true))} />
           <ResetPRRow exerciseId={it.exerciseId} name={it.name} onDone={back} />
           {idx < w.items.length - 1 && (!it.group || w.items[idx + 1].group !== it.group) && (
@@ -731,6 +749,7 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
       </Sheet>
 
       <SetMenu open={!!setMenuFor} onOpenChange={(v) => !v && setSetMenuFor(null)} it={it} setUid={setMenuFor} unit={unit} canDrop={canDrop} />
+      {ex?.custom && <ExerciseForm open={editEx} onOpenChange={setEditEx} initial={ex} />}
       <RestSheet open={restSheet} onOpenChange={setRestSheet} value={it.rest} onPick={(r) => (mutate((x) => (x.items.find((y) => y.uid === it.uid)!.rest = r)), back())} />
       <NoteSheet open={note} onOpenChange={setNote} value={it.note} onSave={(n) => (mutate((x) => (x.items.find((y) => y.uid === it.uid)!.note = n)), back())} />
       <PlateSheet open={plates !== null} onOpenChange={(v) => !v && setPlates(null)} kg={plates ?? 0} unit={unit} />
@@ -818,6 +837,10 @@ function SetTimer({ seconds, onDone, onCancel }: { seconds: number; onDone: (sec
   const left = Math.max(0, seconds * 1000 - t);
   const fired = useRef(false);
   const lastBeat = useRef<number | null>(null);
+  // one clock at a time: starting a hold ends the rest that was running before it
+  useEffect(() => {
+    if (getRest()) clearRest();
+  }, []);
   useEffect(() => {
     if (paused !== null) return;
     // a tick for the get-set count and the last 3 seconds

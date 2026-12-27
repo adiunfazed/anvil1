@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { APK_URL, canOfferApk, isNative, openExternal } from '../store/native';
 import { WidgetGallery } from '../ui/WidgetGallery';
 import { exactAlarmsAllowed, getAlarmPrefs, pickSong, previewSound, setAlarmPrefs, stopPreview, TONES, useAlarmPrefs } from '../store/alarms';
-import { Camera, Check, ChevronRight, Cloud, CloudOff, Crown, Download, LogOut, Music, Pencil, Play as PlayIcon, Plus, ShieldCheck, Smartphone, Square, Upload } from 'lucide-react';
+import { Camera, Check, ChevronRight, Palette, Sparkles, Cloud, CloudOff, Crown, Download, LogOut, Music, Pencil, Play as PlayIcon, Plus, ShieldCheck, Smartphone, Square, Upload } from 'lucide-react';
 import { EXPERIENCE, GOALS, setsTargetFor } from '../lib/advice';
 import type { Goal, Experience, Unit } from '../lib/types';
 import { fmtBody, fromDisplay, LB_PER_KG, toDisplay, trim } from '../lib/units';
@@ -25,6 +25,9 @@ import { GEAR_ICON } from './Onboarding';
 import { GEARS, GEAR_TITLE } from '../lib/gear';
 import { setGear } from '../store/gear';
 import { AdminScreen } from './Admin';
+import { AppearanceStudio } from './Appearance';
+import { useAppearance } from '../store/appearance';
+import { STYLES, themeName } from '../lib/appearance';
 import { isAdmin, planText, usePlan } from '../store/account';
 import { getFood, getTargetOverride, importFood, setTargetOverride } from '../store/food';
 import { getMeals, getSleep, getWater, getWaterGoal, importMeals, importSleep, importWater, setWaterGoal } from '../store/daily';
@@ -32,6 +35,7 @@ import { getRuns, importRuns } from '../store/run';
 import { getFlows, importFlows } from '../store/yoga';
 import { getStretches, importStretches } from '../store/recovery';
 import { disableReminder, enableReminder, getReminder, reminderSupport, useReminder } from '../store/reminder';
+import { usualTrainingTime } from '../lib/remindPlan';
 
 export function YouTab() {
   const p = useStore((s) => s.profile);
@@ -332,16 +336,29 @@ function Settings() {
   const [guide, setGuide] = useState(false);
   const [gearOpen, setGearOpen] = useState(false);
   const [widgets, setWidgets] = useState(false);
+  const [lookOpen, setLook] = useState(false);
+  const [trainingOpen, setTrainingOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const look = useAppearance();
   const rem = useReminder();
   const alarmPrefs = useAlarmPrefs();
   return (
     <section className="mt-8">
       <H2>Settings</H2>
       <Card className="p-4 flex flex-col gap-4">
-        <div>
-          <Label className="mb-2">Look</Label>
-          <Segmented value={st.theme} onChange={(t) => saveSettings({ theme: t })} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }]} />
-        </div>
+        <button onClick={() => (play('select'), setLook(true))} className="btn w-full flex items-center gap-3 text-left -my-0.5">
+          <span className="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 overflow-hidden" style={{ background: 'linear-gradient(135deg, rgb(var(--heat)), rgb(var(--heat-2)))' }}>
+            <Palette size={19} className="text-on-heat" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-bold text-ink">Appearance Studio</span>
+            <span className="block text-[13px] text-muted truncate">
+              {themeName(look.theme)} · {STYLES.find((x) => x.id === look.style)?.name}
+            </span>
+          </span>
+          <ChevronRight size={18} className="text-dim" />
+        </button>
+        <AppearanceStudio open={lookOpen} onOpenChange={setLook} />
         <div>
           <Label className="mb-2">Weights in</Label>
           <Segmented
@@ -371,6 +388,11 @@ function Settings() {
       </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
+        <Row label="Training" detail={`${GEAR_TITLE[st.gear]} · ${st.schedule.week.some(Boolean) ? st.schedule.week.filter(Boolean).length : st.weeklyTarget} a week · ${st.defaultRest}s rest`} onClick={() => setTrainingOpen(true)} />
+        <Row label="Help" detail="App tour and Meet Spotr" onClick={() => setHelpOpen(true)} />
+      </Card>
+      <Sheet open={trainingOpen} onOpenChange={setTrainingOpen} title="Training">
+        <div className="-mx-1 divide-y divide-rule">
         <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), setGearOpen(true))}>
           <span>
             <span className="block text-[15px] font-medium text-ink">Equipment</span>
@@ -400,11 +422,11 @@ function Settings() {
           </span>
           <ChevronRight size={20} className="text-dim" />
         </button>
-        <Toggle on={st.syncBody} onChange={(v) => saveSettings({ syncBody: v })} label="Back up body data" detail="Progress photos stay on this phone" />
-      </Card>
-
-      <Card className="px-5 py-1 mt-3">
-        <button className="w-full flex items-center gap-3 min-h-[60px] py-2 text-left" onClick={() => (play('select'), startTour())}>
+        </div>
+      </Sheet>
+      <Sheet open={helpOpen} onOpenChange={setHelpOpen} title="Help">
+        <div className="-mx-1">
+        <button className="w-full flex items-center gap-3 min-h-[60px] py-2 text-left" onClick={() => (play('select'), setHelpOpen(false), setTimeout(startTour, 350))}>
           <SpotrFace size={34} className="shrink-0 -ml-1" />
           <span className="flex-1 min-w-0">
             <span className="block text-[15px] font-medium text-ink">App tour</span>
@@ -412,7 +434,7 @@ function Settings() {
           </span>
           <ChevronRight size={20} className="text-dim" />
         </button>
-        <button className="w-full flex items-center gap-3 min-h-[60px] py-2 text-left border-t border-rule" onClick={() => (play('select'), setGuide(true))}>
+        <button className="w-full flex items-center gap-3 min-h-[60px] py-2 text-left border-t border-rule" onClick={() => (play('select'), setHelpOpen(false), setTimeout(() => setGuide(true), 350))}>
           <SpotrFace size={34} mood="playful" className="shrink-0 -ml-1" />
           <span className="flex-1 min-w-0">
             <span className="block text-[15px] font-medium text-ink">Meet Spotr</span>
@@ -420,7 +442,8 @@ function Settings() {
           </span>
           <ChevronRight size={20} className="text-dim" />
         </button>
-      </Card>
+        </div>
+      </Sheet>
       <SpotrGuide open={guide} onOpenChange={setGuide} />
       <PlatesSheet open={plates} onOpenChange={setPlates} />
       <ReminderSheet open={remind} onOpenChange={setRemind} />
@@ -474,6 +497,8 @@ function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v
     setSound({ id: a.sound, name: a.soundName });
   }, [open]);
   const support = reminderSupport();
+  const ws = useStore((st) => st.workouts);
+  const habit = useMemo(() => usualTrainingTime(ws.filter((w) => !w.deleted && w.endedAt).map((w) => w.startedAt), Date.now()), [ws]);
   const days = week.some(Boolean) ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].filter((_, i) => week[i]).join(', ') : 'every day (no split set)';
   const changed = time !== rem.time || (isNative && (second !== saved.second || alarm[0] !== saved.alarm[0] || alarm[1] !== saved.alarm[1] || sound.id !== saved.sound));
   const anyAlarm = isNative && (alarm[0] || (second !== null && alarm[1]));
@@ -539,6 +564,18 @@ function ReminderSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v
         <>
           <p className="text-[15px] text-muted leading-snug">{week.some(Boolean) ? `On ${days}.` : 'Every day, until you set your split.'} Each one names the day’s workout and skips any day you’ve already trained.</p>
           <div className="mt-5">
+            {habit && habit.remind !== time && TIMES.includes(habit.remind) && (
+              <button onClick={() => (play('select'), setTime(habit.remind))} className="btn w-full mb-4 flex items-center gap-3 p-3 rounded-[14px] bg-sunk text-left fade-in">
+                <span className="w-9 h-9 rounded-[11px] bg-heat/15 text-heat flex items-center justify-center shrink-0">
+                  <Sparkles size={17} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[14px] font-semibold text-ink">You usually start around {fmtTime(habit.usual)}</span>
+                  <span className="block text-[12.5px] text-muted">Remind me at {fmtTime(habit.remind)}, just before</span>
+                </span>
+                <span className="text-[13px] font-semibold text-accent-ink shrink-0">Use</span>
+              </button>
+            )}
             <span className="text-[13px] font-semibold text-muted">{isNative ? 'First reminder' : 'Time'}</span>
             <div className="mt-2">{timeSelect(time, setTime, 'First reminder time')}</div>
             {isNative && <Toggle on={alarm[0]} onChange={(v) => setAlarm([v, alarm[1]])} label="Ring as an alarm" detail="Rings on time, even on silent" />}
@@ -796,6 +833,7 @@ export function buildCsv(): string {
 }
 
 function Data({ user }: { user: AuthUser | null }) {
+  const syncBody = useStore((x) => x.settings.syncBody);
   const input = useRef<HTMLInputElement>(null);
   const [del, setDel] = useState(false);
   const stamp = new Date().toISOString().slice(0, 10);
@@ -822,6 +860,9 @@ function Data({ user }: { user: AuthUser | null }) {
           <Upload size={17} /> Restore a backup
         </Button>
         <p className="text-[13px] text-dim mt-3">Importing adds to what you have. Nothing gets deleted.</p>
+        <div className="mt-2 -mx-1 border-t border-rule pt-1">
+          <Toggle on={syncBody} onChange={(v) => saveSettings({ syncBody: v })} label="Back up body data" detail="Progress photos stay on this phone" />
+        </div>
         {user && (
           <button type="button" onClick={() => (play('select'), setDel(true))} className="btn mt-4 w-full h-11 rounded-[12px] text-[15px] font-semibold text-danger active:bg-danger/10">
             Delete account
