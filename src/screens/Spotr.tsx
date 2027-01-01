@@ -1,13 +1,14 @@
 import { useLapping } from '../ui/VictoryLap';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRunBar } from '../store/run';
-import { ArrowLeft, ArrowUp, Check, Minus, SquarePen } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Check, Minus, Settings2, SquarePen } from 'lucide-react';
 import { useFood, useTargets } from '../store/food';
 import { useToday } from '../ui/useToday';
 import { allInsights, topInsights, type CoachInput, type Insight } from '../lib/coach';
 import { splitReply, typingMs } from '../lib/chat';
-import { reopenAfter } from '../lib/askBack';
-import { MicButton, speechSupported, VoiceSheet } from '../ui/Voice';
+import { MicButton, VoiceMode } from '../ui/VoiceMode';
+import { canTalk, listVoices } from '../ui/voiceEngine';
+import { SpotrSettings } from './SpotrSettings';
 import { isTrainingDay, waterTarget } from '../lib/daily';
 import { useSleep, useWater, useWaterGoal, waterOn } from '../store/daily';
 import { coachContext } from '../lib/coachContext';
@@ -481,6 +482,9 @@ interface Msg {
 
 // ---------- chat ----------
 
+/** Added to the coach's context when you're talking, not typing. */
+const VOICE_HINT =
+  '\n\nVOICE: The user is talking to you out loud; their message was transcribed by speech recognition, so a word may be misheard (e.g. "squad" for squat, "raps" for reps, "way protein" for whey). Read it for the most likely meaning in a gym and nutrition context and never comment on the wording. Your reply is read aloud: answer in one to three short, natural sentences, with no lists, headings, emoji or symbols, unless they ask for a plan or a list.';
 let saved: Msg[] = []; // the conversation survives closing and reopening the chat (not app restarts)
 const undoers = new Map<string, () => void>(); // undo for each set of changes, by id
 let changeSeq = 0;
@@ -551,17 +555,11 @@ function ChatBody({ close }: { close: () => void }) {
   useEffect(() => () => void (alive$.current = false), []);
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  // voice: the sheet, whether this is a spoken conversation, and the mic opening again by itself
-  const [voice, setVoice] = useState<{ auto: boolean } | null>(null);
-  const spoken = useRef(false);
-  const reopen = useRef(0);
-  // the mic is about to open by itself: how long it waits (a ring fills round the mic meanwhile)
-  const [soon, setSoon] = useState<number | null>(null);
-  const stopReopen = () => {
-    clearTimeout(reopen.current);
-    setSoon(null);
-  };
-  useEffect(() => () => clearTimeout(reopen.current), []);
+  // voice chat: Spotr listens, answers out loud and listens again
+  const [talking, setTalking] = useState(false);
+  const [settings, setSettings] = useState(false);
+  // learn the phone's voices now, so the first answer is spoken without a wait
+  useEffect(() => void (canTalk() && listVoices()), []);
 
   // a question handed over from elsewhere (an idea bubble, the food scan): send it once signed in
   useEffect(() => {
@@ -585,18 +583,19 @@ function ChatBody({ close }: { close: () => void }) {
     if (el && atBottom.current) el.scrollTop = el.scrollHeight;
   }, [h]);
 
-  const send = async (raw?: string) => {
+  /** Send a message; resolves with Spotr's reply (null when there's nothing to say out loud). */
+  const send = async (raw?: string, spoken = false): Promise<string | null> => {
     const text = (raw ?? q).trim().slice(0, 1000);
-    if (!text || busy || !ENDPOINT) return;
-    stopReopen();
+    if (!text || busy || !ENDPOINT) return null;
     // the tour is answered here, not by the coach server
     if (wantsTour(text)) {
+      if (spoken) setTalking(false);
       setMsgs((m) => [...m, { role: 'user', text }]);
       setQ('');
       setTyping(true);
       setPhase('type');
       await wait(900);
-      if (!alive$.current) return;
+      if (!alive$.current) return null;
       setTyping(false);
       setPhase(null);
       setAfter([['excited', 2800]]);
@@ -604,7 +603,7 @@ function ChatBody({ close }: { close: () => void }) {
       play('tick');
       await wait(1400);
       if (alive$.current) startTour();
-      return;
+      return null;
     }
     // the conversation keeps everything shown (changes, confirmations); the coach gets the words
     setMsgs((m) => [...m, { role: 'user', text }]);
@@ -617,18 +616,19 @@ function ChatBody({ close }: { close: () => void }) {
     const first = heardMood(text);
     if (first) setHeard([[first, first === 'furious' ? 2600 : 2300]]);
     play('select');
-    const r = await askCoach(context(), next, true);
+    const r = await askCoach(spoken ? context() + VOICE_HINT : context(), next, true);
     const reply = String(r.reply).slice(0, 4000);
     const how: Mood = r.fail === 'offline' ? 'uneasy' : 'confused';
     if (alive$.current) setPhase('type');
     // like a person texting: a long answer arrives as a few short messages
     const parts = splitReply(reply);
     for (let i = 0; i < parts.length; i++) {
-      if (i > 0) {
+      // spoken: the voice is the pace, so the words arrive at once
+      if (i > 0 && !spoken) {
         setTyping(true);
         await wait(typingMs(parts[i]));
       }
-      if (!alive$.current) return;
+      if (!alive$.current) return null;
       setTyping(false);
       setMsgs((m) => [...m, { role: 'assistant', text: parts[i] }]);
       play('tick');
@@ -653,9 +653,10 @@ function ChatBody({ close }: { close: () => void }) {
         const t = alive(getState().templates).find((x) => x.id === done.start);
         await wait(1100);
         if (alive$.current && t) {
+          setTalking(false);
           close();
           setTimeout(() => beginWorkout(t), 380);
-          return;
+          return null;
         }
       }
     }
@@ -663,16 +664,7 @@ function ChatBody({ close }: { close: () => void }) {
     setHeard([]); // the answer is here: react to it now
     setAfter([[r.ok ? answerMood(text, reply) : how, 5000]]);
     setBusy(false);
-    // talking, and Spotr asked a short question back: listen again without a tap, once you've had
-    // time to read it. A long reply, a plan or a list leaves the mic closed.
-    const delay = spoken.current && r.ok ? reopenAfter(reply) : null;
-    if (delay !== null && alive$.current) {
-      setSoon(delay);
-      reopen.current = window.setTimeout(() => {
-        setSoon(null);
-        if (alive$.current && spoken.current && document.visibilityState === 'visible' && !input.current?.value.trim()) setVoice({ auto: true });
-      }, delay);
-    }
+    return reply;
   };
 
   /** Undo a set of changes: the reply's own (`which` = 'changes') or a confirmed delete's. */
@@ -709,8 +701,13 @@ function ChatBody({ close }: { close: () => void }) {
     setMsgs((m) => m.map((x, i) => (i === msgIndex ? { ...x, confirm: { ...c, state: 'done', result: { id, lines: done.lines, undone: false } } } : x)));
   };
 
+  /** A delete Spotr asked about, still waiting for your answer: the newest one. */
+  const pendingAt = () => {
+    for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].confirm?.state === 'ask') return i;
+    return -1;
+  };
+
   const typed = () => {
-    spoken.current = false;
     void send();
     if (input.current) input.current.style.height = 'auto';
   };
@@ -722,21 +719,25 @@ function ChatBody({ close }: { close: () => void }) {
           <IconButton label="Back" onClick={close} filled>
             <ArrowLeft size={22} />
           </IconButton>
-          <div className="flex-1 min-w-0 flex items-center justify-center gap-2 pr-1">
+          <span className="w-11 shrink-0" aria-hidden />
+          <div className="flex-1 min-w-0 flex items-center justify-center gap-2">
             <SpotrFace size={30} mood={face} className="shrink-0" />
             <span className="text-[16px] font-bold text-ink">Spotr</span>
           </div>
           {msgs.length > 0 ? (
-            <IconButton label="New chat" onClick={() => !busy && !typing && (play('remove'), stopReopen(), (spoken.current = false), setMsgs(() => []))}>
+            <IconButton label="New chat" onClick={() => !busy && !typing && (play('remove'), setMsgs(() => []))}>
               <SquarePen size={20} />
             </IconButton>
           ) : (
             <span className="w-11 shrink-0" aria-hidden />
           )}
+          <IconButton label="Spotr settings" onClick={() => (play('select'), setSettings(true))}>
+            <Settings2 size={20} />
+          </IconButton>
         </div>
       </header>
 
-      <div ref={list} onPointerDown={stopReopen} onWheel={stopReopen} onScroll={(e) => (atBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 pb-4">
+      <div ref={list} onScroll={(e) => (atBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 pb-4">
         {!ENDPOINT || !user ? (
           <div className="h-full flex flex-col items-center justify-center text-center px-6">
             <SpotrFace size={84} mood="roam" />
@@ -813,24 +814,25 @@ function ChatBody({ close }: { close: () => void }) {
               rows={1}
               value={q}
               maxLength={1000}
+              autoCapitalize="sentences"
+              enterKeyHint="send"
               placeholder="Message Spotr"
               onChange={(e) => {
                 setQ(e.target.value);
-                stopReopen();
                 const t = e.target;
                 t.style.height = 'auto';
                 t.style.height = `${Math.min(120, t.scrollHeight)}px`;
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   typed();
                 }
               }}
               className="flex-1 min-h-[44px] max-h-[120px] px-4 py-[11px] rounded-[22px] bg-sunk border border-rule text-[15px] leading-[20px] text-ink placeholder:text-dim outline-none focus:border-accent resize-none"
             />
-            {!q.trim() && !busy && speechSupported() ? (
-              <MicButton soon={soon} onClick={() => (play('select'), stopReopen(), setVoice({ auto: false }))} />
+            {!q.trim() && !busy && canTalk() ? (
+              <MicButton onClick={() => (play('select'), input.current?.blur(), setTalking(true))} />
             ) : (
               <button aria-label="Send" onClick={typed} disabled={!q.trim() || busy} className="btn w-11 h-11 rounded-full btn-primary flex items-center justify-center shrink-0 disabled:opacity-40">
                 <ArrowUp size={21} strokeWidth={2.6} />
@@ -839,17 +841,17 @@ function ChatBody({ close }: { close: () => void }) {
           </div>
         </div>
       )}
-      <VoiceSheet
-        open={!!voice}
-        auto={!!voice?.auto}
-        onClose={(sent) => {
-          setVoice(null);
-          // cancelled (or nothing said): the conversation goes back to typing
-          if (!sent) spoken.current = false;
-        }}
-        onResult={(t) => {
-          spoken.current = true;
-          void send(t);
+      <SpotrSettings open={settings} onOpenChange={setSettings} />
+      <VoiceMode
+        open={talking}
+        onClose={() => setTalking(false)}
+        ask={(t) => send(t, true)}
+        pending={() => pendingAt() >= 0}
+        answer={(yes) => {
+          const i = pendingAt();
+          if (i < 0) return 'There’s nothing waiting for an answer.';
+          answer(i, yes);
+          return yes ? 'Done.' : 'Okay, I’ve left it as it is.';
         }}
       />
     </div>

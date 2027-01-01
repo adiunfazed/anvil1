@@ -5,7 +5,7 @@
  * - FoodPickSheet: the same as a sheet with its own search box.
  * - AmountControl: servings or grams, one step at a time or typed, with the numbers live.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Loader2, Minus, Plus, Search, Sparkles, X } from 'lucide-react';
 import type { Food } from '../lib/foods';
 import { forGrams } from '../lib/foods';
@@ -39,7 +39,7 @@ export function FoodSearchBox({ q, setQ, autoFocus }: { q: string; setQ: (v: str
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search foods"
-        enterKeyHint="search"
+        enterKeyHint="search" autoCapitalize="none" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
         className="w-full h-11 pl-11 pr-10 rounded-[12px] bg-sunk border-2 border-transparent text-[15px] font-medium text-ink placeholder:text-dim outline-none focus:border-accent"
       />
       {q && (
@@ -54,7 +54,8 @@ export function FoodSearchBox({ q, setQ, autoFocus }: { q: string; setQ: (v: str
 /** Matches for `q`, then the Spotr lookup. `after` adds rows at the end (e.g. enter it yourself). */
 export function FoodResults({ q, onPick, after }: { q: string; onPick: (f: Food) => void; after?: React.ReactNode }) {
   const looked = useLookedUp();
-  const results = useMemo(() => searchAll(q, 25, looked), [q, looked]);
+  const dq = useDeferredValue(q);
+  const results = useMemo(() => searchAll(dq, 25, looked), [dq, looked]);
   const signedIn = useSignedIn();
   const [busy, setBusy] = useState(false);
   const term = q.replace(/\s+/g, ' ').trim();

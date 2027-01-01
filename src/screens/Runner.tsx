@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowLeftRight, Check, ChevronDown, ChevronUp, Delete, Flame, Hourglass, Link2, Minus, MoreVertical, Pencil, Play, Plus, Repeat, Search, StickyNote, Timer, Trash2, TrendingUp, Trophy, X } from 'lucide-react';
 import { lastItem, sessionsInWeek, suggestProgression } from '../lib/history';
 import { buildRecords, dimOf, headline, scoreOf, type PREvent } from '../lib/records';
@@ -769,7 +769,8 @@ function ReplaceSheet({ open, onOpenChange, it, w }: { open: boolean; onOpenChan
   const have = new Set(w.items.map((i) => i.exerciseId));
   const gear = useStore((s) => s.settings.gear);
   // suggestions follow your equipment; searching looks through everything
-  const list = q.trim() ? searchExercises(all, q, 'All').filter((e) => e.id !== it.exerciseId).slice(0, 30) : ex ? similarExercises(ex, all.filter((e) => gearAllows(e, gear)), have) : [];
+  const dq = useDeferredValue(q);
+  const list = dq.trim() ? searchExercises(all, dq, 'All').filter((e) => e.id !== it.exerciseId).slice(0, 30) : ex ? similarExercises(ex, all.filter((e) => gearAllows(e, gear)), have) : [];
   const pick = (e: Exercise) => {
     play('add');
     putExercise(e);
@@ -793,6 +794,7 @@ function ReplaceSheet({ open, onOpenChange, it, w }: { open: boolean; onOpenChan
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search all exercises"
+          enterKeyHint="search" autoCapitalize="none" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
           className="w-full h-11 pl-11 pr-10 rounded-[12px] bg-sunk border-2 border-transparent text-[15px] font-medium text-ink placeholder:text-dim outline-none focus:border-accent"
         />
         {q && (

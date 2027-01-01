@@ -166,7 +166,9 @@ function BuilderBody({ t, close }: { t: Template; close: () => void }) {
             placeholder="e.g. Push day"
             onChange={(e) => setName(e.target.value)}
             onBlur={commitName}
-            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            autoCapitalize="words"
+            enterKeyHint="done"
+            onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
             className="strong mt-1.5 w-full h-12 px-3.5 rounded-[12px] bg-sunk border-2 border-transparent focus:border-accent text-[20px] text-ink outline-none placeholder:text-dim placeholder:font-semibold"
           />
           {isNew && !name.trim() && (
@@ -454,6 +456,7 @@ export function NoteSheet({ open, onOpenChange, value, onSave }: { open: boolean
         onChange={(e) => setV(e.target.value)}
         rows={4}
         placeholder="Seat height 4, grip just outside the rings…"
+        autoCapitalize="sentences"
         className="w-full p-4 rounded-ctl bg-sunk border-2 border-transparent text-[15px] text-ink placeholder:text-dim outline-none focus:border-accent resize-none"
       />
     </Sheet>

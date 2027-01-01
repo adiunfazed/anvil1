@@ -107,12 +107,25 @@
         </provider>
     </application>
 
+    <!-- Android 11+: let the app see the phone's speech recogniser and text-to-speech engine -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- camera rep counter and food/body scans -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Talking to Spotr -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- training reminders (local, scheduled on the phone) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

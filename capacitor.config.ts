@@ -7,7 +7,9 @@ const config: CapacitorConfig = {
   appName: 'ANVIL',
   webDir: 'dist',
   backgroundColor: '#000000',
-  android: { allowMixedContent: false, captureInput: true, webContentsDebuggingEnabled: false },
+  // captureInput must stay off: it swaps the keyboard's connection for a bare one, which breaks
+  // swipe (glide) typing, suggestions, autocorrect, voice typing and moving the cursor
+  android: { allowMixedContent: false, captureInput: false, webContentsDebuggingEnabled: false },
   server: { androidScheme: 'https' },
   plugins: {
     LocalNotifications: { smallIcon: 'ic_stat_anvil', iconColor: '#FF5B1F' },

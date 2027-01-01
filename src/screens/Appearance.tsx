@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, Droplets, Dumbbell, Flame, Home, Monitor, Moon, Sun, User, Zap } from 'lucide-react';
-import { BASIC, DEFAULT_APPEARANCE, PREMIUM, STYLES, resolve, swatch, themeDef, themeName, type Appearance, type StyleId, type ThemeId } from '../lib/appearance';
+import { BASIC, DEFAULT_APPEARANCE, PREMIUM, STYLES, TOGGLES, resolve, swatch, themeDef, themeName, toggleFor, type Appearance, type StyleId, type ThemeId, type ToggleId } from '../lib/appearance';
 import { getAppearance, saveLook, systemDark, wear } from '../store/appearance';
-import { Button, cx, Sheet, toast, Toggle } from '../ui/kit';
+import { Button, cx, Sheet, Switch, toast, Toggle } from '../ui/kit';
 import { back } from '../ui/nav';
 import { play } from '../ui/sound';
 
-const same = (a: Appearance, b: Appearance) => a.theme === b.theme && a.style === b.style && a.reduceMotion === b.reduceMotion;
+const same = (a: Appearance, b: Appearance) => a.theme === b.theme && a.style === b.style && a.reduceMotion === b.reduceMotion && a.toggle === b.toggle;
 
 /**
  * Appearance Studio: a live preview on top, then mode, theme and style. Every tap shows in the
@@ -83,8 +83,18 @@ export function AppearanceStudio({ open, onOpenChange }: { open: boolean; onOpen
         <StylePicker value={draft.style} onChange={(v) => (play('select'), set({ style: v }))} />
       </Section>
 
+      <Section title="Switches" hint={TOGGLES.find((t) => t.id === draft.toggle)!.hint}>
+        <Rail selected={draft.toggle}>
+          {TOGGLES.map((t) => (
+            <div key={t.id} className="shrink-0" data-id={t.id}>
+              <SwitchCard id={t.id} look={draft} sys={sys} on={draft.toggle === t.id} onPick={() => draft.toggle !== t.id && (play('select'), set({ toggle: t.id }))} />
+            </div>
+          ))}
+        </Rail>
+      </Section>
+
       <div className="mt-5 mb-2 rounded-[16px] bg-sunk px-3.5 py-1">
-        <Toggle on={draft.reduceMotion} onChange={(v) => set({ reduceMotion: v })} label="Reduce motion" detail="Calmer screens, no celebrations" />
+        <Toggle on={draft.reduceMotion} onChange={(v) => set({ reduceMotion: v })} label="Reduce motion" detail="Calmer screens, no celebrations" kind={toggleFor(draft, sys)} />
       </div>
     </Sheet>
   );
@@ -103,7 +113,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 /** A side-scrolling row that brings the chosen card into view. */
-export function Rail({ selected, children }: { selected: ThemeId; children: React.ReactNode }) {
+export function Rail({ selected, children }: { selected: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current?.querySelector<HTMLElement>(`[data-id="${selected}"]`);
@@ -139,6 +149,18 @@ function StyleGlyph({ id, on }: { id: StyleId; on: boolean }) {
   if (id === 'bold') return <span className="w-7 h-[18px] rounded-[5px]" style={{ boxShadow: `inset 0 0 0 2px ${ring}, 0 2px 0 ${ring}` }} />;
   if (id === 'minimal') return <span className="w-7 h-[18px] rounded-[5px]" style={{ background: ring, opacity: 0.35 }} />;
   return <span className="w-7 h-[18px] rounded-[5px]" style={{ boxShadow: `inset 0 0 0 1px ${ring}`, background: 'linear-gradient(180deg, rgb(var(--ink) / 0.14), transparent)' }} />;
+}
+
+/** A switch template, live: it flips on when you pick it, so you see its effect straight away. */
+function SwitchCard({ id, look, sys, on, onPick }: { id: ToggleId; look: Appearance; sys: boolean; on: boolean; onPick: () => void }) {
+  const kind = id === 'auto' ? toggleFor({ theme: look.theme, toggle: 'auto' }, sys) : id;
+  const name = TOGGLES.find((t) => t.id === id)!.name;
+  return (
+    <button onClick={onPick} aria-pressed={on} aria-label={`${name} switches`} className={cx('btn ap-theme w-[104px] rounded-[16px] bg-sunk px-2 pt-3.5 pb-2 flex flex-col items-center', on && 'is-on')} style={{ ['--sw' as any]: 'rgb(var(--heat))' }}>
+      <Switch on={on} kind={kind} />
+      <span className={cx('mt-2.5 max-w-full text-[12.5px] font-bold truncate transition-colors', on ? 'text-ink' : 'text-muted')}>{name}</span>
+    </button>
+  );
 }
 
 /** A theme card is a real miniature: the theme's own tokens and the chosen style, worn by the card itself. */
@@ -252,6 +274,9 @@ function Preview({ look, changed }: { look: Appearance; changed: boolean }) {
       </div>
       <div className="mt-2 flex gap-2">
         <span className="flex-1 h-8 rounded-[10px] bg-sunk border border-rule px-2.5 flex items-center text-[11px] text-dim">Search exercises</span>
+        <span className="h-8 flex items-center">
+          <Switch on kind={toggleFor(look, systemDark())} />
+        </span>
         <span className="h-8 px-3 rounded-[10px] btn-primary text-[11.5px] font-bold flex items-center">Start</span>
       </div>
       <div className="mt-2 glass-bar rounded-full border border-rule h-9 flex items-center justify-around px-2">

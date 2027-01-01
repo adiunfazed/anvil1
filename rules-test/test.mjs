@@ -48,6 +48,8 @@ await t('absurd bodyweight', assertFails(setDoc(P(me, 'profile', 'main'), { ...p
 await t('unknown unit', assertFails(setDoc(P(me, 'settings', 'main'), { ...settings, unit: 'stone' })));
 await t('appearance saved', assertSucceeds(setDoc(P(me, 'settings', 'main'), { ...settings, appearance: { theme: 'arctic', style: 'bold', reduceMotion: false } })));
 await t('unknown theme', assertFails(setDoc(P(me, 'settings', 'main'), { ...settings, appearance: { theme: 'neon', style: 'bold', reduceMotion: false } })));
+await t('blossom with lava switches', assertSucceeds(setDoc(P(me, 'settings', 'main'), { ...settings, appearance: { theme: 'blossom', style: 'classy', reduceMotion: false, toggle: 'lava' } })));
+await t('unknown switch', assertFails(setDoc(P(me, 'settings', 'main'), { ...settings, appearance: { theme: 'dark', style: 'classy', reduceMotion: false, toggle: 'neon' } })));
 await t('extra appearance field', assertFails(setDoc(P(me, 'settings', 'main'), { ...settings, appearance: { theme: 'dark', style: 'classy', reduceMotion: false, css: 'x' } })));
 await t('settings at another doc id', assertFails(setDoc(P(me, 'settings', 'other'), settings)));
 await t('far-future timestamp', assertFails(setDoc(P(me, 'templates', 't1'), { ...template, updatedAt: now + 10 * 864e5 })));

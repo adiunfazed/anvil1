@@ -6,16 +6,19 @@
  */
 
 export type Base = 'light' | 'dark';
-export type ThemeId = 'system' | 'light' | 'dark' | 'arctic' | 'sandstone' | 'crimson' | 'cyber' | 'emerald';
+export type ThemeId = 'system' | 'light' | 'dark' | 'arctic' | 'sandstone' | 'crimson' | 'cyber' | 'emerald' | 'blossom';
+/** How switches look. 'auto' follows the theme. */
+export type ToggleId = 'auto' | 'classic' | 'lava' | 'blood' | 'water' | 'dumbbell' | 'bloom';
 export type StyleId = 'classy' | 'bold' | 'minimal';
 
 export interface Appearance {
   theme: ThemeId;
   style: StyleId;
   reduceMotion: boolean;
+  toggle: ToggleId;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'dark', style: 'classy', reduceMotion: false };
+export const DEFAULT_APPEARANCE: Appearance = { theme: 'dark', style: 'classy', reduceMotion: false, toggle: 'auto' };
 
 type RGB = [number, number, number];
 
@@ -83,6 +86,10 @@ export const THEMES: Def[] = [
     id: 'sandstone', name: 'Sandstone', tagline: 'Warm cream, earth', base: 'light',
     t: D({ background: [245, 240, 231], surface: [255, 252, 246], surfaceSecondary: [235, 228, 215], foreground: [44, 34, 26], mutedForeground: [118, 104, 88], dimForeground: [154, 140, 122], border: [226, 217, 202], borderStrong: [206, 194, 176], accent: [136, 92, 52], accentForeground: [120, 80, 44], onAccent: [255, 252, 246], primary: [168, 104, 52], primaryForeground: [255, 252, 246], primary2: [206, 146, 86], ambient1: [228, 196, 152], ambient2: [208, 188, 166], segmentOn: [255, 252, 246] }),
   },
+  {
+    id: 'blossom', name: 'Blossom', tagline: 'Soft blush, rose pink', base: 'light',
+    t: D({ background: [252, 242, 246], surface: [255, 252, 253], surfaceSecondary: [247, 231, 238], foreground: [46, 16, 32], mutedForeground: [124, 86, 106], dimForeground: [162, 126, 144], border: [240, 219, 229], borderStrong: [224, 194, 208], accent: [204, 38, 120], accentForeground: [184, 30, 106], onAccent: [255, 255, 255], primary: [214, 41, 118], primaryForeground: [255, 255, 255], primary2: [255, 128, 180], ambient1: [255, 150, 196], ambient2: [240, 200, 222], segmentOn: [255, 252, 253] }),
+  },
 ];
 
 export const STYLES: { id: StyleId; name: string; hint: string }[] = [
@@ -92,7 +99,27 @@ export const STYLES: { id: StyleId; name: string; hint: string }[] = [
 ];
 
 export const BASIC: ThemeId[] = ['light', 'dark', 'system'];
-export const PREMIUM: ThemeId[] = ['arctic', 'sandstone', 'crimson', 'cyber', 'emerald'];
+export const PREMIUM: ThemeId[] = ['arctic', 'sandstone', 'crimson', 'cyber', 'emerald', 'blossom'];
+
+export const TOGGLES: { id: ToggleId; name: string; hint: string }[] = [
+  { id: 'auto', name: 'Match theme', hint: 'Changes with your theme' },
+  { id: 'classic', name: 'Classic', hint: 'Clean and quiet' },
+  { id: 'lava', name: 'Lava', hint: 'Molten, glowing' },
+  { id: 'blood', name: 'Blood', hint: 'Deep red, it drips' },
+  { id: 'water', name: 'Water', hint: 'Waves and bubbles' },
+  { id: 'dumbbell', name: 'Dumbbell', hint: 'It rolls across' },
+  { id: 'bloom', name: 'Bloom', hint: 'Petals drift up' },
+];
+
+/** The switch each theme wears when the choice is Match theme. */
+const THEME_TOGGLE: Record<Exclude<ThemeId, 'system'>, Exclude<ToggleId, 'auto'>> = {
+  dark: 'lava', light: 'lava', crimson: 'blood', arctic: 'water', cyber: 'water', emerald: 'dumbbell', sandstone: 'dumbbell', blossom: 'bloom',
+};
+
+export function toggleFor(a: Pick<Appearance, 'theme' | 'toggle'>, systemDark: boolean): Exclude<ToggleId, 'auto'> {
+  if (a.toggle !== 'auto') return a.toggle;
+  return THEME_TOGGLE[themeDef(a.theme, systemDark).id as Exclude<ThemeId, 'system'>] ?? 'classic';
+}
 
 export function themeDef(id: ThemeId, systemDark: boolean): Def {
   const real = id === 'system' ? (systemDark ? 'dark' : 'light') : id;
@@ -124,7 +151,7 @@ export function resolve(a: Appearance, systemDark: boolean): Resolved {
   return {
     base: def.base,
     vars,
-    attrs: { 'data-theme': def.base, 'data-palette': def.id, 'data-style': a.style, 'data-motion': a.reduceMotion ? 'reduce' : 'auto' },
+    attrs: { 'data-theme': def.base, 'data-palette': def.id, 'data-style': a.style, 'data-motion': a.reduceMotion ? 'reduce' : 'auto', 'data-toggle': toggleFor(a, systemDark) },
   };
 }
 
@@ -138,6 +165,7 @@ export function normaliseAppearance(raw: any, fallbackTheme: Base = 'dark'): App
     theme: themes.includes(r.theme) ? r.theme : RETIRED[r.theme] ?? fallbackTheme,
     style: STYLES.some((s) => s.id === r.style) ? r.style : 'classy',
     reduceMotion: r.reduceMotion === true,
+    toggle: TOGGLES.some((x) => x.id === r.toggle) ? r.toggle : 'auto',
   };
 }
 

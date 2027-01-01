@@ -6,6 +6,33 @@ Paths are relative to the project root.
 Snapshot: 1-9f59gt
 Size: 258 files, 652,977 tokens (o200k_base).
 
+## Changes in 6.31.1
+
+- Switches reworked (`kit.tsx` `Switch`, `index.css` `.tg` block): the knob is now `.tg-knob` (moves) + `.tg-core` (what you see, remounted on each flip so it squashes) + `.tg-ring` (a ring pulses out on every flip, on and off; never on first paint). Glyphs show dimmed when off and light up when on.
+- Blood knob: a heartbeat line that beats, with the red pulsing in time (replaces the drop). Water knob: waves that flow (replaces the drop). Lava cracks glow, the dumbbell lifts and shines, the bloom flower keeps turning and its colour flows. All loops run only while on and stop with reduced motion.
+
+## Changes in 6.31.0
+
+- Spotr voice: new `src/lib/voicePick.ts` (+ tests) reads male/female from voice names (Google `en-in-x-end` etc., `#male`/`#female`, Microsoft/Apple names) and picks installed before streamed, Indian English first; with no voice of the chosen kind installed it moves another voice's pitch and says so in settings. New `src/store/voicePrefs.ts` (this phone only, localStorage `anvil:voice`): gender, pitch, speed, read aloud, talk over Spotr.
+- `AnvilVoicePlugin.java`: `voices()`, `openVoiceSettings()` (Android TTS settings), `speak` takes `voice`, `pitch`, `rate` and applies only what changed. `voiceEngine.ts`: `listVoices`, `currentPick`, `openVoiceSettings`; voices are listed when the chat opens so the first answer starts at once.
+- new: `src/screens/SpotrSettings.tsx` (voice, voice chat, Meet Spotr, app tour). Opened from a gear in the Spotr chat header and from You → Spotr (this replaces the old Help sheet). VoiceMode follows read-aloud and talk-over.
+- Switches: `kit.tsx` `Switch` (used by `Toggle`, everywhere) with templates in `index.css` (`.tg`, selectors on the page's `data-toggle` or the switch's own `data-kind`): classic, lava, blood, water, dumbbell, bloom. Effects run only while on and stop with reduced motion. `Appearance.toggle` ('auto' = match theme: dark/light lava, crimson blood, arctic/cyber water, emerald/sandstone dumbbell, blossom bloom); `resolve()` sets `data-toggle`. Studio has a Switches rail of live samples and a switch in the preview.
+- New theme `blossom` (soft blush, rose pink; light base).
+- `firestore.rules` `validLook`: adds `toggle` and `blossom` — deploy the rules, or saving the look to the account fails for these. `rules-test/test.mjs` updated.
+- Slider styles `.rng` in `index.css`.
+
+## Changes in 6.30.0
+
+- Android microphone: the manifest never declared `RECORD_AUDIO` (so Android never listed Microphone for ANVIL) and had no `<queries>` entry for `android.speech.RecognitionService` / `TTS_SERVICE` (invisible on Android 11+). Both added. Android WebView has no Web Speech API, so voice now goes through a new native plugin.
+- new: `android/.../AnvilVoicePlugin.java` (registered in `MainActivity`): permission alias `mic`, `status`, `requestMic`, `openSettings`, `start` (SpeechRecognizer, en-IN, partials, 5 alternatives, gym biasing strings on API 33+, events tagged per utterance), `stop`, `cancel`, `speak`/`stopSpeaking` (TextToSpeech, best en-IN voice, word progress). Stops mic and voice on pause.
+- new: `src/ui/voiceEngine.ts`: one API over the plugin (Android) and SpeechRecognition/speechSynthesis (web).
+- new: `src/lib/talk.ts` (+ `__tests__/talk.test.ts`): adaptive end of turn (`turnWait`), mishearing fixes (`fixHeard`), alternative choice (`bestHeard`), echo/barge-in (`isEcho`, `interrupts`, `afterEcho`, `stopWord`), `speakable`, `yesNo`.
+- new: `src/ui/VoiceMode.tsx`: full-screen voice chat (listen → think → speak → listen; voice or tap barge-in; waits while you think; rests after 20 s of silence; spoken yes/no answers a pending delete; Open settings when the mic is blocked). Also `MicButton`.
+- `src/screens/Spotr.tsx`: uses VoiceMode; `send(text, spoken)` returns the reply; spoken turns add a voice hint to the coach context (misheard words, short spoken replies) and skip typing delays. Auto-reopen logic removed.
+- deleted: `src/ui/Voice.tsx`, `src/lib/askBack.ts`, `src/lib/__tests__/askBack.test.ts`; `.mic-soon` CSS replaced by `.vm-dot`.
+- Keyboard: `capacitor.config.ts` `captureInput` was `true`, which replaces the keyboard's InputConnection with a bare `BaseInputConnection` — that broke swipe typing, suggestions, autocorrect and cursor moves in every field. Now `false`. Text fields got `enterKeyHint`, `autoCapitalize` and composition-safe Enter handling; exercise/food searches use `useDeferredValue` so typing never waits on the list.
+- Needs an APK build to verify the native side (no Android SDK in the build sandbox; Java was compile-checked against API stubs only).
+
 ## Changes in 6.29.0
 - Train tab: the quest card uses the normal card surface, no glow. The feature cards (Run on Android, Yoga, Stretch, Detail work, Hands-free) are unchanged.
 - You tab: Equipment, sessions, sets per muscle, default rest and bar/plates moved into a "Training" sheet; App tour and Meet Spotr into a "Help" sheet; "Back up body data" moved to Your data. Nothing removed.

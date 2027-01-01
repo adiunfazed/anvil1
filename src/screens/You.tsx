@@ -12,9 +12,7 @@ import { authErrorText, deleteAccount, firebaseConfigured, onAuth, resendVerific
 import { LegalLinks, LegalSheet, type LegalDoc } from '../ui/Legal';
 import { Button, Card, Chip, cx, H2, Label, Segmented, Sheet, TextInput, toast, Toggle } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
-import { SpotrFace } from '../ui/SpotrFace';
-import { SpotrGuide } from './SpotrGuide';
-import { startTour } from '../ui/Tour';
+import { SpotrSettings } from './SpotrSettings';
 import { Avatar, avatarFromFile } from '../ui/Avatar';
 import { PageTitle } from './Workouts';
 import { back } from '../ui/nav';
@@ -333,12 +331,11 @@ function Settings() {
   const unit = st.unit;
   const [plates, setPlates] = useState(false);
   const [remind, setRemind] = useState(false);
-  const [guide, setGuide] = useState(false);
   const [gearOpen, setGearOpen] = useState(false);
   const [widgets, setWidgets] = useState(false);
   const [lookOpen, setLook] = useState(false);
   const [trainingOpen, setTrainingOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [spotrOpen, setSpotrOpen] = useState(false);
   const look = useAppearance();
   const rem = useReminder();
   const alarmPrefs = useAlarmPrefs();
@@ -389,7 +386,7 @@ function Settings() {
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
         <Row label="Training" detail={`${GEAR_TITLE[st.gear]} · ${st.schedule.week.some(Boolean) ? st.schedule.week.filter(Boolean).length : st.weeklyTarget} a week · ${st.defaultRest}s rest`} onClick={() => setTrainingOpen(true)} />
-        <Row label="Help" detail="App tour and Meet Spotr" onClick={() => setHelpOpen(true)} />
+        <Row label="Spotr" detail="Voice, voice chat, Meet Spotr and the app tour" onClick={() => setSpotrOpen(true)} />
       </Card>
       <Sheet open={trainingOpen} onOpenChange={setTrainingOpen} title="Training">
         <div className="-mx-1 divide-y divide-rule">
@@ -424,27 +421,7 @@ function Settings() {
         </button>
         </div>
       </Sheet>
-      <Sheet open={helpOpen} onOpenChange={setHelpOpen} title="Help">
-        <div className="-mx-1">
-        <button className="w-full flex items-center gap-3 min-h-[60px] py-2 text-left" onClick={() => (play('select'), setHelpOpen(false), setTimeout(startTour, 350))}>
-          <SpotrFace size={34} className="shrink-0 -ml-1" />
-          <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-medium text-ink">App tour</span>
-            <span className="block text-[13px] text-dim mt-0.5">Spotr shows you the main controls</span>
-          </span>
-          <ChevronRight size={20} className="text-dim" />
-        </button>
-        <button className="w-full flex items-center gap-3 min-h-[60px] py-2 text-left border-t border-rule" onClick={() => (play('select'), setHelpOpen(false), setTimeout(() => setGuide(true), 350))}>
-          <SpotrFace size={34} mood="playful" className="shrink-0 -ml-1" />
-          <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-medium text-ink">Meet Spotr</span>
-            <span className="block text-[13px] text-dim mt-0.5">What he does, and every way to play with him</span>
-          </span>
-          <ChevronRight size={20} className="text-dim" />
-        </button>
-        </div>
-      </Sheet>
-      <SpotrGuide open={guide} onOpenChange={setGuide} />
+      <SpotrSettings open={spotrOpen} onOpenChange={setSpotrOpen} />
       <PlatesSheet open={plates} onOpenChange={setPlates} />
       <ReminderSheet open={remind} onOpenChange={setRemind} />
       <GearSheet open={gearOpen} onOpenChange={setGearOpen} />

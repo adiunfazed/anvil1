@@ -9,6 +9,30 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.31.1',
+    points: [
+      { title: 'Livelier switches', text: 'Every switch now squashes and pulses as you flip it, both ways. Blood has a heartbeat that beats, Water has waves that flow, and the colour keeps moving while it’s on.' },
+    ],
+  },
+  {
+    version: '6.31.0',
+    points: [
+      { title: 'Choose Spotr’s voice', text: 'Male or female, with pitch and speed, and a button to hear it. Spotr uses voices already on your phone, so he answers straight away, even offline.' },
+      { title: 'Spotr settings', text: 'Tap the settings button in the Spotr chat, or You → Spotr: voice, voice chat, Meet Spotr and the app tour in one place.' },
+      { title: 'Switches with character', text: 'Lava that flows, blood that drips, water that waves, a dumbbell that rolls, petals that drift. They match your theme, or pick one in Appearance Studio → Switches.' },
+      { title: 'Blossom', text: 'A new soft pink theme, in Appearance Studio.' },
+    ],
+  },
+  {
+    version: '6.30.0',
+    points: [
+      { title: 'Talk to Spotr, properly', text: 'Tap the mic for a real voice chat. Spotr answers out loud and listens again on its own. It waits while you think, and stops the moment you talk over it or say “stop”.' },
+      { title: 'Hears gym words right', text: 'Deadlift, RDL, bench press, reps and kilos come through correctly, and Spotr works out the odd misheard word.' },
+      { title: 'Microphone fixed on Android', text: 'ANVIL now asks for the microphone like any app. If it was turned off, one tap opens the setting.' },
+      { title: 'Typing fixed everywhere', text: 'Swipe typing, suggestions, autocorrect and voice typing on your keyboard now work in every field, and search boxes stay smooth while you type.' },
+    ],
+  },
+  {
     version: '6.29.0',
     points: [
       { title: 'Tidier settings', text: 'Training preferences and Help each live behind one row. Body backup moved to Your data.' },

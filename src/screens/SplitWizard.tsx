@@ -187,6 +187,7 @@ function Wizard({ close }: { close: () => void }) {
                         value={names[d]}
                         maxLength={60}
                         placeholder="e.g. Push"
+                        autoCapitalize="words" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
                         onChange={(e) => setNames((n) => n.map((v, j) => (j === d ? e.target.value : v)))}
                         className="w-full h-11 px-3 rounded-[10px] bg-sunk border-2 border-transparent focus:border-accent text-[16px] font-semibold text-ink outline-none placeholder:text-dim"
                       />

@@ -31,10 +31,11 @@ service cloud.firestore {
     function validLook(a) {
       return a == null
         || (a is map
-            && a.keys().hasOnly(['theme', 'style', 'reduceMotion'])
-            && a.get('theme', '') in ['system', 'light', 'dark', 'arctic', 'sandstone', 'crimson', 'cyber', 'emerald']
+            && a.keys().hasOnly(['theme', 'style', 'reduceMotion', 'toggle'])
+            && a.get('theme', '') in ['system', 'light', 'dark', 'arctic', 'sandstone', 'crimson', 'cyber', 'emerald', 'blossom']
             && a.get('style', '') in ['classy', 'bold', 'minimal']
-            && a.get('reduceMotion', false) is bool);
+            && a.get('reduceMotion', false) is bool
+            && a.get('toggle', 'auto') in ['auto', 'classic', 'lava', 'blood', 'water', 'dumbbell', 'bloom']);
     }
 
     function stamped(d) {

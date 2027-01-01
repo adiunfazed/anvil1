@@ -269,6 +269,7 @@ export function ExerciseForm({ open, onOpenChange, initial, onSaved, onUseExisti
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Diamond push-ups"
           maxLength={60}
+          autoCapitalize="words" enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
           className="w-full h-12 px-4 rounded-[14px] bg-sunk border-2 border-transparent text-[16px] font-semibold text-ink placeholder:text-dim outline-none focus:border-accent"
         />
         {taken && (

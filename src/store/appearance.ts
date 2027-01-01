@@ -93,7 +93,7 @@ export function useAppearance(): Appearance {
   );
 }
 
-const same = (a: Appearance, b: Appearance) => a.theme === b.theme && a.style === b.style && a.reduceMotion === b.reduceMotion;
+const same = (a: Appearance, b: Appearance) => a.theme === b.theme && a.style === b.style && a.reduceMotion === b.reduceMotion && a.toggle === b.toggle;
 
 /** Apply a look and save it to your account too, so your other devices pick it up. */
 export function saveLook(a: Appearance) {

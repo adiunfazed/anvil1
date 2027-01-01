@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
 import { exercisePool, findByName, SECTIONS, searchExercises, slug } from '../lib/catalogue';
 import { gearAllows } from '../lib/gear';
@@ -27,7 +27,9 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
     }
   }, [open]);
   const all = useMemo(() => exercisePool(custom), [custom]);
-  const found = useMemo(() => searchExercises(all, q, sec), [all, q, sec]);
+  // the list catches up after the keyboard, so typing never waits on it
+  const dq = useDeferredValue(q);
+  const found = useMemo(() => searchExercises(all, dq, sec), [all, dq, sec]);
   // only what your equipment allows, unless you ask for the rest
   const fits = useMemo(() => (gear === 'gym' || anyGear ? found : found.filter((e) => gearAllows(e, gear))), [found, gear, anyGear]);
   const hidden = found.length - fits.length;
@@ -59,6 +61,7 @@ export function ExercisePicker({ open, onOpenChange, counts, onAdd, title = 'Add
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search or type a new exercise"
+            enterKeyHint="search" autoCapitalize="words" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
             className="w-full h-11 pl-12 pr-12 rounded-[12px] bg-sunk border-2 border-transparent text-[15px] font-medium text-ink placeholder:text-dim outline-none focus:border-accent"
           />
           {q && (

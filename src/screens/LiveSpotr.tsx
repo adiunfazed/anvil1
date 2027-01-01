@@ -351,6 +351,7 @@ function Card({ st, msgs, busy, typing, q, setQ, send, mood, close }: { st: Retu
                   ref={input}
                   value={q}
                   maxLength={1000}
+                  autoCapitalize="sentences"
                   onChange={(ev) => setQ(ev.target.value)}
                   aria-label="Ask Spotr"
                   placeholder="Ask about this set"

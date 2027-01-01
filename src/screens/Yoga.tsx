@@ -298,7 +298,11 @@ function Editor({ draft, close, onSaved, onDeleted, onInfo }: { draft: YogaFlow;
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-8">
         <input
           value={name}
-          onChange={(e) => setName(e.target.value.slice(0, 40))}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={40}
+          autoCapitalize="words"
+          enterKeyHint="done"
+          onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
           placeholder="Name, e.g. Morning yoga"
           aria-label="Template name"
           className="w-full h-12 px-4 rounded-[14px] bg-sunk border border-rule text-[16px] text-ink placeholder:text-dim outline-none focus:border-rule-strong"
@@ -408,6 +412,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (v: string) =
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="Search, e.g. tree or Vrikshasana"
+        enterKeyHint="search" autoCapitalize="none" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.currentTarget.blur()}
         aria-label="Search poses"
         className="w-full h-11 pl-10 pr-4 rounded-[14px] bg-sunk border border-rule text-[15px] text-ink placeholder:text-dim outline-none focus:border-rule-strong"
       />

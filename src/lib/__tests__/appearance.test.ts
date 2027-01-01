@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASIC, DEFAULT_APPEARANCE, PREMIUM, STYLES, normaliseAppearance, resolve, THEMES } from '../appearance';
+import { BASIC, DEFAULT_APPEARANCE, PREMIUM, STYLES, normaliseAppearance, resolve, THEMES, TOGGLES, toggleFor } from '../appearance';
 import { analyseExercise, guessFromName } from '../../screens/ExerciseForm';
 
 const KEYS = ['--ground', '--surface', '--surface-sunk', '--ink', '--ink-muted', '--rule', '--accent', '--heat', '--on-heat', '--food', '--danger'];
@@ -17,9 +17,9 @@ const contrast = (a: string, b: string) => {
 };
 
 describe('appearance', () => {
-  it('has the 3 modes, 5 themes and 3 styles', () => {
+  it('has the 3 modes, 6 themes and 3 styles', () => {
     expect(BASIC).toHaveLength(3);
-    expect(PREMIUM).toEqual(['arctic', 'sandstone', 'crimson', 'cyber', 'emerald']);
+    expect(PREMIUM).toEqual(['arctic', 'sandstone', 'crimson', 'cyber', 'emerald', 'blossom']);
     expect(STYLES.map((s) => s.id).sort()).toEqual(['bold', 'classy', 'minimal']);
   });
   it('every theme and style resolves to every token, on light and dark phones', () => {
@@ -52,6 +52,28 @@ describe('appearance', () => {
     // retired themes and styles land on their nearest survivor
     expect(normaliseAppearance({ theme: 'aurora', style: 'glass' })).toMatchObject({ theme: 'cyber', style: 'classy' });
     expect(normaliseAppearance({ theme: 'obsidian' }).theme).toBe('dark');
+  });
+});
+
+describe('switch templates', () => {
+  it('match theme picks the switch that fits each theme', () => {
+    const f = (theme: any) => toggleFor({ theme, toggle: 'auto' }, true);
+    expect(f('dark')).toBe('lava');
+    expect(f('crimson')).toBe('blood');
+    expect(f('arctic')).toBe('water');
+    expect(f('cyber')).toBe('water');
+    expect(f('blossom')).toBe('bloom');
+    expect(f('sandstone')).toBe('dumbbell');
+    expect(toggleFor({ theme: 'system', toggle: 'auto' }, false)).toBe('lava');
+  });
+  it('a chosen template wins over the theme, and lands on the page', () => {
+    expect(toggleFor({ theme: 'crimson', toggle: 'water' }, true)).toBe('water');
+    expect(resolve({ ...DEFAULT_APPEARANCE, theme: 'blossom' }, true).attrs['data-toggle']).toBe('bloom');
+  });
+  it('every theme has a match, and bad data falls back to Match theme', () => {
+    for (const t of [...BASIC, ...PREMIUM]) expect(TOGGLES.map((x) => x.id)).toContain(toggleFor({ theme: t, toggle: 'auto' }, true));
+    expect(normaliseAppearance({ theme: 'dark', toggle: 'neon' }).toggle).toBe('auto');
+    expect(normaliseAppearance({ theme: 'dark', toggle: 'blood' }).toggle).toBe('blood');
   });
 });
 

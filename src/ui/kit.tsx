@@ -155,7 +155,37 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   );
 }
 
-export function Toggle({ on, onChange, label, detail }: { on: boolean; onChange: (v: boolean) => void; label: string; detail?: string }) {
+/**
+ * A switch. Its look comes from the chosen template (Appearance Studio → Switches): the page's
+ * `data-toggle`, or `kind` to show one template regardless (the studio's samples). The effects
+ * (lava flowing, blood dripping, water waving, a dumbbell rolling, petals) are pure CSS in
+ * index.css, run only while it's on, and stop when motion is reduced.
+ */
+export function Switch({ on, kind }: { on: boolean; kind?: string }) {
+  // each flip replays the knob's squash and a ring out of it (not on first paint)
+  const last = useRef(on);
+  const flips = useRef(0);
+  if (last.current !== on) {
+    last.current = on;
+    flips.current++;
+  }
+  const n = flips.current;
+  return (
+    <span className="tg" data-on={on ? '' : undefined} data-kind={kind} aria-hidden>
+      <span className="tg-fill">
+        <i className="tg-a" />
+        <i className="tg-b" />
+        <i className="tg-c" />
+      </span>
+      <span className="tg-knob">
+        {n > 0 && <span key={`r${n}`} className="tg-ring" />}
+        <span key={`c${n}`} className={cx('tg-core', n > 0 && 'tg-go')} />
+      </span>
+    </span>
+  );
+}
+
+export function Toggle({ on, onChange, label, detail, kind }: { on: boolean; onChange: (v: boolean) => void; label: string; detail?: string; kind?: string }) {
   return (
     <button
       role="switch"
@@ -171,9 +201,7 @@ export function Toggle({ on, onChange, label, detail }: { on: boolean; onChange:
         <span className="block text-[15px] font-medium text-ink">{label}</span>
         {detail && <span className="block text-[13px] text-dim mt-0.5">{detail}</span>}
       </span>
-      <span className={cx('shrink-0 w-11 h-[26px] rounded-full p-[3px] transition-colors', on ? 'bg-heat' : 'bg-rule-strong')}>
-        <span className={cx('block w-5 h-5 rounded-full bg-white shadow transition-transform', on && 'translate-x-[18px]')} />
-      </span>
+      <Switch on={on} kind={kind} />
     </button>
   );
 }
@@ -406,7 +434,9 @@ export function TextInput({ value, onChange, placeholder, autoFocus, type = 'tex
       value={value}
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
-      onKeyDown={(e) => e.key === 'Enter' && onEnter?.()}
+      autoCapitalize={type === 'email' || inputMode === 'email' ? 'none' : undefined}
+      enterKeyHint={onEnter ? 'done' : undefined}
+      onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && onEnter?.()}
       className={cx('w-full h-12 px-4 rounded-[12px] bg-sunk border border-rule text-[15px] font-medium text-ink placeholder:text-dim outline-none focus:border-accent', className)}
     />
   );
