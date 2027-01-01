@@ -49,7 +49,7 @@ export function QuestCard() {
         ) : unit ? (
           <span className="flex items-center gap-2.5 mt-1.5">
             <span className="flex-1 h-1.5 rounded-full bg-sunk overflow-hidden max-w-[150px]">
-              <span className="block h-full rounded-full bg-heat transition-[width] duration-500" style={{ width: `${(q.have / q.target) * 100}%` }} />
+              <span className="fx-fill block h-full rounded-full bg-heat transition-[width] duration-500" style={{ width: `${(q.have / q.target) * 100}%` }} />
             </span>
             <span className="text-[12px] text-muted num shrink-0">
               {q.have} of {q.target} {q.target === 1 ? unit[0] : unit[1]}

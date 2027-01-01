@@ -645,7 +645,7 @@ button:active:not(:disabled),
 [data-toggle='water'] .tg:not([data-kind])[data-on] .tg-c, .tg[data-kind='water'][data-on] .tg-c { animation: tg-rise 2.6s ease-in 0.4s infinite; }
 
 /* dumbbell: the knob is a dumbbell that rolls along a bar, in the theme's colour */
-[data-toggle='dumbbell'] .tg:not([data-kind]), .tg[data-kind='dumbbell']::before {
+[data-toggle='dumbbell'] .tg:not([data-kind])::before, .tg[data-kind='dumbbell']::before {
   content: '';
   position: absolute;
   left: 12px;
@@ -767,6 +767,121 @@ button:active:not(:disabled),
     transition-duration: 0.01s !important;
   }
   .tg-ring { display: none; }
+}
+
+/* ---------- the switch template, carried into other pieces ----------
+   .fx-fill: a progress fill keeps the theme colour and gets the template's motion.
+   .burst: the particles when a set is ticked. .rng thumbs wear the template's glyph. */
+.fx-fill {
+  position: relative;
+  overflow: hidden;
+}
+.fx-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+[data-toggle='lava'] .fx-fill {
+  background: linear-gradient(90deg, #d92b00, #ff6a00, #ffb300, #ff7a00, #e33a00, #ff6a00, #ffb300, #d92b00) 0 0 / 200% 100%;
+  animation: tg-flow 3.2s linear infinite;
+}
+[data-toggle='blood'] .fx-fill {
+  background: linear-gradient(180deg, #d4162e 0%, #a00b20 55%, #680512 100%);
+  animation: tg-beat 1.2s ease-out infinite;
+}
+[data-toggle='blood'] .fx-fill::after {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.3), transparent 60%);
+}
+[data-toggle='water'] .fx-fill {
+  background: linear-gradient(180deg, #2f9bff 0%, #0a6fe0 100%);
+}
+[data-toggle='water'] .fx-fill::after {
+  background: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.4) 35%, transparent 50%, rgb(255 255 255 / 0.22) 70%, transparent 85%) 0 0 / 200% 100%;
+  animation: tg-flow 3.2s linear infinite;
+}
+[data-toggle='bloom'] .fx-fill {
+  background: linear-gradient(90deg, #ff4f99, #ff8fc2, #ffb0d3, #ff8fc2, #ff4f99) 0 0 / 200% 100%;
+  animation: tg-flow 7s linear infinite;
+}
+[data-toggle='dumbbell'] .fx-fill::after {
+  background: repeating-linear-gradient(90deg, transparent 0 14px, rgb(0 0 0 / 0.16) 14px 16px);
+}
+@keyframes fx-beat {
+  0%, 40%, 100% { opacity: 0.35; }
+  12% { opacity: 1; }
+  26% { opacity: 0.7; }
+}
+
+.burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --p1: rgb(var(--heat));
+  --p2: rgb(var(--heat-2));
+}
+.burst i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 999px;
+  background: var(--p1);
+  opacity: 0;
+  animation: burst 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+.burst i:nth-child(even) { background: var(--p2); }
+.burst i:nth-child(1) { --a: -90deg; }
+.burst i:nth-child(2) { --a: -30deg; animation-delay: 20ms; }
+.burst i:nth-child(3) { --a: 30deg; }
+.burst i:nth-child(4) { --a: 90deg; animation-delay: 30ms; }
+.burst i:nth-child(5) { --a: 150deg; }
+.burst i:nth-child(6) { --a: 210deg; animation-delay: 20ms; }
+@keyframes burst {
+  0% { opacity: 0; transform: rotate(var(--a)) translateX(16px) scale(0.6); }
+  15% { opacity: 1; transform: rotate(var(--a)) translateX(22px) scale(1.1); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateX(40px) scale(0.4); }
+}
+[data-toggle='lava'] .burst { --p1: #ffb300; --p2: #ff5a00; }
+[data-toggle='lava'] .burst i { box-shadow: 0 0 6px #ff7a00; }
+[data-toggle='blood'] .burst { --p1: #ff3048; --p2: #c8102a; }
+[data-toggle='blood'] .burst i { width: 4px; height: 7px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; }
+[data-toggle='water'] .burst { --p1: #3aa0ff; --p2: #8fd0ff; }
+[data-toggle='water'] .burst::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 999px;
+  border: 2px solid #3aa0ff;
+  animation: tg-ring 0.6s ease-out forwards;
+}
+[data-toggle='dumbbell'] .burst i { border-radius: 1.5px; width: 4px; height: 8px; }
+[data-toggle='bloom'] .burst { --p1: #ff5fa2; --p2: #ffc2dc; }
+[data-toggle='bloom'] .burst i { width: 6px; height: 6px; border-radius: 0 100% 0 100%; }
+
+[data-toggle='blood'] .rng::-webkit-slider-thumb { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1.5 12.5h4.2l2-4.5 3.3 9 2.6-7.2 1.7 2.7h7.2' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke='%23c8102a' stroke-width='2.4'/%3E%3C/svg%3E") center / 16px no-repeat; }
+[data-toggle='blood'] .rng::-moz-range-thumb { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1.5 12.5h4.2l2-4.5 3.3 9 2.6-7.2 1.7 2.7h7.2' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke='%23c8102a' stroke-width='2.4'/%3E%3C/svg%3E") center / 16px no-repeat; }
+[data-toggle='water'] .rng::-webkit-slider-thumb { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 9q2.5-2.6 5 0t5 0t5 0t5 0M2 15q2.5-2.6 5 0t5 0t5 0t5 0' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke='%230a7cf0' stroke-width='2.4'/%3E%3C/svg%3E") center / 16px no-repeat; }
+[data-toggle='water'] .rng::-moz-range-thumb { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 9q2.5-2.6 5 0t5 0t5 0t5 0M2 15q2.5-2.6 5 0t5 0t5 0t5 0' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke='%230a7cf0' stroke-width='2.4'/%3E%3C/svg%3E") center / 16px no-repeat; }
+[data-toggle='dumbbell'] .rng::-webkit-slider-thumb { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236b6b70' d='M1.5 10h2v4h-2zM4 6.5h3.2v11H4zM16.8 6.5H20v11h-3.2zM20.5 10h2v4h-2zM7.2 11h9.6v2H7.2z'/%3E%3C/svg%3E") center / 16px no-repeat; }
+[data-toggle='dumbbell'] .rng::-moz-range-thumb { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%236b6b70' d='M1.5 10h2v4h-2zM4 6.5h3.2v11H4zM16.8 6.5H20v11h-3.2zM20.5 10h2v4h-2zM7.2 11h9.6v2H7.2z'/%3E%3C/svg%3E") center / 16px no-repeat; }
+[data-toggle='bloom'] .rng::-webkit-slider-thumb { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23f0468f'%3E%3Ccircle cx='12' cy='6.4' r='3.2'/%3E%3Ccircle cx='17.3' cy='10.3' r='3.2'/%3E%3Ccircle cx='15.3' cy='16.5' r='3.2'/%3E%3Ccircle cx='8.7' cy='16.5' r='3.2'/%3E%3Ccircle cx='6.7' cy='10.3' r='3.2'/%3E%3C/g%3E%3C/svg%3E") center / 16px no-repeat; }
+[data-toggle='bloom'] .rng::-moz-range-thumb { background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23f0468f'%3E%3Ccircle cx='12' cy='6.4' r='3.2'/%3E%3Ccircle cx='17.3' cy='10.3' r='3.2'/%3E%3Ccircle cx='15.3' cy='16.5' r='3.2'/%3E%3Ccircle cx='8.7' cy='16.5' r='3.2'/%3E%3Ccircle cx='6.7' cy='10.3' r='3.2'/%3E%3C/g%3E%3C/svg%3E") center / 16px no-repeat; }
+[data-toggle='lava'] .rng::-webkit-slider-thumb { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9.5l4.5 1.8 2.2-4.3 2.8 5.2 5.5-1.2M6.5 16.5l3.2-2 3 2.6 4.3-2.8' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke='%23ffb02e' stroke-width='1.8'/%3E%3C/svg%3E") center / 16px no-repeat, radial-gradient(circle at 35% 30%, #4d4542, #242020 72%); box-shadow: 0 0 0 1px rgb(255 140 20 / 0.9), 0 0 8px rgb(255 96 0 / 0.6); }
+[data-toggle='lava'] .rng::-moz-range-thumb { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9.5l4.5 1.8 2.2-4.3 2.8 5.2 5.5-1.2M6.5 16.5l3.2-2 3 2.6 4.3-2.8' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke='%23ffb02e' stroke-width='1.8'/%3E%3C/svg%3E") center / 16px no-repeat, radial-gradient(circle at 35% 30%, #4d4542, #242020 72%); }
+
+[data-motion='reduce'] .fx-fill, [data-motion='reduce'] .fx-fill::after { animation: none !important; }
+[data-motion='reduce'] .burst { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .fx-fill, .fx-fill::after { animation: none !important; }
+  .burst { display: none; }
 }
 
 /* ---------- personal record card ---------- */

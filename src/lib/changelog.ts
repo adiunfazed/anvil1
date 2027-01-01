@@ -9,6 +9,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.32.0',
+    points: [
+      { title: 'Spotr answers reliably', text: 'No more “the coach is busy” after a few messages. Replies are faster, and when it’s busy Spotr switches to a backup instead of giving up.' },
+      { title: 'Spotr gets you', text: 'He helps with everyday things too, like study, focus and planning your day, and understands what you meant even when a word was misheard.' },
+      { title: 'Your style, everywhere', text: 'Progress bars flow in your switch style, ticking a set gives a small burst, and the voice sliders match too.' },
+      { title: 'Dumbbell switches fixed', text: 'They now show and work properly on every screen.' },
+    ],
+  },
+  {
     version: '6.31.1',
     points: [
       { title: 'Livelier switches', text: 'Every switch now squashes and pulses as you flip it, both ways. Blood has a heartbeat that beats, Water has waves that flow, and the colour keeps moving while it’s on.' },

@@ -419,7 +419,7 @@ function GuidedRun({
           <div className="flex-1 min-w-0">
             <div className="text-[13px] font-semibold text-muted mb-1">{kind === 'warmup' ? 'Warm-up' : 'Cool-down'}</div>
             <div className="h-1.5 rounded-full bg-sunk overflow-hidden">
-              <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(p.step / steps.length) * 100}%` }} />
+              <div className="fx-fill h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${(p.step / steps.length) * 100}%` }} />
             </div>
           </div>
           <span className="text-[13px] font-semibold text-muted num w-12 text-right pr-2">

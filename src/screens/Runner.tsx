@@ -284,7 +284,7 @@ function RunnerBody({ w, minimise }: { w: Workout; minimise: () => void }) {
         </div>
         <div className="px-4 pt-3 pb-3 flex items-center gap-3">
           <div className="flex-1 h-2 rounded-full bg-sunk overflow-hidden">
-            <div className="h-full bg-accent rounded-full transition-[width] duration-300" style={{ width: total ? `${(done / total) * 100}%` : '0%' }} />
+            <div className="fx-fill h-full bg-accent rounded-full transition-[width] duration-300" style={{ width: total ? `${(done / total) * 100}%` : '0%' }} />
           </div>
           <span className="text-[14px] font-bold text-ink num">
             {done}
@@ -589,6 +589,16 @@ function ExerciseCard({ w, it, idx, unit, prior }: { w: Workout; it: SessionItem
                   aria-pressed={s.done}
                   className={cx('btn h-11 rounded-[12px] flex items-center justify-center', live ? 'bg-gold text-on-gold' : s.done ? 'btn-primary' : timing === s.uid ? 'bg-accent/15 text-accent-ink shadow-[inset_0_0_0_2px_rgb(var(--accent))]' : 'border border-rule-strong text-dim')}
                 >
+                  {s.done && justTicked === s.uid && (
+                    <span key={`b${s.uid}`} className="burst" aria-hidden>
+                      <i />
+                      <i />
+                      <i />
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                  )}
                   <span key={String(s.done) + String(!!live)} className={s.done && justTicked === s.uid ? 'pop' : ''}>
                     {live ? <Trophy size={18} strokeWidth={2.4} /> : timed && timing === s.uid ? <X size={18} strokeWidth={2.8} /> : timed ? <Play size={17} fill="currentColor" className="translate-x-px" /> : <Check size={19} strokeWidth={3} />}
                   </span>
@@ -997,7 +1007,7 @@ function MiniBar({ done, total }: { done: number; total: number }) {
   return (
     <span className="flex items-center gap-1.5" aria-label={`${done} of ${total} sets done`}>
       <span className="w-10 h-1.5 rounded-full bg-sunk overflow-hidden">
-        <span className="block h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: total ? `${(done / total) * 100}%` : 0 }} />
+        <span className="fx-fill block h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: total ? `${(done / total) * 100}%` : 0 }} />
       </span>
       <span className="text-[12px] font-semibold text-muted num">
         {done}/{total}

@@ -6,6 +6,16 @@ Paths are relative to the project root.
 Snapshot: 1-9f59gt
 Size: 258 files, 652,977 tokens (o200k_base).
 
+## Changes in 6.32.0
+
+- Dumbbell switch bug: the `::before` bar selector was written as `A, B::before`, so the first half styled the whole switch as a 2 px absolute line (knob fell under the label). Now `A::before, B::before`.
+- Coach worker (`coach-worker/worker.js`) — REDEPLOY the worker (`wrangler deploy`) for these:
+  - `chatModel()`: light requests (max 2000 completion tokens, reasoning low; 900 for non-reasoning models), 25 s timeout, falls back through `chatModels(env)` = `GROQ_MODEL` then `GROQ_FALLBACK_MODELS` (default `openai/gpt-oss-20b,llama-3.3-70b-versatile`) on 429/5xx/400/404, waits out a Retry-After of up to 3 s once. Cause of "The coach is busy": 6000-token replies with medium reasoning exhausted Groq's per-minute token limit.
+  - Context cap 16000 → 12000 characters.
+  - `RULES`: helps with everyday life (study, work, focus, small talk) briefly; reads messages as possibly misheard speech (fillers, merged words, Hinglish) and answers the meaning; the old "off-topic: refuse" rule is replaced by short practical answers, neutral on politics/religion, refuse harmful.
+  - Tests in `coachWorker.test.ts`.
+- Switch style carried into: `.fx-fill` progress bars (workout progress in `Runner.tsx` ×2, `Quests.tsx`, `CoolDown.tsx`: lava/blood/water/bloom fill in the template colours and move; dumbbell adds plate notches; classic unchanged), `.burst` particles on ticking a set (`Runner.tsx`), and `.rng` slider thumbs (Spotr voice). All off with reduced motion.
+
 ## Changes in 6.31.1
 
 - Build fix: `AnvilVoicePlugin.java` confidence scores are added to the JSArray as a `Double` object (`JSONArray.put(double)` throws a checked `JSONException`, which failed `compileReleaseJavaWithJavac`).
