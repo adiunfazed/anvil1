@@ -9,6 +9,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.34.0',
+    points: [
+      { title: 'Choose your plan', text: 'After signing in you pick how to start: the 7-day free trial, a plan, or Free. Plans show the day rate and what you save.' },
+      { title: 'Tidier settings', text: 'Premium is one row in Settings, with payment history a tap further. Weights has its own row and a new kg / lb switch in your switch style.' },
+      { title: 'Spotr photo check works again', text: 'Food and physique photo checks are back, unlimited on paid plans.' },
+    ],
+  },
+  {
     version: '6.33.0',
     points: [
       { title: 'ANVIL Premium', text: 'Spotr chat, hands-free counting, all-time history, trends, unlimited workouts, and body charts and photos. Everything you log stays free, always. You → Premium.' },

@@ -657,34 +657,53 @@ const IMG = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
  * Thinking mode first (more accurate), with the reasoning hidden from the reply. If Groq rejects
  * those settings or the reply isn't usable JSON, try once more in plain mode.
  */
-export async function vision(env, system, content) {
-  const modes = [
-    { reasoning_effort: 'medium', reasoning_format: 'hidden', temperature: 0.6, top_p: 0.95, max_completion_tokens: 8000 },
-    { temperature: 0.2, max_completion_tokens: 2000 },
-  ];
+/** Vision models to try in order (each with its own limits). */
+export function visionModels(env) {
+  const list = [env.GROQ_VISION_MODEL, 'meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'].filter(Boolean);
+  return [...new Set(list)];
+}
+
+/**
+ * Ask a vision model for JSON. Thinking models (qwen) get a thinking mode first and a plain one if
+ * Groq rejects it; a model that's unknown or failing is skipped for the next. Returns { json },
+ * { busy } when every model is busy, or { error }.
+ */
+export async function vision(env, system, content, fetchFn = fetch) {
   let last = { error: 0 };
-  for (const mode of modes) {
-    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${env.GROQ_API_KEY}` },
-      body: JSON.stringify({
-        model: env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
-        messages: [{ role: 'system', content: system }, { role: 'user', content }],
-        response_format: { type: 'json_object' },
-        ...mode,
-      }),
-    });
-    if (r.status === 429) return { busy: true };
-    if (!r.ok) {
-      last = { error: r.status };
-      continue;
+  let busy = false;
+  for (const model of visionModels(env)) {
+    const modes = /qwen/i.test(model)
+      ? [{ reasoning_effort: 'medium', reasoning_format: 'hidden', temperature: 0.6, top_p: 0.95, max_completion_tokens: 8000 }, { temperature: 0.2, max_completion_tokens: 2000 }]
+      : [{ temperature: 0.2, max_completion_tokens: 2000 }];
+    for (const mode of modes) {
+      let r;
+      try {
+        r = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${env.GROQ_API_KEY}` },
+          body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, { role: 'user', content }], response_format: { type: 'json_object' }, ...mode }),
+          ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(45000) } : {}),
+        });
+      } catch {
+        last = { error: 'network' };
+        break;
+      }
+      if (r.status === 429) {
+        busy = true;
+        break; // this model is busy: try the next one
+      }
+      if (!r.ok) {
+        last = { error: r.status };
+        if (r.status === 404) break; // unknown model: no other mode will help
+        continue;
+      }
+      const data = await r.json().catch(() => null);
+      const json = parseJson(data?.choices?.[0]?.message?.content);
+      if (json) return { json };
+      last = { error: 'parse' };
     }
-    const data = await r.json().catch(() => null);
-    const json = parseJson(data?.choices?.[0]?.message?.content);
-    if (json) return { json };
-    last = { error: 'parse' };
   }
-  return last;
+  return busy ? { busy: true } : last;
 }
 
 export const FOOD_RULES = `You give nutrition facts for one food or dish that a person typed, the way it is usually eaten in India unless they say otherwise. You have broad knowledge of Indian regional and home-cooked foods, including state-specific sabzis, saag, dals, pithla/zunka, Himachali pahari dishes, Rajasthani, Gujarati, Maharashtrian, Bengali, Kashmiri and South Indian preparations. Respect the exact regional name supplied; do not replace an unfamiliar dish with a generic curry. If recipes vary, give a reasonable typical estimate and preserve uncertainty rather than inventing a precise recipe. Reply with JSON only:
@@ -971,7 +990,7 @@ export async function chatModel(env, messages, tools, fetchFn = fetch) {
 
 // ---------- Premium, checked on the server ----------
 
-const planCache = new Map(); // uid -> { at, premium }
+const planCache = new Map(); // uid -> { at, plan }
 
 /** The same Premium test as the app and firestore.rules, on an entitlements/{uid} document's data. */
 export function premiumOf(e, now = Date.now()) {
@@ -989,30 +1008,31 @@ function fromFields(f = {}) {
 }
 
 /**
- * Whether this user has Premium: reads their own entitlements/{uid} with their own ID token (the
- * rules let a user read only their own), so the worker needs no service account. A yes is cached a
- * minute (a revoke takes effect within that minute).
- * Returns true, false, or null when Firestore couldn't be reached.
+ * This user's plan: { premium, paid } (paid = Premium that isn't the free trial), or null when
+ * Firestore couldn't be reached. Reads their own entitlements/{uid} with their own ID token (the
+ * rules let a user read only their own), so the worker needs no service account. A Premium answer
+ * is cached a minute (a revoke takes effect within that minute); a Free one is never cached, so a
+ * trial just started or a payment just approved works at once.
  */
-export async function hasPremium(env, uid, token, fetchFn = fetch, now = Date.now()) {
+export async function planOf(env, uid, token, fetchFn = fetch, now = Date.now()) {
   const hit = planCache.get(uid);
-  if (hit && now - hit.at < 60000) return hit.premium;
+  if (hit && now - hit.at < 60000) return hit.plan;
   let r;
   try {
     r = await fetchFn(`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/entitlements/${encodeURIComponent(uid)}`, { headers: { authorization: `Bearer ${token}` } });
   } catch {
     return null;
   }
-  let premium;
-  if (r.status === 404) premium = false;
-  else if (r.ok) premium = premiumOf(fromFields((await r.json().catch(() => ({})))?.fields), now);
-  else return null;
-  // only a yes is remembered: a trial just started or a payment just approved works at once
+  let e = null;
+  if (r.ok) e = fromFields((await r.json().catch(() => ({})))?.fields);
+  else if (r.status !== 404) return null;
+  const premium = premiumOf(e, now);
+  const plan = { premium, paid: premium && e.kind !== 'trial' };
   if (premium) {
     if (planCache.size > 5000) planCache.clear();
-    planCache.set(uid, { at: now, premium });
+    planCache.set(uid, { at: now, plan });
   } else planCache.delete(uid);
-  return premium;
+  return plan;
 }
 
 /** The model's JSON turned into what the app gets: a reply, and actions (checked again in the app). */
@@ -1064,22 +1084,29 @@ export default {
       return handleReminder(rb, uid, env, c.headers);
     }
 
-    if (!take('spotr', uid, DAILY_LIMIT)) return json({ error: 'limit', reply: `That's today's Spotr limit (${DAILY_LIMIT} chats and scans). Try again tomorrow.` }, 429, c.headers);
-
     let body;
     try {
       body = await request.json();
     } catch {
       return json({ error: 'bad request' }, 400, c.headers);
     }
-    if (body && (body.kind === 'scan' || body.kind === 'compare')) return handleScan(body, env, c.headers);
-    if (body && body.kind === 'food') return handleFood(body, env, c.headers);
+    // food look-ups by name: free, with a daily cap
+    if (body && body.kind === 'food') {
+      if (!take('spotr', uid, DAILY_LIMIT)) return json({ error: 'limit', reply: `That's today's limit (${DAILY_LIMIT} look-ups). Try again tomorrow.` }, 429, c.headers);
+      return handleFood(body, env, c.headers);
+    }
+    // everything else needs the plan, checked here on the server before any model is asked
+    const plan = await planOf(env, uid, token);
+    if (plan === null) return json({ error: 'busy', reply: 'Spotr couldn’t check your plan just now. Try again in a moment.' }, 503, c.headers);
+    // Spotr photo check: paid plans only (not the free trial), with no daily cap
+    if (body && (body.kind === 'scan' || body.kind === 'compare')) {
+      if (!plan.paid) return json({ error: plan.premium ? 'paid' : 'premium', reply: plan.premium ? 'Spotr photo check comes with a paid plan. It isn’t part of the free trial.' : 'Spotr photo check is part of ANVIL Premium.' }, 402, c.headers);
+      return handleScan(body, env, c.headers);
+    }
     const messages = buildMessages(body);
     if (!messages) return json({ error: 'bad request' }, 400, c.headers);
-    // Spotr chat is Premium: checked here, on the server, before the model is asked
-    const premium = await hasPremium(env, uid, token);
-    if (premium === null) return json({ error: 'busy', reply: 'Spotr couldn’t check your plan just now. Try again in a moment.' }, 503, c.headers);
-    if (!premium) return json({ error: 'premium', reply: 'Spotr chat is part of ANVIL Premium. Start your free trial or pick a plan to keep chatting.' }, 402, c.headers);
+    // Spotr chat: Premium, the trial included, up to CHAT_LIMIT a day
+    if (!plan.premium) return json({ error: 'premium', reply: 'Spotr chat is part of ANVIL Premium. Start your free trial or pick a plan to keep chatting.' }, 402, c.headers);
     if (!take('chat', uid, CHAT_LIMIT)) return json({ error: 'limit', reply: `That’s today’s ${CHAT_LIMIT} Spotr messages. He’ll be back tomorrow.` }, 429, c.headers);
 
     const tools = body.tools === true;

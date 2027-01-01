@@ -2,6 +2,7 @@
  * Body: today's food, water and sleep, and bodyweight, measurements and photos. Food logging (search, saved meals, recent meals,
  * photo scan, manual entry) lives here; Spotr is the coach.
  */
+import { requirePaid } from '../ui/Premium';
 import { last7 } from '../lib/trend';
 import { Spark } from '../ui/Spark';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -522,7 +523,7 @@ export function LogFood() {
           <>
             <div className="rounded-[14px] bg-sunk divide-y divide-rule overflow-hidden">
               {ENDPOINT && (
-                <button onClick={() => (play('select'), user ? setPick(true) : toast('Sign in to scan photos'))} className="btn w-full flex items-center gap-3 px-3.5 py-3 text-left">
+                <button onClick={() => (play('select'), !user ? toast('Sign in to scan photos') : requirePaid('Spotr photo check reads your plate and logs the food for you.') && setPick(true))} className="btn w-full flex items-center gap-3 px-3.5 py-3 text-left">
                   <ScanLine size={20} className="text-accent shrink-0" />
                   <span className="flex-1 min-w-0">
                     <span className="block text-[15px] font-semibold text-ink">Scan a photo</span>

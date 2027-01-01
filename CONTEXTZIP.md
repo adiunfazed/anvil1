@@ -6,6 +6,15 @@ Paths are relative to the project root.
 Snapshot: 1-9f59gt
 Size: 258 files, 652,977 tokens (o200k_base).
 
+## Changes in 6.34.0
+
+- Pricing presentation: `pitchOf()` in `lib/plans.ts` (day rate, Monthly-equivalent struck price, % saved, badges; tested). `PlanCard`/`PlanCards`/`TrustLine` in `ui/Premium.tsx` used by the plan choice, the paywall and `/pricing`; `.pc` CSS (turning border on 3 months, shining badge, radio dot) and `.rv` scroll reveal in `index.css`. `/pricing` rebuilt: outcome headline, ₹0 trial CTA, plan cards (3 months raised), What you get, Free vs Premium, FAQ (incl. no auto-charge), final CTA, a sticky trial bar after the hero scrolls away. No invented reviews or counters.
+- Plan choice: `PlanChoice`/`ChoiceScreen` in `src/ui/Premium.tsx`, mounted in `App.tsx`. Shown after sign-in + onboarding when the plan is known from the server, not Premium, no pending payment, not paused/suspended, and no choice recorded on this phone (`anvil:planChoice:<uid>`). The trial no longer auto-starts: `startTrial`/`trialAvailable` in `src/store/billing.ts`. `account.ts`: `planIsKnown()` (server answer, `includeMetadataChanges`).
+- You → Settings: `PremiumRow` (one row → status sheet → Payment history sheet) replaces the big Premium card; Weights moved out of the Appearance card into its own row with `UnitSwitch` (kit.tsx, `.us` CSS, follows the switch template).
+- Spotr photo check (kind `scan`/`compare`): worker `planOf()` returns `{ premium, paid }`; scans need `paid` (not the trial), no daily cap; food look-ups keep the 60/day cap; chat checks Premium and 30/day. The vision model default (`qwen/qwen3.8-27b`, not a Groq model) is why photo check failed: now `visionModels()` falls back to Llama 4 Scout/Maverick. App: `requirePaid()` on both scan buttons; 402 message in `store/scans.ts`.
+- Admin Subscriptions reloads payments only when the user list reloads.
+- REDEPLOY THE WORKER.
+
 ## Changes in 6.33.0
 
 - Rules test fix: the Firestore emulator refuses a rules file outside its folder, so `npm test` in `rules-test` now copies `../firestore.rules` in first (`rules-test/firebase.json` points at the copy, which is git-ignored). `firebase.json` hosting headers also allow the microphone.

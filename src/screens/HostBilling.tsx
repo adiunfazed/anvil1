@@ -40,9 +40,10 @@ export function Subscriptions({ rows, onEnt, errorText }: { rows: AccountRow[]; 
       setErr(errorText(e));
     }
   };
+  // loaded with the panel and again when it's refreshed (a new user list), not on every edit
   useEffect(() => {
     void load();
-  }, [rows]);
+  }, [rows.length]);
 
   const counts = useMemo(() => {
     const acc = rows.map((r) => accessOf(r.ent, now));

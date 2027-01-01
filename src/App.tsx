@@ -40,7 +40,7 @@ import { BodyTab, LogFood } from './screens/BodyTab';
 import { SharedWorkoutSheet } from './screens/SharedWorkout';
 import { useShortcuts } from './ui/shortcuts';
 import { Tour } from './ui/Tour';
-import { PremiumSheet, watchPickedPlan } from './ui/Premium';
+import { PlanChoice, PremiumSheet, watchPickedPlan } from './ui/Premium';
 import { StepsSheet } from './screens/Steps';
 import { adoptLook, followBase, startAppearance } from './store/appearance';
 
@@ -181,6 +181,7 @@ function Shell() {
       <Recap />
       <QuestWatcher />
       {isNative ? <ApkUpdate /> : <UpdateBanner />}
+      <PlanChoice />
       <PremiumSheet />
       <Toaster />
     </div>

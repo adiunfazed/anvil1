@@ -185,6 +185,45 @@ export function Switch({ on, kind }: { on: boolean; kind?: string }) {
   );
 }
 
+/**
+ * Kilograms or pounds: a pill that slides under the chosen unit, wearing the switch template
+ * (lava, blood, water, dumbbell, bloom or classic), with a squash on every change.
+ */
+export function UnitSwitch({ value, onChange }: { value: 'kg' | 'lb'; onChange: (v: 'kg' | 'lb') => void }) {
+  const last = useRef(value);
+  const flips = useRef(0);
+  if (last.current !== value) {
+    last.current = value;
+    flips.current++;
+  }
+  const n = flips.current;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={value === 'lb'}
+      aria-label={`Weights in ${value === 'kg' ? 'kilograms' : 'pounds'}. Tap for ${value === 'kg' ? 'pounds' : 'kilograms'}`}
+      onClick={() => {
+        play('toggleOn');
+        tapHaptic();
+        onChange(value === 'kg' ? 'lb' : 'kg');
+      }}
+      className="us shrink-0"
+      data-unit={value}
+    >
+      <span className="us-thumb" aria-hidden>
+        <span key={n} className={cx('us-core', n > 0 && 'us-go')} />
+      </span>
+      <span className={cx('us-l', value === 'kg' && 'is-on')} aria-hidden>
+        kg
+      </span>
+      <span className={cx('us-l', value === 'lb' && 'is-on')} aria-hidden>
+        lb
+      </span>
+    </button>
+  );
+}
+
 export function Toggle({ on, onChange, label, detail, kind }: { on: boolean; onChange: (v: boolean) => void; label: string; detail?: string; kind?: string }) {
   return (
     <button

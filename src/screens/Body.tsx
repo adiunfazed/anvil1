@@ -1,4 +1,4 @@
-import { PremiumLock } from '../ui/Premium';
+import { PremiumLock, requirePaid } from '../ui/Premium';
 import { usePlan } from '../store/account';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Lock, Plus, ScanLine, Trash2, Columns2, ChevronsLeftRight } from 'lucide-react';
@@ -314,7 +314,7 @@ function Photos() {
           </span>
         </div>
         {ENDPOINT && (
-          <button onClick={() => (user ? scanIn.current?.click() : toast('Sign in to have Spotr check a photo'))} className="btn h-9 px-3 rounded-full bg-sunk border border-rule text-[13px] font-semibold text-ink inline-flex items-center gap-1.5">
+          <button onClick={() => (!user ? toast('Sign in to have Spotr check a photo') : requirePaid('Spotr photo check reads your physique and tells you what to train.') && scanIn.current?.click())} className="btn h-9 px-3 rounded-full bg-sunk border border-rule text-[13px] font-semibold text-ink inline-flex items-center gap-1.5">
             <ScanLine size={15} className="text-accent" /> Spotr check
           </button>
         )}

@@ -85,6 +85,27 @@ export const PLANS: Record<PaidPlan, PlanInfo> = {
   lifetime: { id: 'lifetime', name: 'Lifetime', price: 4999, days: 0, period: 'one time', note: 'Pay once. Premium for as long as ANVIL runs.' },
 };
 
+/** How each plan is presented: a day rate, what it's worth against Monthly, a badge. Pure maths. */
+export interface PlanPitch {
+  /** whole rupees a day, rounded (null for lifetime) */
+  perDay: number | null;
+  /** the same days at the Monthly price (shown struck through), or null */
+  was: number | null;
+  /** percent saved against Monthly, or null */
+  savePct: number | null;
+  badge: string | null;
+  line: string;
+}
+export function pitchOf(id: PaidPlan): PlanPitch {
+  const p = PLANS[id];
+  const m = PLANS.monthly;
+  if (id === 'lifetime') return { perDay: null, was: null, savePct: null, badge: 'BEST VALUE', line: `Pay once. Costs the same as ${Math.round(p.price / m.price)} months of Monthly.` };
+  const perDay = Math.round(p.price / p.days);
+  if (id === 'monthly') return { perDay, was: null, savePct: null, badge: null, line: 'Try Premium month by month.' };
+  const was = Math.round((m.price * p.days) / m.days);
+  return { perDay, was, savePct: Math.round(((was - p.price) / was) * 100), badge: 'MOST POPULAR', line: `${formatINR(Math.round(p.price / (p.days / 30)))} a month, billed once.` };
+}
+
 export const TRIAL_DAYS = 7;
 /** Show the "ends soon" notice this many days before Premium ends. */
 export const NOTICE_DAYS = 3;

@@ -13,7 +13,7 @@
 import { useEffect, useState } from 'react';
 import { firebase, onAuth, type AuthUser } from './sync';
 import { ADMIN_EMAIL } from './account';
-import { extendFrom, normaliseEntitlement, PAYMENT_PROVIDER, PLANS, type Entitlement, type PaidPlan } from '../lib/plans';
+import { extendFrom, normaliseEntitlement, PAYMENT_PROVIDER, PLANS, TRIAL_DAYS, type Entitlement, type PaidPlan } from '../lib/plans';
 import { getState } from './store';
 
 export type PayStatus = 'pending' | 'approved' | 'rejected';
@@ -69,6 +69,35 @@ async function fb() {
 }
 
 // ---------- the user ----------
+
+/** Whether this account can still start its one free trial (needs a verified email). */
+export async function trialAvailable(u: AuthUser): Promise<boolean> {
+  if (!u.emailVerified || !u.email) return false;
+  const { fs, db } = await fb();
+  try {
+    return !(await fs.getDoc(fs.doc(db, 'trials', u.email))).exists();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Start the one 7-day trial: the entitlement and trials/{email} in one batch. The rules check all
+ * of it (once per email, ever; at most 7 days; never over a running plan, a pause or a revoke).
+ */
+export async function startTrial(u: AuthUser): Promise<void> {
+  if (!u.emailVerified || !u.email) throw new Error('Verify your email first, then start the trial.');
+  const { fs, db } = await fb();
+  const now = Date.now();
+  const b = fs.writeBatch(db);
+  b.set(fs.doc(db, 'entitlements', u.uid), { plan: 'premium', kind: 'trial', status: 'active', until: now + TRIAL_DAYS * 86400000, startedAt: now, suspended: false, pausedLeft: null, updatedAt: now, updatedBy: 'trial' });
+  b.set(fs.doc(db, 'trials', u.email), { uid: u.uid, at: fs.serverTimestamp() });
+  try {
+    await b.commit();
+  } catch {
+    throw new Error('This account has already used its free trial.');
+  }
+}
 
 /** Send a payment for review. Resolves, or throws an Error whose message can be shown. */
 export async function submitPayment(u: AuthUser, plan: PaidPlan, utr: string): Promise<void> {

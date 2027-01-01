@@ -177,6 +177,7 @@ async function call(body: object): Promise<any> {
   if (res.ok) return data;
   if (res.status === 429) throw new Error(data.reply ?? 'The scanner is busy. Try again in a minute.');
   if (res.status === 401) throw new Error('Sign in again to scan photos.');
+  if (res.status === 402) throw new Error(data.reply ?? 'Spotr photo check comes with a paid Premium plan.');
   if (res.status === 403 && data.error === 'verify email') throw new Error(data.reply ?? 'Verify your email address to use Spotr.');
   throw new Error('The scan didn’t work. Try again.');
 }

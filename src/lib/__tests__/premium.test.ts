@@ -118,3 +118,14 @@ describe('the plan picked before signing in', () => {
     expect(pickedPlan()).toBe(null);
   });
 });
+
+import { pitchOf } from '../plans';
+describe('how plans are presented', () => {
+  it('day rates, savings and badges come from the real prices', () => {
+    expect(pitchOf('monthly')).toMatchObject({ perDay: 17, was: null, badge: null });
+    expect(pitchOf('quarterly')).toMatchObject({ perDay: 14, was: 1497, savePct: 13, badge: 'MOST POPULAR' });
+    expect(pitchOf('quarterly').line).toBe('₹433 a month, billed once.');
+    expect(pitchOf('lifetime')).toMatchObject({ perDay: null, badge: 'BEST VALUE' });
+    expect(pitchOf('lifetime').line).toContain('10 months');
+  });
+});

@@ -1,4 +1,4 @@
-import { PremiumSection } from '../ui/Premium';
+import { PremiumRow } from '../ui/Premium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { APK_URL, canOfferApk, isNative, openExternal } from '../store/native';
@@ -11,7 +11,7 @@ import { fmtBody, fromDisplay, LB_PER_KG, toDisplay, trim } from '../lib/units';
 import { cleanBuys, DEFAULT_PLATES_KG, DEFAULT_PLATES_LB, alive, getState, normaliseDoc, saveProfile, saveSettings, useStore, putDoc, type CollectionName } from '../store/store';
 import { authErrorText, deleteAccount, firebaseConfigured, onAuth, resendVerification, signInGoogle, signOut, type AuthUser } from '../store/sync';
 import { LegalLinks, LegalSheet, type LegalDoc } from '../ui/Legal';
-import { Button, Card, Chip, cx, H2, Label, Segmented, Sheet, TextInput, toast, Toggle } from '../ui/kit';
+import { Button, Card, Chip, cx, H2, Label, Segmented, Sheet, TextInput, toast, Toggle, UnitSwitch } from '../ui/kit';
 import { AnvilGlyph } from '../ui/marks';
 import { SpotrSettings } from './SpotrSettings';
 import { Avatar, avatarFromFile } from '../ui/Avatar';
@@ -110,7 +110,6 @@ export function YouTab() {
             </div>
           )}
         </Card>
-        <PremiumSection />
       </section>
 
       {canOfferApk() && (
@@ -339,7 +338,7 @@ function Settings() {
   return (
     <section className="mt-8">
       <H2>Settings</H2>
-      <Card className="p-4 flex flex-col gap-4">
+      <Card className="p-4">
         <button onClick={() => (play('select'), setLook(true))} className="btn w-full flex items-center gap-3 text-left -my-0.5">
           <span className="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 overflow-hidden" style={{ background: 'linear-gradient(135deg, rgb(var(--heat)), rgb(var(--heat-2)))' }}>
             <Palette size={19} className="text-on-heat" />
@@ -353,17 +352,17 @@ function Settings() {
           <ChevronRight size={18} className="text-dim" />
         </button>
         <AppearanceStudio open={lookOpen} onOpenChange={setLook} />
-        <div>
-          <Label className="mb-2">Weights in</Label>
-          <Segmented
-            value={unit}
-            onChange={(u: Unit) => u !== unit && saveSettings({ unit: u, plates: u === 'kg' ? DEFAULT_PLATES_KG : DEFAULT_PLATES_LB, barKg: u === 'kg' ? 20 : 45 / LB_PER_KG })}
-            options={[{ value: 'kg', label: 'Kilograms' }, { value: 'lb', label: 'Pounds' }]}
-          />
-        </div>
       </Card>
 
       <Card className="px-5 py-1 mt-3 divide-y divide-rule">
+        <PremiumRow />
+        <div className="w-full flex items-center justify-between gap-3 min-h-[54px] py-2">
+          <span>
+            <span className="block text-[15px] font-medium text-ink">Weights</span>
+            <span className="block text-[13px] text-dim mt-0.5">{unit === 'kg' ? 'Kilograms' : 'Pounds'}</span>
+          </span>
+          <UnitSwitch value={unit} onChange={(u: Unit) => u !== unit && saveSettings({ unit: u, plates: u === 'kg' ? DEFAULT_PLATES_KG : DEFAULT_PLATES_LB, barKg: u === 'kg' ? 20 : 45 / LB_PER_KG })} />
+        </div>
         <button className="w-full flex items-center justify-between min-h-[54px] py-2 text-left" onClick={() => (play('select'), setRemind(true))}>
           <span>
             <span className="block text-[15px] font-medium text-ink">Training reminders</span>

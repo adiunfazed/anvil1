@@ -153,23 +153,29 @@ describe('photo scanner replies', () => {
     expect(noGrams('about 150 g, 1 bowl')).toBe('about 1 bowl');
     expect(noGrams('2 medium rotis')).toBe('2 medium rotis');
   });
-  it('vision: thinking mode first, plain mode if Groq rejects it, busy passes through', async () => {
+  it('vision: a working vision model by default, thinking mode only for thinking models, busy and unknown models skipped', async () => {
     const bodies: any[] = [];
     const reply = (status: number, content?: string) => new Response(JSON.stringify(content ? { choices: [{ message: { content } }] } : {}), { status });
-    let queue: Response[] = [reply(400), reply(200, '{"type":"unsure"}')];
-    const orig = globalThis.fetch;
-    globalThis.fetch = (async (_u: string, init: any) => (bodies.push(JSON.parse(init.body)), queue.shift()!)) as any;
-    try {
-      expect(await vision({ GROQ_API_KEY: 'k' }, 'sys', [])).toEqual({ json: { type: 'unsure' } });
-      expect(bodies[0]).toMatchObject({ reasoning_effort: 'medium', reasoning_format: 'hidden', model: 'qwen/qwen3.8-27b' });
-      expect(bodies[1].reasoning_effort).toBeUndefined();
-      queue = [reply(429)];
-      expect(await vision({ GROQ_API_KEY: 'k' }, 'sys', [])).toEqual({ busy: true });
-      queue = [reply(200, 'not json'), reply(200, 'still not')];
-      expect(await vision({ GROQ_API_KEY: 'k' }, 'sys', [])).toEqual({ error: 'parse' });
-    } finally {
-      globalThis.fetch = orig;
-    }
+    let queue: Response[] = [reply(200, '{"type":"unsure"}')];
+    const f = (async (_u: string, init: any) => (bodies.push(JSON.parse(init.body)), queue.shift()!)) as any;
+    expect(await vision({ GROQ_API_KEY: 'k' }, 'sys', [], f)).toEqual({ json: { type: 'unsure' } });
+    expect(bodies[0].model).toBe('meta-llama/llama-4-scout-17b-16e-instruct');
+    expect(bodies[0].reasoning_effort).toBeUndefined();
+    // a qwen model set by the owner: thinking first, plain if Groq rejects it
+    bodies.length = 0;
+    queue = [reply(400), reply(200, '{"type":"food"}')];
+    expect(await vision({ GROQ_API_KEY: 'k', GROQ_VISION_MODEL: 'qwen/qwen-x' }, 'sys', [], f)).toEqual({ json: { type: 'food' } });
+    expect(bodies[0]).toMatchObject({ model: 'qwen/qwen-x', reasoning_effort: 'medium' });
+    expect(bodies[1].reasoning_effort).toBeUndefined();
+    // an unknown model and a busy one are skipped for the next
+    bodies.length = 0;
+    queue = [reply(404), reply(429), reply(200, '{"type":"unsure"}')];
+    expect(await vision({ GROQ_API_KEY: 'k', GROQ_VISION_MODEL: 'gone/model' }, 'sys', [], f)).toEqual({ json: { type: 'unsure' } });
+    expect(bodies.map((x) => x.model)).toEqual(['gone/model', 'meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct']);
+    queue = [reply(429), reply(429)];
+    expect(await vision({ GROQ_API_KEY: 'k' }, 'sys', [], f)).toEqual({ busy: true });
+    queue = [reply(200, 'not json'), reply(200, 'still not')];
+    expect(await vision({ GROQ_API_KEY: 'k' }, 'sys', [], f)).toEqual({ error: 'parse' });
   });
 });
 
@@ -270,6 +276,7 @@ describe('security audit fixes (worker)', () => {
       // the user's own plan, read from Firestore: these users have Premium unless their id says free
       if (String(url).includes('firestore.googleapis.com')) {
         if (String(url).includes('free-')) return new Response('{}', { status: 404 });
+        if (String(url).includes('trial-')) return new Response(JSON.stringify({ fields: { plan: { stringValue: 'premium' }, kind: { stringValue: 'trial' }, until: { integerValue: String(Date.now() + 86400000) }, status: { stringValue: 'active' } } }));
         if (String(url).includes('ended-')) return new Response(JSON.stringify({ fields: { plan: { stringValue: 'premium' }, until: { integerValue: '1000' }, status: { stringValue: 'active' } } }));
         return new Response(JSON.stringify({ fields: { plan: { stringValue: 'premium' }, until: { nullValue: null }, status: { stringValue: 'active' } } }));
       }
@@ -304,6 +311,23 @@ describe('security audit fixes (worker)', () => {
     const paid = await tokenFor(live({ sub: 'paid-1', email_verified: true }));
     expect((await post('/', paid.token, chat, baseEnv)).status).toBe(200);
     expect(groqCalls.length).toBe(before + 1);
+    groqCalls.length = 0;
+  });
+
+  it('Spotr photo check is for paid plans only: not Free, not the trial', async () => {
+    await stub();
+    const img = { kind: 'scan', image: 'data:image/jpeg;base64,' + 'A'.repeat(200), lowVolume: [] };
+    const free = await tokenFor(live({ sub: 'free-2', email_verified: true }));
+    const r1 = await post('/', free.token, img, baseEnv);
+    expect(r1.status).toBe(402);
+    expect((await r1.json()).error).toBe('premium');
+    const trial = await tokenFor(live({ sub: 'trial-1', email_verified: true }));
+    const r2 = await post('/', trial.token, img, baseEnv);
+    expect(r2.status).toBe(402);
+    expect((await r2.json()).error).toBe('paid');
+    expect(groqCalls).toHaveLength(0);
+    const paid = await tokenFor(live({ sub: 'paid-2', email_verified: true }));
+    expect((await post('/', paid.token, img, baseEnv)).status).not.toBe(402);
     groqCalls.length = 0;
   });
 

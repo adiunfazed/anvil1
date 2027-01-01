@@ -270,7 +270,13 @@ The model is `openai/gpt-oss-120b` (reasoning low, short replies) on Groq, with 
 
 ## Plans and UPI payments (ANVIL Premium)
 
-ANVIL is freemium. Logging, programs, records, sync, backup and export stay free and nothing is ever locked away. **Premium** (7-day free trial, then Monthly ₹499 / 30 days, 3 months ₹1,299 / 90 days, Lifetime ₹4,999) adds:
+ANVIL is freemium. Logging, programs, records, sync, backup and export stay free and nothing is ever locked away. **Premium** (7-day free trial, then Monthly ₹499 / 30 days, 3 months ₹1,299 / 90 days, Lifetime ₹4,999) adds the features below.
+
+**Choosing a plan**: after a new account signs in and finishes setup, a full-screen **Choose your plan** asks it to pick the 7-day trial (once per email, ever; needs a verified email), a paid plan (opens the UPI screen) or Free. It comes back on the next launch until a choice sticks (trial started, payment sent, or Free picked on that phone). The trial never starts by itself.
+
+**You → Settings → Premium** is one row (plan and days left); tapping it shows the status and **Payment history**.
+
+
 
 | Premium feature | Free | Where it's enforced |
 |---|---|---|
@@ -280,6 +286,7 @@ ANVIL is freemium. Logging, programs, records, sync, backup and export stay free
 | Est. 1RM and volume trends, stall alerts | best sets, records | app only |
 | Unlimited saved workouts | 5 | app only |
 | Measurement charts, progress photos | log weight and measurements | app only |
+| Spotr photo check (food and physique), unlimited | not included; **not in the trial** either | **Server**: the worker allows scans only for paid plans (not `kind: trial`), with no daily cap |
 
 Features that run only on the phone can only be locked in the app. The data behind them is never removed.
 
@@ -343,7 +350,7 @@ A security audit was run on v4.7 and its fixes are in this version. **Redeploy `
 
 ## Spotr scanner (food and physique)
 
-Body → **Log food** → **Scan a photo** for food; Body → Weight & photos → **Spotr check** for a physique photo. The same worker handles it, so there's nothing new to set up: just redeploy `coach-worker/worker.js`. The vision model is `qwen/qwen3.8-27b` on Groq. To change it, add a `GROQ_VISION_MODEL` variable.
+Body → **Log food** → **Scan a photo** for food; Body → Weight & photos → **Spotr check** for a physique photo. Paid Premium only (not the trial), unlimited; the worker checks the plan. Vision models tried in order: `GROQ_VISION_MODEL` if set, then `meta-llama/llama-4-scout-17b-16e-instruct`, then `meta-llama/llama-4-maverick-17b-128e-instruct` (an unknown or busy model is skipped).
 
 - **What it does:** the model decides whether the photo is food or a physique photo. If it can't tell, it says so. Photos of children are skipped entirely.
 - **Food accuracy:** the model only identifies each item and estimates its weight from cues in the photo (plate size, katori, roti count…). For the reference foods the nutrition numbers come from a reference table in the worker (USDA FoodData Central; IFCT-style values for Indian staples). Other dishes use the model's per-100 g values, which the worker checks: macros can't add up to more than the food's weight, and calories must agree with the macros. The worker returns each item's weight and per-100 g values so it can be edited exactly. Every result is labelled as an estimate.
