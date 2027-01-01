@@ -9,6 +9,12 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.37.1',
+    points: [
+      { title: 'Fixes', text: 'The app icon, launch screen and alarm tones are back in the Android app, and the web app’s icons are restored.' },
+    ],
+  },
+  {
     version: '6.37.0',
     points: [
       { title: 'Effects, everywhere', text: 'Switches are now Effects: the one you pick (or your theme’s) also lights up the rest ring, the set tick and the progress bars.' },

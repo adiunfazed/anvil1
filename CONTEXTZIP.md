@@ -6,9 +6,12 @@ Paths are relative to the project root.
 Snapshot: 1-9f59gt
 Size: 258 files, 652,977 tokens (o200k_base).
 
+## Changes in 6.37.1
+
+- Restored binary assets that the zips had been dropping since about 6.21 (so the GitHub repo lost them): Android launcher icons (`res/mipmap-*dpi/ic_launcher*.png`), launch screens (`res/drawable*/splash.png`), alarm tones (`res/raw/anvil_rise|pulse|forge.wav`), and the web icons (`public/icon.svg`, `icon-maskable.svg`, `icon-192/512(.maskable).png`, `apple-touch-icon.png`, `public/shortcuts/*.png`), all taken unchanged from the v6.20.1 package. Also `.env.example`. Every `@mipmap/@drawable/@raw/...` reference in the Android app is now checked to resolve to a file in the repo. ALWAYS keep these files in future zips.
+
 ## Changes in 6.37.0
 
-- APK fix: `styles.xml`'s launch theme pointed at `@drawable/splash`, a PNG that only ever lived in the GitHub repo (never in these zips) and went missing there, so `processReleaseResources` failed. It now uses `drawable/launch_splash.xml` (black + the ANVIL vector mark, `ic_launcher_foreground`), so the build needs no image files. Android 12+ shows the system splash as before.
 
 - Build fix: `@mediapipe/tasks-vision` is pinned to exactly `1.1.1` (was `^1.1.1`, which let npm pull 1.5.0: it drops the no-SIMD wasm files `scripts/copy-pose.mjs` copies, and removes `FilesetResolver.isSimdSupported`, the old "pre-existing" tsc error in `poseLoader.ts`). 1.1.1's files match `public/pose/wasm` byte for byte. `package-lock.json` is now shipped in the zips (the repo's old lock had `@vitejs/plugin-react` 6.1.2, which needs a newer Vite). Verified: clean `npm install && npm run build` from the zip.
 
