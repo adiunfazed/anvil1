@@ -46,11 +46,11 @@ export function isPremium(e: Entitlement, now = Date.now()): boolean {
   return e.plan === 'premium' && e.status === 'active' && (e.until === null || e.until > now);
 }
 
-/** "Premium until 12 Nov 2026", "Premium for life", "Free plan", "Premium ended 3 Oct 2026". */
+/** "Premium until 12 Nov 2026", "Premium for life", "No plan", "Premium ended 3 Oct 2026". */
 export function planText(e: Entitlement, now = Date.now()): string {
   if (e.status === 'paused') return 'Premium paused';
   if (e.status === 'expired') return 'Premium ended';
-  if (e.plan !== 'premium') return 'Free plan';
+  if (e.plan !== 'premium') return 'No plan';
   if (e.until === null) return 'Premium for life';
   const word = e.kind === 'trial' ? 'Free trial' : 'Premium';
   return e.until > now ? `${word} until ${fmtDate(e.until)}` : `${word} ended ${fmtDate(e.until)}`;
@@ -109,24 +109,30 @@ export function pitchOf(id: PaidPlan): PlanPitch {
 export const TRIAL_DAYS = 7;
 /** Show the "ends soon" notice this many days before Premium ends. */
 export const NOTICE_DAYS = 3;
-/** What stays free, and where Premium starts. */
+/** What the free trial covers, and where Premium starts. */
 export const FREE_TEMPLATES = 5;
 export const FREE_HISTORY_DAYS = 90;
 export const CHAT_PER_DAY = 30;
 
-/** Where payments go. The QR image (public/upi-qr.png) encodes this same UPI ID. */
+/** Where payments go. The payment QR is drawn from upiLinkFor(plan), so it carries the plan's amount. */
 export const PAY_UPI_ID = '7986568659@ptyes';
 export const PAY_UPI_NAME = 'ADITYA SHARMA';
+/** Where people write about payments, refunds and their account (also in the Terms). */
+export const SUPPORT_EMAIL = 'unfazed.adibiz@gmail.com';
 
 /** How a payment is made. Only manual UPI today; Razorpay would be another provider whose payments
  * are verified on a server before Premium is given (never in the browser). */
 export type PaymentProvider = 'manual_upi';
 export const PAYMENT_PROVIDER: PaymentProvider = 'manual_upi';
 
-/** Opens the user's UPI app with our UPI ID, name and the plan's amount filled in. */
+/**
+ * The UPI payment link for a plan: our UPI ID and name, the exact amount (two decimals, as the UPI
+ * spec writes it) and a note. Used for the "Pay in a UPI app" button and drawn as the payment QR,
+ * so scanning it opens the UPI app with the plan's amount already filled in.
+ */
 export function upiLinkFor(plan: PaidPlan): string {
   const p = PLANS[plan];
-  const params = new URLSearchParams({ pa: PAY_UPI_ID, pn: PAY_UPI_NAME, am: String(p.price), cu: 'INR', tn: `ANVIL Premium ${p.name}` });
+  const params = new URLSearchParams({ pa: PAY_UPI_ID, pn: PAY_UPI_NAME, am: p.price.toFixed(2), cu: 'INR', tn: `ANVIL ${p.name}` });
   return `upi://pay?${params.toString().replace(/\+/g, '%20').replace(/%40/g, '@')}`;
 }
 
@@ -165,10 +171,23 @@ export function accessOf(e: Entitlement, now = Date.now()): Access {
   const label = e.until === null && e.kind !== 'trial' ? 'Lifetime Access' : KIND_LABEL[e.kind];
   if (e.status === 'paused') return { kind: 'paused', active: false, daysLeft: e.pausedLeft === null ? null : Math.ceil(e.pausedLeft / DAY), endsAt: null, label };
   if (e.status === 'expired') return { kind: 'ended', active: false, daysLeft: 0, endsAt: e.until, label };
-  if (e.plan !== 'premium') return { kind: 'free', active: false, daysLeft: 0, endsAt: null, label: 'Free' };
+  if (e.plan !== 'premium') return { kind: 'free', active: false, daysLeft: 0, endsAt: null, label: 'No plan' };
   if (e.until === null) return { kind: 'lifetime', active: true, daysLeft: null, endsAt: null, label: 'Lifetime Access' };
   if (e.until <= now) return { kind: 'ended', active: false, daysLeft: 0, endsAt: e.until, label };
   return { kind: e.kind === 'trial' ? 'trial' : 'paid', active: true, daysLeft: Math.ceil((e.until - now) / DAY), endsAt: e.until, label };
+}
+
+/**
+ * What this entitlement lets the user do. There's no free tier:
+ * - 'full': a paid plan (or one the admin gave): everything.
+ * - 'trial': the 7-day trial: logging, programs, records and backup, no Premium extras.
+ * - 'locked': no trial or plan running: the app waits for a plan (their data stays saved).
+ */
+export type Gate = 'full' | 'trial' | 'locked';
+export function gateOf(e: Entitlement, now = Date.now()): Gate {
+  const a = accessOf(e, now);
+  if (!a.active) return 'locked';
+  return a.kind === 'trial' ? 'trial' : 'full';
 }
 
 /** Paid days are added to whatever Premium time is left (so renewing early loses nothing). */

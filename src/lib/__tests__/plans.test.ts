@@ -15,7 +15,7 @@ describe('plans', () => {
     expect(isPremium({ ...FREE, plan: 'premium', until: null }, NOW)).toBe(true);
     expect(isPremium({ ...FREE, plan: 'free', until: null }, NOW)).toBe(false);
     expect(planText({ ...FREE, plan: 'premium', until: null }, NOW)).toBe('Premium for life');
-    expect(planText(FREE, NOW)).toBe('Free plan');
+    expect(planText(FREE, NOW)).toBe('No plan');
   });
   it('local stats count only finished, non-deleted sessions', () => {
     const s = statsFrom(

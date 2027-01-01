@@ -469,7 +469,7 @@ function HistoryList() {
           </div>
         </section>
       ))}
-      {older > 0 && <PremiumLock title={`${older} older session${older === 1 ? '' : 's'} kept`} text={`Free shows the last ${FREE_HISTORY_DAYS} days. Premium shows your all-time history.`} />}
+      {older > 0 && <PremiumLock title={`${older} older session${older === 1 ? '' : 's'} kept`} text={`The free trial shows the last ${FREE_HISTORY_DAYS} days. A plan shows your all-time history.`} />}
     </div>
   );
 }

@@ -40,7 +40,8 @@ import { BodyTab, LogFood } from './screens/BodyTab';
 import { SharedWorkoutSheet } from './screens/SharedWorkout';
 import { useShortcuts } from './ui/shortcuts';
 import { Tour } from './ui/Tour';
-import { PlanChoice, PremiumSheet, watchPickedPlan } from './ui/Premium';
+import { PlanGate, PremiumSheet, watchPickedPlan } from './ui/Premium';
+import { InAppPricing } from './screens/Pricing';
 import { StepsSheet } from './screens/Steps';
 import { adoptLook, followBase, startAppearance } from './store/appearance';
 
@@ -181,8 +182,9 @@ function Shell() {
       <Recap />
       <QuestWatcher />
       {isNative ? <ApkUpdate /> : <UpdateBanner />}
-      <PlanChoice />
+      <PlanGate />
       <PremiumSheet />
+      <InAppPricing />
       <Toaster />
     </div>
   );

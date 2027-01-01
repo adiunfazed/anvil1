@@ -13,7 +13,7 @@
 import { useSyncExternalStore } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { getState, subscribe } from './store';
-import { FREE, normaliseEntitlement, isPremium, platformOf, statsFrom, type AccountRow, type Entitlement } from '../lib/plans';
+import { FREE, gateOf, normaliseEntitlement, platformOf, statsFrom, type AccountRow, type Entitlement, type Gate } from '../lib/plans';
 export * from '../lib/plans';
 import { firebase, setCloudWritesPaused, signedInHooks, type AuthUser } from './sync';
 
@@ -32,12 +32,14 @@ export const getPlan = () => mine;
 /** the signed-in account's plan has arrived from the server (not just the Free default) */
 let planKnown = false;
 export const planIsKnown = () => planKnown;
-export function usePlan(): Entitlement & { premium: boolean } {
+/** The plan, plus `premium` (a paid plan: every feature) and `gate` (full / trial / locked). */
+export function usePlan(): Entitlement & { premium: boolean; gate: Gate } {
   const e = useSyncExternalStore(
     (l) => (planListeners.add(l), () => planListeners.delete(l)),
     () => mine,
   );
-  return { ...e, premium: isPremium(e) };
+  const gate = gateOf(e);
+  return { ...e, premium: gate === 'full', gate };
 }
 
 // ---------- the user's own account doc ----------

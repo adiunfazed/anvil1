@@ -9,6 +9,26 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.36.2',
+    points: [
+      { title: 'Cleaner plans', text: 'A simpler plan screen with clear cards: the price, the day rate and what you save, and one button.' },
+    ],
+  },
+  {
+    version: '6.36.0',
+    points: [
+      { title: 'Scan and the amount is filled in', text: 'The payment QR now carries your plan’s exact amount, so your UPI app opens ready to pay.' },
+      { title: 'A clearer plan screen', text: 'Each plan on one line with its price, day rate and saving, what’s included, and the full terms right under the button.' },
+      { title: 'Compare plans in the app', text: 'Open the full pricing page from the plan screen or Premium to compare everything before you pay.' },
+    ],
+  },
+  {
+    version: '6.35.0',
+    points: [
+      { title: 'Trial, then a plan', text: 'ANVIL starts with a 7-day free trial for logging, programs and records. Spotr and the Premium features come with a plan. Your data is always kept.' },
+    ],
+  },
+  {
     version: '6.34.0',
     points: [
       { title: 'Choose your plan', text: 'After signing in you pick how to start: the 7-day free trial, a plan, or Free. Plans show the day rate and what you save.' },

@@ -981,6 +981,28 @@ button:active:not(:disabled),
   .us *, .us *::after { animation: none !important; transition-duration: 0.01s !important; }
 }
 
+/* the plan's UPI QR (ui/Premium.tsx PlanQr): the generated SVG fills its box */
+.pm-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- frosted surface (pay step plan summary) ---------- */
+.pm-glass {
+  background: rgb(var(--surface) / 0.62);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+/* the plan screen: a soft ember glow behind the glass */
+.pm-aura {
+  background:
+    radial-gradient(120% 60% at 85% -10%, rgb(var(--heat) / 0.22), transparent 60%),
+    radial-gradient(90% 50% at -10% 20%, rgb(var(--heat-2) / 0.10), transparent 60%),
+    rgb(var(--ground));
+}
+
 /* ---------- plan cards (ui/Premium.tsx PlanCard) ---------- */
 @property --pc-a {
   syntax: '<angle>';
@@ -994,7 +1016,9 @@ button:active:not(:disabled),
   text-align: left;
   border-radius: 20px;
   padding: 16px 16px 15px;
-  background: rgb(var(--surface));
+  background: rgb(var(--surface) / 0.62);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
   box-shadow: inset 0 0 0 1.5px rgb(var(--rule));
   transition: box-shadow 0.25s ease, transform 0.2s ease, background-color 0.25s ease;
   -webkit-tap-highlight-color: transparent;

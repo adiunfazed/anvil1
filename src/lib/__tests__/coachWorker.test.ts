@@ -298,7 +298,7 @@ describe('security audit fixes (worker)', () => {
     expect(groqCalls).toHaveLength(0);
   });
 
-  it('Spotr chat is Premium, checked on the server before the model is asked', async () => {
+  it('Spotr chat needs a paid plan, checked on the server before the model is asked', async () => {
     await stub();
     const before = groqCalls.length;
     const free = await tokenFor(live({ sub: 'free-1', email_verified: true }));
@@ -307,6 +307,9 @@ describe('security audit fixes (worker)', () => {
     expect((await r.json()).error).toBe('premium');
     const ended = await tokenFor(live({ sub: 'ended-1', email_verified: true }));
     expect((await post('/', ended.token, chat, baseEnv)).status).toBe(402);
+    // the free trial covers logging, not the AI
+    const trial = await tokenFor(live({ sub: 'trial-2', email_verified: true }));
+    expect((await post('/', trial.token, chat, baseEnv)).status).toBe(402);
     expect(groqCalls.length).toBe(before);
     const paid = await tokenFor(live({ sub: 'paid-1', email_verified: true }));
     expect((await post('/', paid.token, chat, baseEnv)).status).toBe(200);

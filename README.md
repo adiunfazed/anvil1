@@ -268,27 +268,27 @@ The tips work offline and need no setup. They read your training, food log, wate
 
 The model is `openai/gpt-oss-120b` (reasoning low, short replies) on Groq, with lighter models as fallbacks when it's busy. Groq's free plan has per-minute and per-day token limits for the whole app. Spotr sees the user's training log and food log (today's meals, targets and the last 7 days), so it can say exactly what to eat to close the gap. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
 
-## Plans and UPI payments (ANVIL Premium)
+## Plans, trial and UPI payments
 
-ANVIL is freemium. Logging, programs, records, sync, backup and export stay free and nothing is ever locked away. **Premium** (7-day free trial, then Monthly ₹499 / 30 days, 3 months ₹1,299 / 90 days, Lifetime ₹4,999) adds the features below.
+ANVIL has **no free tier**. A new account picks the **7-day free trial** (once per email, ever) or a plan: Monthly ₹499 / 30 days, 3 months ₹1,299 / 90 days, Lifetime ₹4,999. The trial covers the basics (logging, programs, records, backup); every plan adds the features below. When no trial or plan is running, a full-screen **plan gate** (`PlanGate` in `src/ui/Premium.tsx`) covers the app until a trial starts or a payment is approved; all data stays saved. Guests are asked to sign in. The admin is never gated, and builds without Firebase (development) aren't either. `gateOf()` in `src/lib/plans.ts`: `full` (paid/lifetime/admin-given), `trial`, `locked`.
 
-**Choosing a plan**: after a new account signs in and finishes setup, a full-screen **Choose your plan** asks it to pick the 7-day trial (once per email, ever; needs a verified email), a paid plan (opens the UPI screen) or Free. It comes back on the next launch until a choice sticks (trial started, payment sent, or Free picked on that phone). The trial never starts by itself.
+**The gate** shows the trial (if unused; needs a verified email) and the three plans, a payment waiting for approval, or the reason a payment was rejected, plus Sign out. The trial never starts by itself. The lock is in the app; the server enforces what costs money (Spotr chat and photo check, paid plans only).
 
 **You → Settings → Premium** is one row (plan and days left); tapping it shows the status and **Payment history**.
 
 
 
-| Premium feature | Free | Where it's enforced |
+| Plan feature | On the trial | Where it's enforced |
 |---|---|---|
-| Spotr chat, 30 messages a day | Spotr's tips | **Server**: the worker reads the caller's own `entitlements/{uid}` with their ID token and refuses Free (HTTP 402); app shows the plans |
+| Spotr chat, 30 messages a day | Spotr's tips | **Server**: the worker reads the caller's own `entitlements/{uid}` with their ID token and allows paid plans only (HTTP 402 otherwise); app shows the plans |
 | Hands-free camera counting | count by hand | app only (runs on the phone) |
 | All-time history | last 90 days | app only (data stays on the phone and in the cloud) |
 | Est. 1RM and volume trends, stall alerts | best sets, records | app only |
 | Unlimited saved workouts | 5 | app only |
 | Measurement charts, progress photos | log weight and measurements | app only |
-| Spotr photo check (food and physique), unlimited | not included; **not in the trial** either | **Server**: the worker allows scans only for paid plans (not `kind: trial`), with no daily cap |
+| Spotr photo check (food and physique), unlimited | not included | **Server**: paid plans only, no daily cap |
 
-Features that run only on the phone can only be locked in the app. The data behind them is never removed.
+Features that run only on the phone (and the gate itself) can only be locked in the app. The data behind them is never removed.
 
 **Data** (all enforced by `firestore.rules`, tested in `rules-test/test.mjs`, run by `.github/workflows/rules.yml`):
 - `entitlements/{uid}`: `plan` (`free`/`premium`), `until` (ms, null = lifetime), `suspended`, `kind` (`trial`, `monthly`, `quarterly`, `lifetime`, `custom`), `status` (`active`, `expired`, `paused`), `startedAt`, `pausedLeft`. Premium = plan `premium`, status not expired/paused, and no end or an end in the future. Only the admin writes it, except that a signed-in, verified user may start their **one** trial.
@@ -296,11 +296,11 @@ Features that run only on the phone can only be locked in the app. The data behi
 - `payments/{utr}`: the 12-digit UTR is the ID, so a UTR works once. Users create only their own, only `pending`, with the amount and length the rules hard-code per plan (499/30, 1299/90, 4999/0). Only the admin reviews, once; an approval must give that plan running into the future **and** write `adminLog/approve-{utr}` in the same batch. Nobody deletes.
 - `adminLog/{id}`: admin-only, written with the admin's token email and the server time, never changed.
 
-**How paying works**: Premium → pick a plan → the UPI screen shows the QR (`public/upi-qr.png`, encodes `7986568659@ptyes`; never regenerate it), the UPI ID with Copy, a "Pay in a UPI app" button on phones, and a UTR box. After sending: "Payment submitted successfully." The status updates live; approval switches Premium on (paid days are added to any time left, trial included), a rejection shows your reason with "Send payment details again".
+**How paying works**: Premium → pick a plan → the UPI screen shows a QR drawn on the phone from `upiLinkFor(plan)` (UPI ID `7986568659@ptyes`, payee ADITYA SHARMA and the plan's exact amount, so the UPI app opens with it filled in), the UPI ID with Copy, a "Pay in a UPI app" button on phones, and a UTR box. After sending: "Payment submitted successfully." The status updates live; approval switches Premium on (paid days are added to any time left, trial included), a rejection shows your reason with "Send payment details again".
 
 **Host** (Admin panel → Subscriptions & Payments): overview, payment requests (filter, search by UTR/name/email, approve & switch on, reject with a reason), audit log. Per user (tap them): grant 30 days, 365 days or Lifetime, extend +7/+30, set an end date, pause/unpause, revoke (Lifetime too), reactivate, each with an optional note in the audit log.
 
-**Public pricing page**: `/pricing` (no sign-in). Picking a plan remembers it; the payment screen opens right after sign-in.
+**Public pricing page**: `/pricing` (no sign-in). Picking a plan remembers it; the payment screen opens right after sign-in. The same page opens inside the app (web and APK) from "Compare plans and what's included" on the plan screen and in Premium; there, choosing a plan goes straight to its payment step. Every place people pay shows the same small print: prices include GST, one-time UPI payment to ADITYA SHARMA, no auto-renewal, refunds per the Terms, Privacy/Terms links and the support email.
 
 **Deploy steps**
 1. Run the rules tests (push, or `cd rules-test && npm install && npm test` with Java installed). When green, publish `firestore.rules` (Firebase → Firestore → Rules).

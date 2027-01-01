@@ -631,7 +631,7 @@ function ChatBody({ close }: { close: () => void }) {
     // the server says Spotr chat needs Premium (the trial or plan just ended): show the plans
     if (r.premium) {
       if (spoken) setTalking(false);
-      openPaywall('Spotr chat is part of Premium. Your training data and Spotr’s tips stay free.');
+      openPaywall('Spotr chat comes with a plan. Your training data is saved either way.');
     }
     const reply = String(r.reply).slice(0, 4000);
     const how: Mood = r.fail === 'offline' ? 'uneasy' : 'confused';
@@ -824,7 +824,7 @@ function ChatBody({ close }: { close: () => void }) {
       {ENDPOINT && user && !premium && (
         <div className="shrink-0 bg-ground px-4 pt-2 pb-safe">
           <div className="pb-3">
-            <PremiumLock title="Spotr chat is Premium" text={`Chat and talk with Spotr, up to ${CHAT_PER_DAY} messages a day. His tips stay free.`} />
+            <PremiumLock title="Spotr chat comes with a plan" text={`Chat and talk with Spotr, up to ${CHAT_PER_DAY} messages a day. His tips are always on.`} />
           </div>
         </div>
       )}

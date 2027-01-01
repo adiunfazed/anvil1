@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accessOf, checkUtr, extendFrom, FREE, isPremium, normaliseEntitlement, PLANS, upiLinkFor, pickedPlan, pickPlan, type Entitlement } from '../plans';
+import { accessOf, checkUtr, extendFrom, FREE, gateOf, isPremium, normaliseEntitlement, PLANS, upiLinkFor, pickedPlan, pickPlan, type Entitlement } from '../plans';
 import { afterApproval, applyAccess } from '../../store/billing';
 
 const NOW = 1_800_000_000_000;
@@ -18,7 +18,9 @@ describe('plans and prices', () => {
     const u = new URL(upiLinkFor('quarterly').replace('upi://', 'https://x/'));
     expect(u.searchParams.get('pa')).toBe('7986568659@ptyes');
     expect(u.searchParams.get('pn')).toBe('ADITYA SHARMA');
-    expect(u.searchParams.get('am')).toBe('1299');
+    expect(u.searchParams.get('am')).toBe('1299.00');
+    expect(upiLinkFor('lifetime')).toContain('am=4999.00');
+    expect(upiLinkFor('monthly')).toContain('pa=7986568659@ptyes');
     expect(u.searchParams.get('cu')).toBe('INR');
     expect(upiLinkFor('monthly')).not.toContain('+');
   });
@@ -127,5 +129,18 @@ describe('how plans are presented', () => {
     expect(pitchOf('quarterly').line).toBe('₹433 a month, billed once.');
     expect(pitchOf('lifetime')).toMatchObject({ perDay: null, badge: 'BEST VALUE' });
     expect(pitchOf('lifetime').line).toContain('10 months');
+  });
+});
+
+describe('gateOf: no free tier', () => {
+  it('paid plans get everything, the trial gets the basics, everything else is locked', () => {
+    expect(gateOf(ent({ plan: 'premium', kind: 'quarterly', until: NOW + DAY }), NOW)).toBe('full');
+    expect(gateOf(ent({ plan: 'premium', kind: 'lifetime', until: null }), NOW)).toBe('full');
+    expect(gateOf(ent({ plan: 'premium', kind: 'custom', until: NOW + DAY }), NOW)).toBe('full');
+    expect(gateOf(ent({ plan: 'premium', kind: 'trial', until: NOW + DAY }), NOW)).toBe('trial');
+    expect(gateOf(FREE, NOW)).toBe('locked');
+    expect(gateOf(ent({ plan: 'premium', kind: 'trial', until: NOW - 1 }), NOW)).toBe('locked');
+    expect(gateOf(ent({ plan: 'free', kind: 'lifetime', until: null, status: 'expired' }), NOW)).toBe('locked');
+    expect(gateOf(ent({ plan: 'free', status: 'paused', pausedLeft: DAY }), NOW)).toBe('locked');
   });
 });

@@ -6,8 +6,33 @@ Paths are relative to the project root.
 Snapshot: 1-9f59gt
 Size: 258 files, 652,977 tokens (o200k_base).
 
+## Changes in 6.36.2
+
+- The plan screen (`PlanGate`) and the paywall now use the pricing page's `PlanCard` (big price, struck price, per-day + Save chip, badges, turning border on 3 months, ring + radio when chosen) instead of `PlanRow`, which is removed along with its `.pr*` CSS (that CSS also clashed with the PR-celebration `.pr-chip`). Trial card text: "Logging, programs and records. No payment." Headline is always "Choose your plan"; subtitle "Start with 7 days free, or go Premium." when the trial is open.
+
+## Changes in 6.36.1
+
+- Plan screen, paywall and pay step decluttered and made glassy. `PlanRow`: "Free trial · 7 days · Logging and programs · ₹0", paid rows "₹x/day · Save y%", Lifetime "Pay once"; frosted `.pr` / `.pm-glass` (translucent surface, 24px blur, hairline + top highlight), muted chips, heat-tinted selected state. `PlanGate` uses `.pm-aura` (soft ember radial glow), short title + one-line subtitle, no feature list. `PlanIncludes` removed. `PayTerms` is now one line: "Incl. GST · No auto-renewal · Terms · Privacy" (payee is on the QR card: "₹x to ADITYA SHARMA"; refunds and contact live in the Terms). Pay step: no numbered steps; the UTR field says what to enter. The plans sheet sizes to its content (only the pay step is tall). "Compare plans" is a quiet muted link.
+- Pricing page: 4 FAQs (pay, auto-charge incl. GST, when it ends, payment gone wrong), footer "Terms · Privacy · email", glass plan cards, aura background in the app.
+
+## Changes in 6.36.0
+
+- Payment QR is generated on the phone from `upiLinkFor(plan)` (`lib/plans.ts`: `pa`, `pn`, `am` with two decimals, `cu=INR`, `tn`), by `PlanQr` in `ui/Premium.tsx` using the `qrcode` package (lazy import, SVG). Scanning opens the UPI app with the amount filled in. `public/upi-qr.png` is removed. Payee unchanged: `7986568659@ptyes`, ADITYA SHARMA. Verified by decoding each plan's QR (499.00 / 1299.00 / 4999.00) and matching the "Pay in a UPI app" link.
+- New shared pieces in `ui/Premium.tsx`: `PlanRow` (compact radio row: name, badge, day rate + saving + days, price, struck price), `PlanIncludes` (3 lines), `PayTerms` (GST included, one-time UPI to ADITYA SHARMA, no auto-renewal, refunds per Terms, Privacy/Terms via `LegalSheet`, support email), `ComparePlansLink`. `PlanCards` and `PREMIUM_FEATURES` removed. `SUPPORT_EMAIL` in `lib/plans.ts`.
+- `PlanGate` and the paywall use the rows + includes + compare link + `PayTerms`; CTA reads "Continue · ₹price". The pay step shows "Paying ADITYA SHARMA" and `PayTerms`. A guest opening the paywall with a plan lands on the plans step (was an empty pay step).
+- In-app pricing: `InAppPricing` in `screens/Pricing.tsx`, mounted in `App.tsx`, shown by `ui.pricing` (z-49, back-stack aware via `useLayer`). `Pricing` takes `inApp {close, choose}`: X instead of "Open the app", no trial CTAs or sticky bar, plan buttons close it and open that plan's payment step. From the paywall, `openPricing` closes the sheet first and opens the page 320 ms later so back-stack entries don't race. Both modes gained GST and "payment goes wrong" FAQs and a footer with Privacy/Terms and contact.
+- Terms §7: payee and GST on the Paying line; refunds: unmatched, duplicate or wrong-amount payments are refunded to the source account, others per consumer law. Effective date 1 January 2027.
+
+## Changes in 6.35.0
+
+- No free tier. `gateOf()` (`lib/plans.ts`): `full` (paid, lifetime, admin custom), `trial`, `locked`. `usePlan()` now returns `premium` = full and `gate`. The 7-day trial = the old Free features (no AI, no Premium extras); every Premium gate (`requirePremium`, `PremiumLock`, `canAddTemplates`, photo check) needs `full`.
+- `PlanGate` (`ui/Premium.tsx`, z-48 so the payment sheet opens above it) replaces the plan choice: covers the app when locked (after onboarding), shows the trial (if unused) and plans, a pending payment, or the last rejection, plus Sign out; guests get Google / email sign-in. Admin never gated; no gate when Firebase isn't configured. The old "Free" option and per-phone choice record are gone.
+- Worker: Spotr chat now paid plans only (402 for trial and no plan). REDEPLOY THE WORKER.
+- Copy: pricing page (Trial vs plan, FAQ), Terms section 7, privacy, README.
+
 ## Changes in 6.34.0
 
+- `coach-worker/wrangler.toml`: placeholder `[vars]` removed and `keep_vars = true` added, so a Wrangler or Git deploy keeps the variables set in the Cloudflare dashboard instead of overwriting them with placeholders.
 - Pricing presentation: `pitchOf()` in `lib/plans.ts` (day rate, Monthly-equivalent struck price, % saved, badges; tested). `PlanCard`/`PlanCards`/`TrustLine` in `ui/Premium.tsx` used by the plan choice, the paywall and `/pricing`; `.pc` CSS (turning border on 3 months, shining badge, radio dot) and `.rv` scroll reveal in `index.css`. `/pricing` rebuilt: outcome headline, ₹0 trial CTA, plan cards (3 months raised), What you get, Free vs Premium, FAQ (incl. no auto-charge), final CTA, a sticky trial bar after the hero scrolls away. No invented reviews or counters.
 - Plan choice: `PlanChoice`/`ChoiceScreen` in `src/ui/Premium.tsx`, mounted in `App.tsx`. Shown after sign-in + onboarding when the plan is known from the server, not Premium, no pending payment, not paused/suspended, and no choice recorded on this phone (`anvil:planChoice:<uid>`). The trial no longer auto-starts: `startTrial`/`trialAvailable` in `src/store/billing.ts`. `account.ts`: `planIsKnown()` (server answer, `includeMetadataChanges`).
 - You → Settings: `PremiumRow` (one row → status sheet → Payment history sheet) replaces the big Premium card; Weights moved out of the Appearance card into its own row with `UnitSwitch` (kit.tsx, `.us` CSS, follows the switch template).
@@ -21,7 +46,7 @@ Size: 258 files, 652,977 tokens (o200k_base).
 - ANVIL Premium (freemium; data never locked). Full write-up: README → "Plans and UPI payments". Prices 499/30, 1299/90, 4999/lifetime, 7-day trial once per email.
 - `src/lib/plans.ts`: extended `Entitlement` (`kind`, `status`, `startedAt`, `pausedLeft`), `PLANS`, UPI ID/name, `upiLinkFor`, `checkUtr`, `accessOf`, `extendFrom`, `pickPlan`/`pickedPlan`, limits (`FREE_TEMPLATES` 5, `FREE_HISTORY_DAYS` 90, `CHAT_PER_DAY` 30). Removed `extendUntil`. Tests: `__tests__/premium.test.ts`.
 - `src/store/account.ts`: trial starts automatically on sign-in (entitlement + `trials/{email}` in one batch); `getPlan()`; `writeEntitlement` keeps every field.
-- new `src/store/billing.ts` (payments, live own payments, host review/access in batches with `adminLog`), `src/ui/Premium.tsx` (paywall + UPI pay screen + status, locks, notice, You → Premium), `src/screens/HostBilling.tsx` (Admin → Subscriptions & Payments), `src/screens/Pricing.tsx` (`/pricing`, routed in `main.tsx`). `public/upi-qr.png` is the supplied QR, unchanged.
+- new `src/store/billing.ts` (payments, live own payments, host review/access in batches with `adminLog`), `src/ui/Premium.tsx` (paywall + UPI pay screen + status, locks, notice, You → Premium), `src/screens/HostBilling.tsx` (Admin → Subscriptions & Payments), `src/screens/Pricing.tsx` (`/pricing`, routed in `main.tsx`). (6.36.0: the static `public/upi-qr.png` was replaced by a generated QR with the amount.)
 - Gates: Spotr chat (`Spotr.tsx`, server-side in the worker), Hands-free tile (`Train.tsx`), history 90 days (`Workouts.tsx`, `ExerciseSheet.tsx`), 1RM/volume trends (`ExerciseSheet.tsx`), stall insights (`Spotr.tsx`), 5 saved workouts (`Builder.tsx` createWorkout, `Summary.tsx`, `ProgramSheet.tsx`, `SplitWizard.tsx`), measurement charts and photos (`Body.tsx`). Admin user sheet (`Admin.tsx`) manages Premium with audit.
 - `firestore.rules`: `entitlements` (admin, or the user's one trial), `trials`, `payments`, `adminLog`. Tests added to `rules-test/test.mjs`; new workflow `.github/workflows/rules.yml`. PUBLISH THE RULES after the workflow is green.
 - Worker: `hasPremium()` reads `entitlements/{uid}` over Firestore REST with the caller's token (no service account); Free → 402 `premium`; 30 chats/day; `premiumOf()` same test as rules. More fallback models, a wait-and-retry round when all are busy, lighter history/context; rules prompt uses corrections from earlier messages. REDEPLOY THE WORKER.

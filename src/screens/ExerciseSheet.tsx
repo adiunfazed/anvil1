@@ -145,7 +145,7 @@ export function ExerciseSheet() {
             {pts.length > 0 ? <LineChart points={pts} /> : <p className="text-[13px] text-dim py-6 text-center">No sessions in the last {FREE_HISTORY_DAYS} days.</p>}
             <p className="text-[11px] text-dim mt-2">Gold points are records.{metric === 'e1rm' && loaded ? ' Est. 1RM uses Epley: weight × (1 + reps ÷ 30).' : ''}</p>
           </Card>
-          {older > 0 && <PremiumLock className="mt-2" title={`${older} older session${older === 1 ? '' : 's'} kept`} text={`Free shows the last ${FREE_HISTORY_DAYS} days. Premium shows your all-time history.`} />}
+          {older > 0 && <PremiumLock className="mt-2" title={`${older} older session${older === 1 ? '' : 's'} kept`} text={`The free trial shows the last ${FREE_HISTORY_DAYS} days. A plan shows your all-time history.`} />}
         </section>
       ) : (
         <p className="text-[14px] text-dim mt-6 text-center">No sessions logged with this exercise yet.</p>

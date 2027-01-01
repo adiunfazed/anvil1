@@ -1,26 +1,26 @@
 /**
  * The public pricing page (/pricing), no sign-in needed. Picking a plan remembers it and goes to
  * the app to sign in; right after sign-in that plan's payment screen opens. Nothing here gives
- * Premium: only an approved payment, or the 7-day trial (once per account), does.
+ * access: only an approved payment, or the 7-day trial (once per account), does. There's no free tier.
  *
  * Laid out the way people decide: the outcome first, the free trial as the easy start, three plans
  * with the middle one recommended and day rates to compare, what Premium adds, then honest
  * answers. Every number comes from the real plans; there are no invented reviews or counters.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, ChevronDown, Crown, LineChart, MessageCircle, Minus, Sparkles } from 'lucide-react';
+import { Camera, Check, ChevronDown, Crown, LineChart, MessageCircle, Minus, Sparkles, X } from 'lucide-react';
 import { AnvilGlyph } from '../ui/marks';
-import { CHAT_PER_DAY, FREE_HISTORY_DAYS, FREE_TEMPLATES, PAID_PLANS, PLANS, TRIAL_DAYS, formatINR, pickPlan, type PlanPick } from '../lib/plans';
+import { SUPPORT_EMAIL, CHAT_PER_DAY, FREE_HISTORY_DAYS, FREE_TEMPLATES, PAID_PLANS, PLANS, TRIAL_DAYS, formatINR, pickPlan, type PlanPick } from '../lib/plans';
 import { PlanCard, TrustLine } from '../ui/Premium';
+import { setUI, useUI } from '../ui/uiState';
+import { LegalSheet, type LegalDoc } from '../ui/Legal';
+import { useLayer } from '../ui/nav';
 
 const FAQ: [string, string][] = [
-  ['How do I pay?', 'By UPI. After you sign in, scan the QR code (or tap Pay in a UPI app on your phone), pay the plan’s amount, then type the 12-digit UTR number from your UPI app. We check it and switch Premium on.'],
-  ['How long does approval take?', 'Every payment is checked by hand, usually within a few hours. Premium switches on by itself the moment it’s approved.'],
-  ['Is there a free trial?', `Yes. ${TRIAL_DAYS} days of Premium, free: pick it after you sign in. One trial per Google or email account, ever. No payment needed to start. Spotr photo check comes with paid plans only.`],
-  ['Will I be charged automatically?', 'Never. Plans don’t renew by themselves. When one ends you choose whether to renew.'],
-  ['What happens when Premium ends?', 'Nothing you logged is lost. ANVIL goes back to Free: logging, programs, records, backup and export keep working, and Premium features lock until you renew.'],
-  ['Can I renew early?', 'Yes. Paying before your Premium ends adds the new days on top of the days you still have.'],
-  ['What does Lifetime mean?', 'One payment, and Premium for as long as ANVIL runs. No renewals.'],
+  ['How do I pay?', 'By UPI. Scan the QR (the amount fills in by itself), then enter the 12-digit UTR from your UPI app. We check it by hand, usually within a few hours, and Premium switches on.'],
+  ['Will I be charged automatically?', 'Never. Plans don’t renew by themselves, and the price you see is the full price, GST included.'],
+  ['What happens when my trial or plan ends?', 'ANVIL waits for you to pick a plan. Everything you logged stays exactly as you left it. Paying early adds the days on top.'],
+  ['What if a payment goes wrong?', `Write to ${SUPPORT_EMAIL} with your UTR. Unmatched, duplicate or wrong-amount payments are refunded to the account they came from.`],
 ];
 
 const yes = <Check size={17} strokeWidth={2.8} className="mx-auto text-heat" aria-label="Included" />;
@@ -33,7 +33,7 @@ const COMPARE: [string, React.ReactNode, React.ReactNode][] = [
   ['Saved workouts', String(FREE_TEMPLATES), 'Unlimited'],
   ['Est. 1RM and volume trends, stall alerts', no, yes],
   ['Measurement charts, progress photos', no, yes],
-  ['Spotr photo check, unlimited (paid plans)', no, yes],
+  ['Spotr photo check, unlimited', no, yes],
 ];
 
 const WHY: { icon: React.ReactNode; title: string; text: string }[] = [
@@ -41,6 +41,24 @@ const WHY: { icon: React.ReactNode; title: string; text: string }[] = [
   { icon: <Camera size={20} />, title: 'Your camera counts the reps', text: 'Hands-free sets for push-ups, squats, pull-ups and more. Prop the phone up and train.' },
   { icon: <LineChart size={20} />, title: 'See every gain', text: 'All-time history, est. 1RM and volume trends, stall alerts, and body charts and photos.' },
 ];
+
+/** Terms and Privacy, opened in place (the same documents as in the app). */
+function PricingLegal() {
+  const [doc, setDoc] = useState<LegalDoc | null>(null);
+  const L = ({ d, children }: { d: LegalDoc; children: string }) => (
+    <button type="button" onClick={() => setDoc(d)} className="hover:text-ink">
+      {children}
+    </button>
+  );
+  return (
+    <>
+      <p className="flex items-center justify-center gap-2 flex-wrap">
+        <L d="terms">Terms</L> · <L d="privacy">Privacy</L> · <a className="hover:text-ink" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+      </p>
+      <LegalSheet doc={doc} onClose={() => setDoc(null)} />
+    </>
+  );
+}
 
 /** Blocks rise into place once as they come into view. */
 function useReveal() {
@@ -64,7 +82,22 @@ function useReveal() {
   return root;
 }
 
-export function Pricing() {
+/**
+ * The same page inside the app (web and APK), opened from "Compare plans". It sits above the plan
+ * screen; choosing a plan closes it and opens that plan's payment step. Back or X closes it.
+ */
+export function InAppPricing() {
+  const open = useUI((u) => u.pricing);
+  const close = useLayer(open, (v) => setUI({ pricing: v }));
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[49] overflow-y-auto overscroll-contain pm-aura fade-in">
+      <Pricing inApp={{ close, choose: (p) => (close(), setTimeout(() => setUI({ paywall: { reason: null, plan: p } }), 60)) }} />
+    </div>
+  );
+}
+
+export function Pricing({ inApp }: { inApp?: { close: () => void; choose: (p: Exclude<PlanPick, 'trial'>) => void } } = {}) {
   const root = useReveal();
   const hero = useRef<HTMLElement>(null);
   const [sticky, setSticky] = useState(false);
@@ -77,25 +110,36 @@ export function Pricing() {
     return () => io.disconnect();
   }, []);
   const choose = (p: PlanPick) => {
+    if (inApp) {
+      if (p === 'trial') inApp.close();
+      else inApp.choose(p);
+      return;
+    }
     pickPlan(p);
     location.href = '/';
   };
   const delay = (i: number) => ({ transitionDelay: `${i * 80}ms` });
 
   return (
-    <div ref={root} className="min-h-[100dvh] bg-ground text-ink overflow-x-hidden">
+    <div ref={root} className={`${inApp ? "" : "min-h-[100dvh] bg-ground"} text-ink overflow-x-hidden`}>
       <header className="pt-safe">
         <div className="mx-auto max-w-[1080px] px-5 h-16 flex items-center justify-between">
-          <a href="/" className="flex items-center gap-2 text-[18px] font-extrabold tracking-[-0.02em]">
+          <a href={inApp ? undefined : '/'} className="flex items-center gap-2 text-[18px] font-extrabold tracking-[-0.02em]">
             <AnvilGlyph size={26} className="text-heat" /> ANVIL
           </a>
-          <a href="/" className="btn h-10 px-4 rounded-full bg-sunk border border-rule text-[14px] font-semibold flex items-center">
-            Open the app
-          </a>
+          {inApp ? (
+            <button onClick={inApp.close} aria-label="Close" className="btn w-10 h-10 rounded-full bg-sunk border border-rule flex items-center justify-center">
+              <X size={19} />
+            </button>
+          ) : (
+            <a href="/" className="btn h-10 px-4 rounded-full bg-sunk border border-rule text-[14px] font-semibold flex items-center">
+              Open the app
+            </a>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1080px] px-5 pb-28">
+      <main className={`mx-auto max-w-[1080px] px-5 ${inApp ? "pb-[calc(env(safe-area-inset-bottom)+40px)]" : "pb-28"}`}>
         <section ref={hero} className="pt-10 pb-12 text-center">
           <span className="rv inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-heat/12 text-heat text-[12.5px] font-bold" style={delay(0)}>
             <Crown size={13} /> ANVIL Premium
@@ -104,14 +148,14 @@ export function Pricing() {
             Get stronger with a coach who knows every set.
           </h1>
           <p className="rv text-[16.5px] sm:text-[18px] text-muted mt-4 max-w-[46ch] mx-auto leading-relaxed" style={delay(2)}>
-            Spotr, your AI coach, reads your training and tells you exactly what to do next. Logging stays free, always.
+            Spotr, your AI coach, reads your training and tells you exactly what to do next.{inApp ? '' : ` Start with ${TRIAL_DAYS} days free, then pick a plan.`}
           </p>
-          <div className="rv mt-7 flex flex-col items-center gap-3" style={delay(3)}>
+          {!inApp && <div className="rv mt-7 flex flex-col items-center gap-3" style={delay(3)}>
             <button onClick={() => choose('trial')} className="btn h-[54px] px-8 rounded-full btn-primary text-[16.5px] font-bold inline-flex items-center gap-2">
               <Sparkles size={18} /> Start {TRIAL_DAYS}-day free trial
             </button>
             <span className="text-[13px] text-dim">₹0 today · no payment details · one trial per account</span>
-          </div>
+          </div>}
         </section>
 
         <section aria-label="Plans" className="grid gap-4 sm:grid-cols-3 sm:items-end">
@@ -122,7 +166,7 @@ export function Pricing() {
                 on={false}
                 cta={
                   <button onClick={() => choose(id)} className={`btn mt-4 w-full h-12 rounded-[14px] text-[15px] font-bold ${id === 'quarterly' ? 'btn-primary' : 'bg-sunk border border-rule text-ink'}`}>
-                    Get {PLANS[id].name}
+                    Choose {PLANS[id].name}
                   </button>
                 }
               />
@@ -145,14 +189,14 @@ export function Pricing() {
         </section>
 
         <section className="mt-20">
-          <h2 className="rv display text-[28px] sm:text-[34px] tracking-[-0.025em] text-center">Free vs Premium</h2>
+          <h2 className="rv display text-[28px] sm:text-[34px] tracking-[-0.025em] text-center">Trial vs plan</h2>
           <div className="rv mt-6 mx-auto max-w-[720px] overflow-hidden rounded-[22px] border border-rule bg-surface">
             <table className="w-full text-[14px]">
               <thead>
                 <tr>
                   <th className="px-4 py-3.5" />
-                  <th className="w-[86px] px-2 py-3.5 font-bold text-center text-muted">Free</th>
-                  <th className="w-[96px] px-2 py-3.5 font-bold text-center bg-heat/[0.07] text-heat">Premium</th>
+                  <th className="w-[86px] px-2 py-3.5 font-bold text-center text-muted">{TRIAL_DAYS}-day trial</th>
+                  <th className="w-[96px] px-2 py-3.5 font-bold text-center bg-heat/[0.07] text-heat">Any plan</th>
                 </tr>
               </thead>
               <tbody>
@@ -183,28 +227,31 @@ export function Pricing() {
           </div>
         </section>
 
-        <section className="rv mt-20 rounded-[28px] border border-rule px-6 py-12 text-center" style={{ background: 'linear-gradient(180deg, rgb(var(--heat) / 0.1), rgb(var(--surface)) 75%)' }}>
+        {!inApp && <section className="rv mt-20 rounded-[28px] border border-rule px-6 py-12 text-center" style={{ background: 'linear-gradient(180deg, rgb(var(--heat) / 0.1), rgb(var(--surface)) 75%)' }}>
           <h2 className="display text-[30px] sm:text-[38px] tracking-[-0.025em]">Your next PR starts today.</h2>
-          <p className="text-[15.5px] text-muted mt-2">{TRIAL_DAYS} days of Premium, free. Then {formatINR(Math.round(PLANS.quarterly.price / PLANS.quarterly.days))} a day, or keep Free.</p>
+          <p className="text-[15.5px] text-muted mt-2">{TRIAL_DAYS} days free. Then from {formatINR(Math.round(PLANS.quarterly.price / PLANS.quarterly.days))} a day.</p>
           <button onClick={() => choose('trial')} className="btn mt-6 h-[54px] px-8 rounded-full btn-primary text-[16.5px] font-bold">
             Start {TRIAL_DAYS}-day free trial
           </button>
-        </section>
+        </section>}
+        <footer className="mt-16 pt-6 border-t border-rule text-center text-[12.5px] text-dim">
+          <PricingLegal />
+        </footer>
       </main>
 
-      <div className={`fixed inset-x-0 bottom-0 z-20 transition-transform duration-300 ${sticky ? 'translate-y-0' : 'translate-y-full'}`} aria-hidden={!sticky}>
+      {!inApp && <div className={`fixed inset-x-0 bottom-0 z-20 transition-transform duration-300 ${sticky ? 'translate-y-0' : 'translate-y-full'}`} aria-hidden={!sticky}>
         <div className="glass-bar border-t border-rule px-4 pt-3" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>
           <div className="mx-auto max-w-[1080px] flex items-center gap-3">
             <div className="flex-1 min-w-0">
               <div className="text-[14px] font-bold truncate">{TRIAL_DAYS} days free, then from {formatINR(Math.round(PLANS.quarterly.price / PLANS.quarterly.days))} a day</div>
-              <div className="text-[12px] text-dim truncate">No auto-renewal. Logging stays free.</div>
+              <div className="text-[12px] text-dim truncate">No payment to start. No auto-renewal.</div>
             </div>
             <button tabIndex={sticky ? 0 : -1} onClick={() => choose('trial')} className="btn h-11 px-5 rounded-full btn-primary text-[14.5px] font-bold shrink-0">
               Start free
             </button>
           </div>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

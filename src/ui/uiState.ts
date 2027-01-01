@@ -49,6 +49,8 @@ export interface UI {
   yoga: boolean;
   /** the Premium plans and payment sheet: why it opened, and a plan to go straight to paying for */
   paywall: { reason: string | null; plan: 'monthly' | 'quarterly' | 'lifetime' | null } | null;
+  /** the full pricing page, opened inside the app */
+  pricing: boolean;
 }
 
 let ui: UI = {
@@ -81,6 +83,7 @@ let ui: UI = {
   runId: null,
   yoga: false,
   paywall: null,
+  pricing: false,
 };
 const ls = new Set<() => void>();
 

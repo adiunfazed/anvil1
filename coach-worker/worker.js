@@ -1100,13 +1100,13 @@ export default {
     if (plan === null) return json({ error: 'busy', reply: 'Spotr couldn’t check your plan just now. Try again in a moment.' }, 503, c.headers);
     // Spotr photo check: paid plans only (not the free trial), with no daily cap
     if (body && (body.kind === 'scan' || body.kind === 'compare')) {
-      if (!plan.paid) return json({ error: plan.premium ? 'paid' : 'premium', reply: plan.premium ? 'Spotr photo check comes with a paid plan. It isn’t part of the free trial.' : 'Spotr photo check is part of ANVIL Premium.' }, 402, c.headers);
+      if (!plan.paid) return json({ error: plan.premium ? 'paid' : 'premium', reply: 'Spotr photo check comes with an ANVIL plan. It isn’t part of the free trial.' }, 402, c.headers);
       return handleScan(body, env, c.headers);
     }
     const messages = buildMessages(body);
     if (!messages) return json({ error: 'bad request' }, 400, c.headers);
-    // Spotr chat: Premium, the trial included, up to CHAT_LIMIT a day
-    if (!plan.premium) return json({ error: 'premium', reply: 'Spotr chat is part of ANVIL Premium. Start your free trial or pick a plan to keep chatting.' }, 402, c.headers);
+    // Spotr chat: paid plans only (the free trial covers logging, not the AI), up to CHAT_LIMIT a day
+    if (!plan.paid) return json({ error: plan.premium ? 'paid' : 'premium', reply: 'Spotr chat comes with an ANVIL plan. Pick one to start chatting.' }, 402, c.headers);
     if (!take('chat', uid, CHAT_LIMIT)) return json({ error: 'limit', reply: `That’s today’s ${CHAT_LIMIT} Spotr messages. He’ll be back tomorrow.` }, 429, c.headers);
 
     const tools = body.tools === true;
