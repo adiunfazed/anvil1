@@ -8,6 +8,7 @@ Size: 258 files, 652,977 tokens (o200k_base).
 
 ## Changes in 6.31.1
 
+- Build fix: `AnvilVoicePlugin.java` confidence scores are added to the JSArray as a `Double` object (`JSONArray.put(double)` throws a checked `JSONException`, which failed `compileReleaseJavaWithJavac`).
 - Switches reworked (`kit.tsx` `Switch`, `index.css` `.tg` block): the knob is now `.tg-knob` (moves) + `.tg-core` (what you see, remounted on each flip so it squashes) + `.tg-ring` (a ring pulses out on every flip, on and off; never on first paint). Glyphs show dimmed when off and light up when on.
 - Blood knob: a heartbeat line that beats, with the red pulsing in time (replaces the drop). Water knob: waves that flow (replaces the drop). Lava cracks glow, the dumbbell lifts and shines, the bloom flower keeps turning and its colour flows. All loops run only while on and stop with reduced motion.
 

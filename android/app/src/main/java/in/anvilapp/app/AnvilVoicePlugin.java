@@ -282,7 +282,7 @@ public class AnvilVoicePlugin extends Plugin {
             if (texts != null) {
                 for (int k = 0; k < texts.size(); k++) {
                     t.put(texts.get(k));
-                    c.put(conf != null && k < conf.length ? (double) conf[k] : -1.0);
+                    c.put(Double.valueOf(conf != null && k < conf.length ? conf[k] : -1.0));
                 }
             }
             JSObject o = new JSObject();
