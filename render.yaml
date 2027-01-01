@@ -1,23 +1,63 @@
-# Render Blueprint — Rupya as a free static site (served from Render's CDN; static sites don't sleep).
-# Create it from the Render dashboard: New → Blueprint → pick this GitHub repo.
+# Render Blueprint for ANVIL — a static site. Render → New → Blueprint → pick this repo.
 services:
   - type: web
+    name: anvil
     runtime: static
-    name: rupya
-    buildCommand: npm ci && npm run build && npm run check:secrets
+    buildCommand: npm install --no-audit --no-fund && npm run build
     staticPublishPath: ./dist
     pullRequestPreviewsEnabled: false
+    headers:
+      # the service worker and the page must always be re-checked so updates arrive
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      # security headers for every page (no framing by other sites, no MIME sniffing,
+      # no full URLs leaked to other sites, camera and microphone only for this site, no location)
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self), microphone=(self), geolocation=()
+      # HTTPS only, for a year (Render serves every site over HTTPS)
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
+      # other sites' windows can't reach into this one (Google sign-in popups still work)
+      - path: /*
+        name: Cross-Origin-Opener-Policy
+        value: same-origin-allow-popups
+    routes:
+      # Google sign-in runs on this site's own address: Firebase's sign-in pages are proxied
+      # here. Replace YOUR-PROJECT-ID. These two must stay above the catch-all.
+      - type: rewrite
+        source: /__/auth/*
+        destination: https://YOUR-PROJECT-ID.firebaseapp.com/__/auth/*
+      - type: rewrite
+        source: /__/firebase/*
+        destination: https://YOUR-PROJECT-ID.firebaseapp.com/__/firebase/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
     envVars:
       - key: NODE_VERSION
-        value: "24.12.0"
-      - key: VITE_PRODUCT_NAME
-        value: Rupya
-      # Phone sign-in stays off until Firebase billing is set up (SETUP.md Part H).
-      - key: VITE_ENABLE_PHONE
-        value: "false"
-      # Firebase web config (Project settings → General → Your apps). Render asks for these on first creation.
+        value: "24"
+      # Firebase web config — Firebase console → Project settings → Your apps → ANVIL web
       - key: VITE_FIREBASE_API_KEY
         sync: false
+      # set this to the Render address WITHOUT https://, e.g. anvil-abcd.onrender.com
       - key: VITE_FIREBASE_AUTH_DOMAIN
         sync: false
       - key: VITE_FIREBASE_PROJECT_ID
@@ -28,46 +68,13 @@ services:
         sync: false
       - key: VITE_FIREBASE_APP_ID
         sync: false
-      - key: VITE_SUPPORT_CONTACT
+      # Firebase App Check: the reCAPTCHA Enterprise site key (see README → Security). Optional.
+      - key: VITE_APPCHECK_SITE_KEY
         sync: false
-    routes:
-      # Single-page app: every path serves index.html (real files like /assets/* are served first).
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    headers:
-      - path: /*
-        name: X-Content-Type-Options
-        value: nosniff
-      - path: /*
-        name: Referrer-Policy
-        value: strict-origin-when-cross-origin
-      - path: /*
-        name: Permissions-Policy
-        value: camera=(), microphone=(), geolocation=()
-      - path: /*
-        name: X-Frame-Options
-        value: DENY
-      # Safe baseline: no plugins, no <base> tricks, no framing, forms only to this site.
-      - path: /*
-        name: Content-Security-Policy
-        value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
-      - path: /*
-        name: Strict-Transport-Security
-        value: max-age=31536000
-      # Allows the Google sign-in popup to report back to the app.
-      - path: /*
-        name: Cross-Origin-Opener-Policy
-        value: same-origin-allow-popups
-      - path: /assets/*
-        name: Cache-Control
-        value: public, max-age=31536000, immutable
-      - path: /sw.js
-        name: Cache-Control
-        value: no-cache
-      - path: /index.html
-        name: Cache-Control
-        value: no-cache
-      - path: /version.json
-        name: Cache-Control
-        value: no-store
+      # Spotr chat: the address of your Cloudflare Worker (see README → Spotr chat)
+      - key: VITE_COACH_ENDPOINT
+        sync: false
+      # Android app: the PUBLIC GitHub repo whose Releases hold ANVIL.apk, e.g. adiunfazed/anvil1.
+      # Shows "Get the Android app" on Android phones. Leave empty to hide it.
+      - key: VITE_APK_REPO
+        sync: false

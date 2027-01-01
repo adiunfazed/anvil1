@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ANVIL</string>
+    <string name="title_activity_main">ANVIL</string>
+    <string name="package_name">in.anvilapp.app</string>
+    <string name="custom_url_scheme">in.anvilapp.app</string>
+    <string name="widget_today_desc">Today\'s workout with a Start button</string>
+    <string name="widget_week_desc">Sessions this week</string>
+    <string name="widget_protein_desc">Protein today</string>
+    <string name="widget_water_desc">Water today</string>
+    <string name="widget_calories_desc">Calories left today</string>
+    <string name="widget_steps_ring_desc">Steps today against your goal</string>
+    <string name="widget_steps_week_desc">Steps today and your last 7 days</string>
+    <string name="widget_steps_bar_desc">Steps today in one line</string>
+</resources>

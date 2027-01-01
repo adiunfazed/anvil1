@@ -1,0 +1,158 @@
+ANVIL uses these open-source packages. Thank you to their authors.
+Fonts: Geist and Mona Sans, SIL Open Font License 1.1.
+Camera pose model: Google MediaPipe Pose Landmarker, Apache License 2.0.
+Each package is used under the licence shown; full licence texts are at each package's home page on npmjs.com.
+
+@capacitor/android 9.0.0  |  MIT  |  Ionic Team <hi@ionic.io> (https://ionic.io)
+@capacitor/app 9.0.2  |  MIT  |  Ionic <hi@ionicframework.com>
+@capacitor/browser 9.0.2  |  MIT  |  Ionic <hi@ionicframework.com>
+@capacitor/core 9.0.0  |  MIT  |  Ionic Team <hi@ionic.io> (https://ionic.io)
+@capacitor/local-notifications 9.0.0  |  MIT  |  Ionic <hi@ionicframework.com>
+@capgo/capacitor-social-login 8.7.13  |  MPL-2.0  |  Martin Donadieu <martin@capgo.app>
+@firebase/ai 3.0.0  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/analytics 0.10.25  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/analytics-compat 0.2.31  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/analytics-types 0.8.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/app 0.16.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/app-check 0.13.1  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/app-check-compat 0.4.7  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/app-check-interop-types 0.3.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/app-check-types 0.5.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/app-compat 0.5.21  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/app-types 0.9.6  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/auth 1.13.9  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/auth 1.13.9  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/auth-compat 0.6.14  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/auth-interop-types 0.2.6  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/auth-types 0.13.2  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/component 0.7.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/crashlytics 0.1.0  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/data-connect 0.7.4  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/database 1.1.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/database-compat 2.1.7  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/database-types 1.0.22  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/firestore 4.19.1  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/firestore-compat 0.4.17  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/firestore-types 3.0.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/functions 0.14.0  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/functions-compat 0.5.0  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/functions-types 0.6.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/installations 0.6.24  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/installations-compat 0.2.24  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/installations-types 0.5.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/logger 0.5.2  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/messaging 0.13.3  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/messaging-compat 0.2.30  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/messaging-interop-types 0.2.6  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/performance 0.7.14  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/performance-compat 0.2.27  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/performance-types 0.2.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/remote-config 0.9.3  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/remote-config-compat 0.2.30  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/remote-config-types 0.5.2  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/storage 0.14.6  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/storage-compat 0.4.6  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/storage-types 0.8.5  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/util 1.15.3  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@firebase/webchannel-wrapper 1.0.7  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+@fontsource-variable/geist 5.3.0  |  OFL-1.1  |  Google Inc.
+@fontsource-variable/mona-sans 5.3.0  |  OFL-1.1  |  Google Inc.
+@grpc/grpc-js 1.14.7  |  Apache-2.0  |  Google Inc.
+@grpc/proto-loader 0.7.15  |  Apache-2.0  |  Google Inc.
+@grpc/proto-loader 0.8.1  |  Apache-2.0  |  Google Inc.
+@js-sdsl/ordered-map 4.4.2  |  MIT  |  ZLY201
+@mediapipe/tasks-vision 1.1.1  |  Apache-2.0  |  mediapipe@google.com
+@opentelemetry/api 1.9.1  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/api-logs 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/browser-instrumentation 0.6.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.10.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/core 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/exporter-logs-otlp-http 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/exporter-trace-otlp-proto 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/instrumentation 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/instrumentation-document-load 0.65.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/instrumentation-fetch 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/instrumentation-xml-http-request 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/otlp-exporter-base 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/otlp-transformer 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/resources 2.10.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/resources 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/resources 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/resources 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/resources 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/resources 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/resources 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/resources 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-logs 0.220.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-metrics 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-trace 2.10.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-trace 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-trace-base 2.10.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-trace-base 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-trace-base 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-trace-web 2.10.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-trace-web 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/sdk-trace-web 2.9.0  |  Apache-2.0  |  OpenTelemetry Authors
+@opentelemetry/semantic-conventions 1.43.0  |  Apache-2.0  |  OpenTelemetry Authors
+@protobufjs/aspromise 1.1.2  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@protobufjs/base64 1.1.2  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@protobufjs/codegen 2.0.5  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@protobufjs/eventemitter 1.1.1  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@protobufjs/fetch 1.1.1  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@protobufjs/float 1.0.2  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@protobufjs/path 1.1.2  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@protobufjs/pool 1.1.0  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@protobufjs/utf8 1.1.2  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+@types/node 26.6.5  |  MIT
+ansi-regex 5.0.1  |  MIT  |  Sindre Sorhus
+ansi-styles 4.3.0  |  MIT  |  Sindre Sorhus
+cjs-module-lexer 2.3.0  |  MIT  |  Guy Bedford
+cliui 8.0.1  |  ISC  |  Ben Coe <ben@npmjs.com>
+color-convert 2.0.1  |  MIT  |  Heather Arthur <fayearthur@gmail.com>
+color-name 1.1.4  |  MIT  |  DY <dfcreative@gmail.com>
+debug 4.4.3  |  MIT  |  Josh Junon (https://github.com/qix-)
+emoji-regex 8.0.0  |  MIT  |  Mathias Bynens
+es-module-lexer 3.0.4  |  MIT  |  Guy Bedford
+escalade 3.2.0  |  MIT  |  Luke Edwards
+faye-websocket 0.11.4  |  Apache-2.0  |  James Coglan <jcoglan@gmail.com> (http://jcoglan.com/)
+firebase 13.2.0  |  Apache-2.0  |  Firebase <firebase-support@google.com> (https://firebase.google.com/)
+get-caller-file 2.0.5  |  ISC  |  Stefan Penner
+http-parser-js 0.5.10  |  MIT  |  Tim Caswell (https://github.com/creationix)
+idb 7.1.1  |  ISC  |  Jake Archibald
+import-in-the-middle 3.5.3  |  Apache-2.0  |  Bryan English <bryan.english@datadoghq.com>
+is-fullwidth-code-point 3.0.0  |  MIT  |  Sindre Sorhus
+js-tokens 4.0.0  |  MIT  |  Simon Lydell
+lodash.camelcase 4.3.0  |  MIT  |  John-David Dalton <john.david.dalton@gmail.com> (http://allyoucanleet.com/)
+long 5.3.2  |  Apache-2.0  |  Daniel Wirtz <dcode@dcode.io>
+loose-envify 1.4.0  |  MIT  |  Andres Suarez <zertosh@gmail.com>
+lucide-react 1.58.0  |  ISC  |  Eric Fennis
+module-details-from-path 1.0.4  |  MIT  |  Thomas Watson <w@tson.dk> (https://wa.tson.dk/)
+ms 2.1.3  |  MIT
+protobufjs 7.6.6  |  BSD-3-Clause  |  Daniel Wirtz <dcode+protobufjs@dcode.io>
+re2js 2.9.1  |  MIT  |  Oleksii Vasyliev
+react 18.3.1  |  MIT
+react-dom 18.3.1  |  MIT
+require-directory 2.1.1  |  MIT  |  Troy Goode <troygoode@gmail.com> (http://github.com/troygoode/)
+require-in-the-middle 8.0.1  |  MIT  |  Thomas Watson Steen <w@tson.dk> (https://twitter.com/wa7son)
+safe-buffer 5.2.1  |  MIT  |  Feross Aboukhadijeh
+scheduler 0.23.2  |  MIT
+string-width 4.2.3  |  MIT  |  Sindre Sorhus
+strip-ansi 6.0.1  |  MIT  |  Sindre Sorhus
+tslib 2.8.1  |  0BSD  |  Microsoft Corp.
+undici-types 8.9.0  |  MIT
+web-vitals 4.2.4  |  Apache-2.0  |  Philip Walton
+web-vitals 5.3.0  |  Apache-2.0  |  Philip Walton
+websocket-driver 0.7.5  |  Apache-2.0  |  James Coglan <jcoglan@gmail.com> (http://jcoglan.com/)
+websocket-extensions 0.1.4  |  Apache-2.0  |  James Coglan <jcoglan@gmail.com> (http://jcoglan.com/)
+wrap-ansi 7.0.0  |  MIT  |  Sindre Sorhus
+y18n 5.0.8  |  ISC  |  Ben Coe <bencoe@gmail.com>
+yargs 17.7.3  |  MIT
+yargs-parser 21.1.1  |  ISC  |  Ben Coe <ben@npmjs.com>

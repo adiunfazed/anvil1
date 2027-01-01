@@ -1,0 +1,12 @@
+{
+  "name": "@anvil/capacitor-media",
+  "version": "1.0.0",
+  "description": "Native ANVIL workout-card sharing and gallery export",
+  "license": "UNLICENSED",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "private": true
+}

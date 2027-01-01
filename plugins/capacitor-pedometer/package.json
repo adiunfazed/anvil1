@@ -1,0 +1,12 @@
+{
+  "name": "@anvil/capacitor-pedometer",
+  "version": "1.0.0",
+  "description": "ANVIL native pedometer bridge for Capacitor",
+  "license": "UNLICENSED",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "private": true
+}
