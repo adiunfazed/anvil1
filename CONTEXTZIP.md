@@ -8,6 +8,7 @@ Size: 258 files, 652,977 tokens (o200k_base).
 
 ## Changes in 6.33.0
 
+- Rules test fix: the Firestore emulator refuses a rules file outside its folder, so `npm test` in `rules-test` now copies `../firestore.rules` in first (`rules-test/firebase.json` points at the copy, which is git-ignored). `firebase.json` hosting headers also allow the microphone.
 - ANVIL Premium (freemium; data never locked). Full write-up: README → "Plans and UPI payments". Prices 499/30, 1299/90, 4999/lifetime, 7-day trial once per email.
 - `src/lib/plans.ts`: extended `Entitlement` (`kind`, `status`, `startedAt`, `pausedLeft`), `PLANS`, UPI ID/name, `upiLinkFor`, `checkUtr`, `accessOf`, `extendFrom`, `pickPlan`/`pickedPlan`, limits (`FREE_TEMPLATES` 5, `FREE_HISTORY_DAYS` 90, `CHAT_PER_DAY` 30). Removed `extendUntil`. Tests: `__tests__/premium.test.ts`.
 - `src/store/account.ts`: trial starts automatically on sign-in (entitlement + `trials/{email}` in one batch); `getPlan()`; `writeEntitlement` keeps every field.
