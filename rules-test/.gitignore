@@ -1,3 +1,0 @@
-node_modules
-# copied from ../firestore.rules by npm test (the emulator only reads files inside this folder)
-firestore.rules

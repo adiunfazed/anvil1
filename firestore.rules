@@ -1,275 +1,465 @@
 rules_version = '2';
 
-// ANVIL — every user can read and write ONLY their own documents, and only in valid shapes.
-// Records (PRs) are never stored: they are recomputed from workouts on the device, so there is
-// no client-written PR or rank to forge. Plans (entitlements) are written only by the admin, apart
-// from a user starting their one free trial.
-// The admin can see account summaries and manage plans, but can NOT read anyone's training.
+// Rupya — Firestore Security Rules
+//
+// Tenancy model: shops/{shopId} where shopId MUST equal the owner's Firebase
+// Auth UID. Ownership therefore comes from the verified ID token
+// (request.auth.uid), never from a shop ID or email chosen by the client.
+//
+// Anything not explicitly allowed below is denied.
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn(uid) {
-      return request.auth != null && request.auth.uid == uid;
-    }
-    function isNum(v) {
-      return v is int || v is float;
-    }
-    function num(v, lo, hi) {
-      return isNum(v) && v >= lo && v <= hi;
-    }
-    // Optional numeric field: missing or null is fine, otherwise it must be in range.
-    function optNum(d, key, lo, hi) {
-      return d.get(key, null) == null || num(d.get(key, null), lo, hi);
-    }
-    function str(v, max) {
-      return v is string && v.size() <= max;
-    }
-    function soon() {
-      return request.time.toMillis() + 86400000;
-    }
-    // Every synced doc carries updatedAt (newest wins) and may be a tombstone (deleted: true).
-    // the Appearance Studio choice: absent, or exactly these three fields with known values
-    function validLook(a) {
-      return a == null
-        || (a is map
-            && a.keys().hasOnly(['theme', 'style', 'reduceMotion', 'toggle'])
-            && a.get('theme', '') in ['system', 'light', 'dark', 'arctic', 'sandstone', 'crimson', 'cyber', 'emerald', 'blossom']
-            && a.get('style', '') in ['classy', 'bold', 'minimal']
-            && a.get('reduceMotion', false) is bool
-            && a.get('toggle', 'auto') in ['auto', 'classic', 'lava', 'blood', 'water', 'dumbbell', 'bloom']);
-    }
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
 
-    function stamped(d) {
-      return num(d.get('updatedAt', null), 0, soon())
-        && (d.get('deleted', false) is bool);
-    }
-    function idMatches(d, id) {
-      return d.get('id', '') == id && id.size() <= 64;
-    }
-    function items(d) {
-      return d.get('items', null) is list && d.items.size() <= 60;
-    }
-    // The admin: this exact Google account, with a verified email. Change it here AND in
-    // src/store/account.ts (ADMIN_EMAIL) if the admin ever changes.
-    function isAdmin() {
-      return request.auth != null
+    // The platform host: the host's Google account, identified by the email
+    // inside Google's signed sign-in token (verified, and signed in with
+    // Google — never a value the browser can choose), or an `admin` custom
+    // claim set by trusted server code (scripts/grant-admin.mjs).
+    function isHostAccount() {
+      return signedIn()
         && request.auth.token.get('email', '') == 'unfazed.adibiz@gmail.com'
         && request.auth.token.get('email_verified', false) == true
-        // only through Google sign-in: an email/password account can never become the admin
-        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com';
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
-    // A suspended account can still read its data, but can't change anything in the cloud.
-    function active(uid) {
-      let p = /databases/$(database)/documents/entitlements/$(uid);
-      return !exists(p) || get(p).data.get('suspended', false) != true;
+    // Host access is deliberately restricted to the single verified Google identity above.
+    // Custom admin claims are not accepted, so no other account can gain platform access.
+    function isAdmin() { return isHostAccount(); }
+
+    function tokenEmail() { return request.auth.token.get('email', null); }
+    function tokenPhone() { return request.auth.token.get('phone_number', null); }
+
+    function shopPath(shopId) { return /databases/$(database)/documents/shops/$(shopId); }
+    function entryPath(shopId, entryId) {
+      return /databases/$(database)/documents/shops/$(shopId)/entries/$(entryId);
     }
-    function own(uid) {
-      return signedIn(uid) && active(uid);
+    function activityPath(shopId, entryId, activityId) {
+      return /databases/$(database)/documents/shops/$(shopId)/entries/$(entryId)/activity/$(activityId);
     }
+
+    // Access: shops from before plans (no subscriptionPlan) are always on. Otherwise the status must
+    // be 'active' (the host sets 'expired' to revoke, even lifetime), and the end date must be in the
+    // future unless the plan is lifetime or legacy. The app never decides this; these rules do.
+    function subscriptionIsActive(shopId) {
+      let shop = get(shopPath(shopId)).data;
+      return !('subscriptionPlan' in shop)
+        || (shop.get('subscriptionStatus', 'active') == 'active'
+          && shop.subscriptionPlan != 'none'
+          && (shop.subscriptionPlan in ['legacy', 'lifetime']
+            || (shop.get('subscriptionEndsAt', null) is timestamp && shop.subscriptionEndsAt > request.time)));
+    }
+    // The signed-in user owns this shop, it is not suspended, and its access is on: needed to add or change anything.
+    function activeOwner(shopId) {
+      return isSelf(shopId)
+        && exists(shopPath(shopId))
+        && get(shopPath(shopId)).data.suspended == false
+        && subscriptionIsActive(shopId);
+    }
+    // The owner, not suspended, whether or not access is on: their records are kept while access is
+    // off, and they can still read or delete them (to download their data or close the account).
+    function keepingOwner(shopId) {
+      return isSelf(shopId)
+        && exists(shopPath(shopId))
+        && get(shopPath(shopId)).data.suspended == false;
+    }
+
+    function reqStr(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function optStr(v, max) { return v == null || (v is string && v.size() <= max); }
+    function validPhone(v) { return v is string && v.matches('^[+][1-9][0-9]{7,14}$'); }
+    function validShopType(v) { return v in ['Electronics', 'Watches', 'Mixed', 'Other']; }
+    function validStatus(v) { return v in ['in_progress', 'ready', 'delivered']; }
+    function validDate(v) { return v == null || (v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')); }
+    function validCost(v) { return v == null || ((v is int || v is float) && v >= 0 && v <= 10000000); }
+    // name@bank, as UPI apps accept it
+    function validUpi(v) { return v == null || (v is string && v.size() <= 100 && v.matches('^[A-Za-z0-9._-]{2,64}@[A-Za-z][A-Za-z0-9.-]{1,35}$')); }
+
+    // ---------- users ----------
+    function userKeys() { return ['uid', 'email', 'phone', 'ownerName', 'onboardingComplete', 'createdAt', 'updatedAt']; }
 
     match /users/{uid} {
-      allow read, write: if false; // nothing lives at the root
-
-      match /templates/{id} {
-        allow read: if signedIn(uid);
-        allow delete: if signedIn(uid); // deleting your own data is always allowed, even when paused
-        allow create, update: if own(uid)
-          && idMatches(request.resource.data, id)
-          && stamped(request.resource.data)
-          && str(request.resource.data.get('name', null), 60)
-          && items(request.resource.data);
-      }
-
-      match /workouts/{id} {
-        allow read: if signedIn(uid);
-        allow delete: if signedIn(uid); // deleting your own data is always allowed, even when paused
-        allow create, update: if own(uid)
-          && idMatches(request.resource.data, id)
-          && stamped(request.resource.data)
-          && str(request.resource.data.get('name', null), 60)
-          && num(request.resource.data.get('startedAt', null), 0, soon())
-          && optNum(request.resource.data, 'endedAt', 0, soon())
-          && items(request.resource.data);
-      }
-
-      match /bodyweight/{id} {
-        allow read: if signedIn(uid);
-        allow delete: if signedIn(uid); // deleting your own data is always allowed, even when paused
-        allow create, update: if own(uid)
-          && idMatches(request.resource.data, id)
-          && stamped(request.resource.data)
-          && request.resource.data.get('date', null) is string
-          && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && optNum(request.resource.data, 'weightKg', 25, 350);
-      }
-
-      match /exercises/{id} {
-        allow read: if signedIn(uid);
-        allow delete: if signedIn(uid); // deleting your own data is always allowed, even when paused
-        allow create, update: if own(uid)
-          && idMatches(request.resource.data, id)
-          && str(request.resource.data.get('name', null), 60)
-          && request.resource.data.get('mode', null) in ['reps', 'time'];
-      }
-
-      match /profile/{doc} {
-        allow read: if signedIn(uid);
-        allow delete: if signedIn(uid) && doc == 'main';
-        allow write: if own(uid) && doc == 'main'
-          && stamped(request.resource.data)
-          && str(request.resource.data.get('name', ''), 40)
-          && optNum(request.resource.data, 'heightCm', 100, 250)
-          && optNum(request.resource.data, 'weightKg', 25, 350)
-          // profile picture: a small image data URL, or none
-          && (request.resource.data.get('photo', null) == null
-              || (request.resource.data.photo is string
-                  && request.resource.data.photo.size() <= 120000
-                  && request.resource.data.photo.matches('^data:image/(jpeg|png);base64,[A-Za-z0-9+/]+=*$')));
-      }
-
-      match /settings/{doc} {
-        allow read: if signedIn(uid);
-        allow delete: if signedIn(uid) && doc == 'main';
-        allow write: if own(uid) && doc == 'main'
-          && stamped(request.resource.data)
-          && request.resource.data.get('unit', null) in ['kg', 'lb']
-          && request.resource.data.get('theme', null) in ['dark', 'light']
-          && validLook(request.resource.data.get('appearance', null));
-      }
-
-      // records and ranks: never client-writable
-      match /records/{id} {
-        allow read, write: if false;
-      }
-    }
-
-    // Account summary, written by the user's own app. Counts only, no training content.
-    match /accounts/{uid} {
-      allow get: if signedIn(uid) || isAdmin();
+      allow get: if isSelf(uid) || isAdmin();
       allow list: if isAdmin();
-      allow delete: if isAdmin() || signedIn(uid);
-      allow create, update: if signedIn(uid)
-        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'createdAt', 'lastSeenAt', 'sessions', 'sessionsWeek', 'firstSessionAt', 'lastSessionAt', 'platform', 'installed', 'version', 'updatedAt'])
-        && request.resource.data.get('uid', '') == uid
-        && request.resource.data.get('email', null) == request.auth.token.get('email', null)
-        && str(request.resource.data.get('name', null), 60)
-        && num(request.resource.data.get('createdAt', null), 0, soon())
-        && num(request.resource.data.get('lastSeenAt', null), 0, soon())
-        && num(request.resource.data.get('sessions', null), 0, 100000)
-        && num(request.resource.data.get('sessionsWeek', null), 0, 100)
-        && optNum(request.resource.data, 'firstSessionAt', 0, soon())
-        && optNum(request.resource.data, 'lastSessionAt', 0, soon())
-        && request.resource.data.get('platform', null) in ['ios', 'android', 'desktop', 'other']
-        && request.resource.data.get('installed', null) is bool
-        && str(request.resource.data.get('version', null), 20)
-        && num(request.resource.data.get('updatedAt', null), 0, soon());
+
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(userKeys())
+        && request.resource.data.keys().hasAll(userKeys())
+        && request.resource.data.uid == uid
+        && request.resource.data.email == tokenEmail()
+        && request.resource.data.phone == tokenPhone()
+        && reqStr(request.resource.data.ownerName, 80)
+        && request.resource.data.onboardingComplete == true
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerName', 'updatedAt'])
+        && reqStr(request.resource.data.ownerName, 80)
+        && request.resource.data.updatedAt == request.time;
+
+      // Account deletion (the shop must not be suspended — see shops delete).
+      allow delete: if isSelf(uid);
     }
 
-    // ---------- Premium ----------
-    // entitlements/{uid}: the user's plan. Premium = plan 'premium', status not 'expired' or
-    // 'paused', and no end (lifetime) or an end in the future. The user reads their own; only the
-    // admin writes it, except that a signed-in, verified user may start their one 7-day trial.
-    // Older apps read only plan/until/suspended, so those keep their meaning: a revoke or pause
-    // sets plan to 'free' as well as the status.
-    function entKeys() {
-      return ['plan', 'until', 'suspended', 'updatedAt', 'updatedBy', 'kind', 'status', 'startedAt', 'pausedLeft'];
+    // ---------- usage (for the host dashboard) ----------
+    // stats/{uid}: counters each user's app records about itself. Owners can
+    // only add small amounts to their own counters; only the host can read all.
+    function statKeys() {
+      return ['minutes', 'sessions', 'entries', 'whatsapp', 'platform', 'firstSeenAt', 'lastActiveAt', 'updatedAt'];
     }
-    function premiumDoc(d) {
-      return d.get('plan', 'free') == 'premium'
-        && !(d.get('status', 'active') in ['expired', 'paused'])
-        && (d.get('until', null) == null || d.get('until', 0) > request.time.toMillis());
+    function smallCount(v) { return v is int && v >= 0 && v <= 5; }
+    function grows(field) {
+      return request.resource.data[field] is int
+        && request.resource.data[field] >= resource.data[field]
+        && request.resource.data[field] <= resource.data[field] + 5;
     }
-    function validEnt(d) {
-      return d.keys().hasOnly(entKeys())
-        && d.get('plan', null) in ['free', 'premium']
-        && optNum(d, 'until', 0, 4102444800000)
-        && d.get('suspended', null) is bool
-        && num(d.get('updatedAt', null), 0, soon())
-        && str(d.get('updatedBy', null), 120)
-        && d.get('kind', 'custom') in ['trial', 'monthly', 'quarterly', 'lifetime', 'custom']
-        && d.get('status', 'active') in ['active', 'expired', 'paused']
-        && optNum(d, 'startedAt', 0, 4102444800000)
-        && optNum(d, 'pausedLeft', 0, 4102444800000);
+
+    match /stats/{uid} {
+      allow get: if isSelf(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(statKeys())
+        && request.resource.data.keys().hasAll(statKeys())
+        && smallCount(request.resource.data.minutes)
+        && smallCount(request.resource.data.sessions)
+        && smallCount(request.resource.data.entries)
+        && smallCount(request.resource.data.whatsapp)
+        && request.resource.data.platform is string && request.resource.data.platform.size() <= 20
+        && request.resource.data.firstSeenAt == request.time
+        && request.resource.data.lastActiveAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(statKeys())
+        && request.resource.data.keys().hasAll(statKeys())
+        && grows('minutes') && grows('sessions') && grows('entries') && grows('whatsapp')
+        && request.resource.data.platform is string && request.resource.data.platform.size() <= 20
+        && request.resource.data.firstSeenAt == resource.data.firstSeenAt
+        && request.resource.data.lastActiveAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isSelf(uid);
     }
-    function tokenEmail() {
-      return request.auth.token.get('email', null);
+
+    // platformDays/{YYYY-MM-DD}: { m: { <uid>: minutes } } — each user may only
+    // add to their own minutes for the day. Host reads them for the chart.
+    match /platformDays/{day} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['m'])
+        && request.resource.data.m is map
+        && request.resource.data.m.keys().hasOnly([request.auth.uid])
+        && smallCount(request.resource.data.m[request.auth.uid]);
+      allow update: if signedIn()
+        && request.resource.data.keys().hasOnly(['m'])
+        && request.resource.data.m.diff(resource.data.m).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.m[request.auth.uid] is int
+        && request.resource.data.m[request.auth.uid] >= resource.data.m.get(request.auth.uid, 0)
+        && request.resource.data.m[request.auth.uid] <= resource.data.m.get(request.auth.uid, 0) + 5;
     }
-    function verified() {
-      return request.auth != null && tokenEmail() is string && request.auth.token.get('email_verified', false) == true;
+
+    // ---------- shops ----------
+    function shopKeys() {
+      return ['ownerUid', 'ownerEmail', 'shopName', 'shopPhone', 'shopType', 'suspended', 'createdAt', 'updatedAt'];
     }
-    // One free trial per Google (or verified email) account, ever. trials/{email} is written in the
-    // same batch as the trial, can't be changed or deleted, and outlives the account, so deleting
-    // and re-creating the account never gives a second trial.
-    function trialPath() {
-      return /databases/$(database)/documents/trials/$(tokenEmail());
+    // Optional fields added later (older shops don't have them).
+    function shopOptionalKeys() { return ['upiId', 'city', 'selectedPlan', 'subscriptionPlan', 'subscriptionStatus', 'subscriptionStartedAt', 'subscriptionEndsAt']; }
+    function subKeys() { return ['subscriptionPlan', 'subscriptionStatus', 'subscriptionStartedAt', 'subscriptionEndsAt']; }
+    function validCity(v) { return v == null || (v is string && v.size() <= 60); }
+    function validSelectedPlan(v) { return v == null || v in ['monthly', 'quarterly', 'lifetime']; }
+    // One free trial per Google account (or phone number), ever. trials/{email} is written in the same
+    // batch as the shop, can't be deleted, and outlives the account.
+    function trialPath(key) { return /databases/$(database)/documents/trials/$(key); }
+    function trialKey() { return tokenEmail() != null ? tokenEmail() : tokenPhone(); }
+    function newTrial(d) {
+      return trialKey() != null
+        && d.subscriptionPlan == 'trial'
+        && d.subscriptionStatus == 'active'
+        && d.subscriptionStartedAt == request.time
+        && d.subscriptionEndsAt is timestamp
+        && d.subscriptionEndsAt > request.time
+        && d.subscriptionEndsAt <= request.time + duration.value(7, 'd') + duration.value(1, 'h')
+        && !exists(trialPath(trialKey()))
+        && existsAfter(trialPath(trialKey()));
     }
-    function startsTrial(uid) {
-      let d = request.resource.data;
-      let now = request.time.toMillis();
-      return signedIn(uid) && verified()
-        && validEnt(d)
-        && d.plan == 'premium' && d.kind == 'trial' && d.status == 'active' && d.suspended == false
-        && d.until is int && d.until > now && d.until <= now + 7 * 86400000 + 3600000
-        && num(d.get('startedAt', null), now - 3600000, now + 3600000)
-        && d.get('pausedLeft', null) == null
-        && d.updatedBy == 'trial'
-        && !exists(trialPath())
-        && existsAfter(trialPath())
-        // not over a running plan, a suspension or a revoke
-        && (resource == null || (!premiumDoc(resource.data) && resource.data.get('suspended', false) == false && resource.data.get('status', 'active') != 'expired'));
+    // No trial left: the shop is registered but locked until a payment is approved.
+    function noPlan(d) {
+      return d.subscriptionPlan == 'none'
+        && d.subscriptionStatus == 'expired'
+        && d.subscriptionStartedAt == null
+        && d.subscriptionEndsAt == null;
     }
-    match /entitlements/{uid} {
-      allow get: if signedIn(uid) || isAdmin();
-      allow list, delete: if isAdmin();
-      allow create, update: if (isAdmin() && validEnt(request.resource.data)) || startsTrial(uid);
-    }
-    match /trials/{email} {
-      allow get: if verified() && email == tokenEmail();
-      allow create: if verified()
-        && email == tokenEmail()
+
+    match /trials/{key} {
+      allow get: if signedIn() && key == trialKey();
+      allow create: if signedIn()
+        && key == trialKey()
         && request.resource.data.keys().hasOnly(['uid', 'at'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.at == request.time
-        && existsAfter(/databases/$(database)/documents/entitlements/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/entitlements/$(request.auth.uid)).data.get('kind', '') == 'trial';
-      allow list, update, delete: if false;
+        && existsAfter(shopPath(request.auth.uid));
+      allow update, delete: if false;
     }
 
-    // payments/{utr}: the document ID is the 12-digit UPI reference (UTR), so a UTR is used once, by
-    // anyone. The amount and length must match the plan's price here: what the browser says a plan
-    // costs is never trusted. A user creates only their own, as 'pending'. Only the admin reviews,
-    // once, and an approval must give that user that plan, running into the future, and log it, in
-    // the same batch. Nobody deletes a payment.
+    match /shops/{shopId} {
+      // Owners read their own shop (even while suspended, so the app can say so).
+      // Admins may read shop metadata only — never entries (see below).
+      allow get: if isSelf(shopId) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isSelf(shopId)
+        && request.resource.data.keys().hasOnly(shopKeys().concat(shopOptionalKeys()))
+        && request.resource.data.keys().hasAll(shopKeys().concat(subKeys()).concat(['city']))
+        && validUpi(request.resource.data.get('upiId', null))
+        && reqStr(request.resource.data.city, 60)
+        && validSelectedPlan(request.resource.data.get('selectedPlan', null))
+        // A new shop gets the 7-day free trial once per account, or starts locked. It can never give
+        // itself a paid plan: only an approved payment (or the host) does that.
+        && (newTrial(request.resource.data) || noPlan(request.resource.data))
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerEmail == tokenEmail()
+        && request.resource.data.suspended == false
+        && reqStr(request.resource.data.shopName, 80)
+        && validPhone(request.resource.data.shopPhone)
+        && validShopType(request.resource.data.shopType)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if
+        // Owner edits their profile; cannot touch ownership, email or suspension.
+        (
+          isSelf(shopId)
+          && resource.data.suspended == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shopName', 'shopPhone', 'shopType', 'upiId', 'city', 'selectedPlan', 'updatedAt'])
+          && reqStr(request.resource.data.shopName, 80)
+          && validPhone(request.resource.data.shopPhone)
+          && validShopType(request.resource.data.shopType)
+          && validUpi(request.resource.data.get('upiId', null))
+          && validCity(request.resource.data.get('city', null))
+          && validSelectedPlan(request.resource.data.get('selectedPlan', null))
+          && request.resource.data.updatedAt == request.time
+        )
+        ||
+        // The host pauses / unpauses and manages access. Nothing else.
+        (
+          isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['suspended', 'subscriptionPlan', 'subscriptionStatus', 'subscriptionStartedAt', 'subscriptionEndsAt', 'updatedAt'])
+          && request.resource.data.suspended is bool
+          && request.resource.data.get('subscriptionPlan', 'legacy') in ['legacy', 'trial', 'monthly', 'quarterly', 'lifetime', 'none', 'custom']
+          && request.resource.data.get('subscriptionStatus', 'active') in ['active', 'expired']
+          && (request.resource.data.get('subscriptionEndsAt', null) == null || request.resource.data.subscriptionEndsAt is timestamp)
+          && (request.resource.data.get('subscriptionStartedAt', null) == null || request.resource.data.subscriptionStartedAt is timestamp)
+          && request.resource.data.updatedAt == request.time
+        );
+
+      // Account deletion. A suspended shop cannot be deleted by its owner,
+      // otherwise deleting and re-creating it would escape the suspension.
+      allow delete: if isSelf(shopId) && resource.data.suspended == false;
+
+      // ---------- customers ----------
+      // One document per phone number (ID = hash of the number). Kept in step
+      // with entries by the app in the same batch; visible only to the owner.
+      function customerKeys() {
+        return ['name', 'phone', 'visitCount', 'firstVisitAt', 'lastVisitAt', 'createdAt', 'updatedAt'];
+      }
+      function validCustomer(d) {
+        return d.keys().hasOnly(customerKeys())
+          && d.keys().hasAll(customerKeys())
+          && reqStr(d.name, 80)
+          && validPhone(d.phone)
+          && d.visitCount is int && d.visitCount >= 1 && d.visitCount <= 100000
+          && d.firstVisitAt is timestamp
+          && d.lastVisitAt is timestamp
+          && d.createdAt is timestamp
+          && d.updatedAt == request.time;
+      }
+
+      match /customers/{customerId} {
+        allow read: if keepingOwner(shopId);
+        allow create: if activeOwner(shopId)
+          && customerId.matches('^[0-9a-f]{16}$')
+          && validCustomer(request.resource.data);
+        // The phone number is the customer's identity and never changes.
+        allow update: if activeOwner(shopId)
+          && validCustomer(request.resource.data)
+          && request.resource.data.phone == resource.data.phone;
+        allow delete: if keepingOwner(shopId);
+      }
+
+      // ---------- entries ----------
+      function entryKeys() {
+        return ['entryId', 'customerName', 'customerPhone', 'itemName', 'brandModel', 'issueDescription',
+                'accessories', 'estimatedCost', 'expectedCompletionDate', 'internalNotes', 'status',
+                'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'lastActivityId'];
+      }
+      function editableEntryKeys() {
+        return ['customerName', 'customerPhone', 'itemName', 'brandModel', 'issueDescription',
+                'accessories', 'estimatedCost', 'expectedCompletionDate', 'internalNotes'];
+      }
+      // Payment fields, added later: entries saved before then don't have them.
+      function paymentKeys() { return ['amountPaid', 'paymentMethod', 'paidAt']; }
+      // Paid so far is a number between 0 and the price (and 0 when there's no price).
+      function validPayment(d) {
+        return (d.get('amountPaid', 0) is int || d.get('amountPaid', 0) is float)
+          && d.get('amountPaid', 0) >= 0
+          && ((d.estimatedCost == null && d.get('amountPaid', 0) == 0)
+              || (d.estimatedCost != null && d.get('amountPaid', 0) <= d.estimatedCost))
+          && d.get('paymentMethod', null) in [null, 'cash', 'upi']
+          && (d.get('paidAt', null) == null || d.get('paidAt', null) is timestamp);
+      }
+      function validEntryFields(d) {
+        return d.keys().hasOnly(entryKeys().concat(paymentKeys()))
+          && d.keys().hasAll(entryKeys())
+          && validPayment(d)
+          && reqStr(d.customerName, 80)
+          && validPhone(d.customerPhone)
+          && reqStr(d.itemName, 80)
+          && optStr(d.brandModel, 80)
+          && optStr(d.issueDescription, 1000)
+          && optStr(d.accessories, 300)
+          && validCost(d.estimatedCost)
+          && validDate(d.expectedCompletionDate)
+          && optStr(d.internalNotes, 2000)
+          && validStatus(d.status)
+          && d.lastActivityId is string && d.lastActivityId.size() > 0 && d.lastActivityId.size() <= 64;
+      }
+
+      match /entries/{entryId} {
+        allow read: if keepingOwner(shopId);
+
+        // New entries always start In Progress, with a matching "created"
+        // activity record written in the same batch.
+        allow create: if activeOwner(shopId)
+          && entryId.matches('^[2-9A-HJKMNP-Z]{8}$')
+          && validEntryFields(request.resource.data)
+          && request.resource.data.entryId == entryId
+          && request.resource.data.status == 'in_progress'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && existsAfter(activityPath(shopId, entryId, request.resource.data.lastActivityId));
+
+        // Edits may only touch editable fields plus bookkeeping. A status
+        // change must be accompanied by a new activity record in the same batch.
+        allow update: if activeOwner(shopId)
+          && validEntryFields(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(editableEntryKeys().concat(paymentKeys()).concat(['status', 'updatedAt', 'updatedBy', 'lastActivityId']))
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.updatedBy == request.auth.uid
+          && (
+               (request.resource.data.status == resource.data.status
+                 && request.resource.data.lastActivityId == resource.data.lastActivityId)
+               ||
+               (request.resource.data.status != resource.data.status
+                 && request.resource.data.lastActivityId != resource.data.lastActivityId
+                 && existsAfter(activityPath(shopId, entryId, request.resource.data.lastActivityId)))
+             );
+
+        allow delete: if keepingOwner(shopId);
+
+        // ---------- activity (append-only history) ----------
+        match /activity/{activityId} {
+          allow read: if keepingOwner(shopId);
+
+          // Must describe exactly the change being made to the entry in the
+          // same batch: right actor, server time, real previous and new status.
+          allow create: if activeOwner(shopId)
+            && request.resource.data.keys().hasOnly(['action', 'previousStatus', 'newStatus', 'timestamp', 'actorUid'])
+            && request.resource.data.keys().hasAll(['action', 'previousStatus', 'newStatus', 'timestamp', 'actorUid'])
+            && request.resource.data.actorUid == request.auth.uid
+            && request.resource.data.timestamp == request.time
+            && validStatus(request.resource.data.newStatus)
+            && existsAfter(entryPath(shopId, entryId))
+            && getAfter(entryPath(shopId, entryId)).data.lastActivityId == activityId
+            && getAfter(entryPath(shopId, entryId)).data.status == request.resource.data.newStatus
+            && (
+                 (request.resource.data.action == 'created'
+                   && request.resource.data.previousStatus == null
+                   && request.resource.data.newStatus == 'in_progress'
+                   && !exists(entryPath(shopId, entryId)))
+                 ||
+                 (request.resource.data.action == 'status_changed'
+                   && exists(entryPath(shopId, entryId))
+                   && get(entryPath(shopId, entryId)).data.status == request.resource.data.previousStatus
+                   && request.resource.data.previousStatus != request.resource.data.newStatus)
+               );
+
+          allow update: if false;
+
+          // History can only be removed together with its entry.
+          allow delete: if keepingOwner(shopId) && !existsAfter(entryPath(shopId, entryId));
+        }
+      }
+    }
+
+    // ---------- status links (public) ----------
+    // track/{token}: a small copy of one entry's status for the customer's status page. The token
+    // is 24 random characters, so a link can't be guessed. Anyone with the link can read that one
+    // record; nobody can list them except the owner (their own); only the owner writes them.
+    function trackKeys() {
+      return ['owner', 'entry', 'shop', 'phone', 'name', 'item', 'status', 'readyBy', 'price', 'paid', 'upi', 'updatedAt'];
+    }
+    function validTrack(d) {
+      return d.keys().hasOnly(trackKeys())
+        && d.keys().hasAll(trackKeys())
+        && d.owner == request.auth.uid
+        && d.entry is string && d.entry.matches('^[2-9A-HJKMNP-Z]{8}$')
+        && reqStr(d.shop, 80)
+        && validPhone(d.phone)
+        && reqStr(d.name, 40)
+        && reqStr(d.item, 160)
+        && validStatus(d.status)
+        && validDate(d.readyBy)
+        && validCost(d.price)
+        && (d.paid is int || d.paid is float)
+        && d.paid >= 0
+        && ((d.price == null && d.paid == 0) || (d.price != null && d.paid <= d.price))
+        && validUpi(d.upi)
+        && d.updatedAt == request.time;
+    }
+    match /track/{token} {
+      allow get: if token.matches('^[A-Za-z0-9]{24}$');
+      allow list: if signedIn() && resource.data.owner == request.auth.uid;
+      allow create: if token.matches('^[A-Za-z0-9]{24}$')
+        && activeOwner(request.auth.uid)
+        && validTrack(request.resource.data)
+        && exists(entryPath(request.auth.uid, request.resource.data.entry));
+      allow update: if activeOwner(request.auth.uid)
+        && resource.data.owner == request.auth.uid
+        && validTrack(request.resource.data)
+        && request.resource.data.entry == resource.data.entry;
+      // Always allowed for the owner, so deleting an account (or an entry) can clean them up.
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+
+    // ---------- subscription payments (manual UPI) ----------
+    // payments/{utr}: the document ID is the 12-digit UPI reference (UTR), so one UTR can be sent only
+    // once, by anyone. The amount and length must match the plan's price here — what the browser
+    // says a plan costs is never trusted. Owners only create their own, as 'pending'. Only the host
+    // approves or rejects, and approving must give that plan's access to that shop in the same write.
+    // Payment records are never deleted.
     function planPriceOk(d) {
-      return (d.plan == 'monthly' && d.amount == 499 && d.days == 30)
-        || (d.plan == 'quarterly' && d.amount == 1299 && d.days == 90)
-        || (d.plan == 'lifetime' && d.amount == 4999 && d.days == 0);
+      return (d.plan == 'monthly' && d.amount == 999 && d.days == 30)
+        || (d.plan == 'quarterly' && d.amount == 2499 && d.days == 90)
+        || (d.plan == 'lifetime' && d.amount == 6999 && d.days == 0);
     }
     function paymentKeys() {
-      return ['uid', 'name', 'email', 'plan', 'amount', 'days', 'provider', 'status', 'submittedAt', 'reviewedAt', 'reviewedBy', 'note'];
-    }
-    function logPath(id) {
-      return /databases/$(database)/documents/adminLog/$(id);
-    }
-    function paidAccessGiven(p) {
-      let after = getAfter(/databases/$(database)/documents/entitlements/$(p.uid)).data;
-      return after.get('plan', '') == 'premium'
-        && after.get('status', 'active') == 'active'
-        && after.get('kind', '') == p.plan
-        && (p.plan == 'lifetime'
-          ? after.get('until', 0) == null
-          : (after.get('until', null) is int && after.until > request.time.toMillis() + (p.days - 1) * 86400000));
+      return ['uid', 'shopName', 'email', 'plan', 'amount', 'days', 'provider', 'status', 'submittedAt', 'reviewedAt', 'reviewedBy', 'note'];
     }
     match /payments/{utr} {
-      // a missing document can be looked up (to tell whether a UTR is free); someone else's can't
-      allow get: if isAdmin() || (request.auth != null && (resource == null || resource.data.uid == request.auth.uid));
-      allow list: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      // A missing document can be looked up (to tell whether a UTR is free); someone else's can't be read.
+      allow get: if isAdmin() || (signedIn() && (resource == null || resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+
       allow create: if utr.matches('^[0-9]{12}$')
-        && verified()
+        && keepingOwner(request.auth.uid)
         && request.resource.data.keys().hasOnly(paymentKeys())
         && request.resource.data.keys().hasAll(paymentKeys())
         && request.resource.data.uid == request.auth.uid
-        && str(request.resource.data.name, 80)
+        && reqStr(request.resource.data.shopName, 80)
         && request.resource.data.email == tokenEmail()
         && planPriceOk(request.resource.data)
         && request.resource.data.provider == 'manual_upi'
@@ -278,42 +468,41 @@ service cloud.firestore {
         && request.resource.data.reviewedAt == null
         && request.resource.data.reviewedBy == null
         && request.resource.data.note == null;
+
       allow update: if isAdmin()
         && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy', 'note'])
         && request.resource.data.status in ['approved', 'rejected']
         && request.resource.data.reviewedAt == request.time
         && request.resource.data.reviewedBy == tokenEmail()
-        && (request.resource.data.note == null || str(request.resource.data.note, 300))
-        && existsAfter(logPath((request.resource.data.status == 'approved' ? 'approve-' : 'reject-') + utr))
+        && optStr(request.resource.data.note, 300)
         && (request.resource.data.status == 'rejected' || paidAccessGiven(resource.data));
+
       allow delete: if false;
     }
+    // After an approval, the shop has exactly the paid plan, switched on, running into the future.
+    function paidAccessGiven(p) {
+      let after = getAfter(shopPath(p.uid)).data;
+      return after.subscriptionPlan == p.plan
+        && after.subscriptionStatus == 'active'
+        && (p.plan == 'lifetime' || (after.subscriptionEndsAt is timestamp
+          && after.subscriptionEndsAt > request.time + duration.value(p.days - 1, 'd')));
+    }
 
-    // adminLog/{id}: every change the admin makes to someone's access. Admin only; never changed
-    // or removed afterwards.
+    // adminLog/{id}: every change the host makes to someone's access. Host only, and it can't be
+    // changed or removed afterwards.
     match /adminLog/{id} {
       allow read: if isAdmin();
       allow create: if isAdmin()
-        && id.size() <= 80
-        && request.resource.data.keys().hasOnly(['action', 'uid', 'name', 'detail', 'by', 'at'])
-        && request.resource.data.keys().hasAll(['action', 'uid', 'name', 'detail', 'by', 'at'])
-        && request.resource.data.action in ['approve', 'reject', 'grant', 'extend', 'set-date', 'revoke', 'reactivate', 'pause', 'unpause']
-        && str(request.resource.data.uid, 128)
-        && str(request.resource.data.name, 80)
-        && str(request.resource.data.detail, 300)
+        && request.resource.data.keys().hasOnly(['action', 'uid', 'shopName', 'detail', 'by', 'at'])
+        && request.resource.data.keys().hasAll(['action', 'uid', 'shopName', 'detail', 'by', 'at'])
+        && request.resource.data.action in ['approve', 'reject', 'grant', 'extend', 'set-date', 'revoke', 'suspend', 'reactivate']
+        && request.resource.data.uid is string && request.resource.data.uid.size() <= 128
+        && request.resource.data.shopName is string && request.resource.data.shopName.size() <= 80
+        && request.resource.data.detail is string && request.resource.data.detail.size() <= 300
         && request.resource.data.by == tokenEmail()
         && request.resource.data.at == request.time;
       allow update, delete: if false;
-    }
-
-    // Private admin notes about a user. Only the admin.
-    match /adminNotes/{uid} {
-      allow read, delete: if isAdmin();
-      allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['text', 'updatedAt'])
-        && str(request.resource.data.get('text', null), 1000)
-        && num(request.resource.data.get('updatedAt', null), 0, soon());
     }
   }
 }

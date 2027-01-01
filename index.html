@@ -1,33 +1,34 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f2f7" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Rupya — track customer items, status and WhatsApp updates for your shop." />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <title>ANVIL</title>
+    <meta name="apple-mobile-web-app-title" content="Rupya" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Rupya</title>
     <script>
-      // Apply the saved look before first paint so there is no flash (see store/appearance.ts).
-      try {
-        var h = document.documentElement, L = JSON.parse(localStorage.getItem('anvil:look') || 'null');
-        if (L && L.vars && L.attrs) {
-          var sys = JSON.parse(localStorage.getItem('anvil:appearance') || '{}').theme === 'system';
-          if (sys && (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') !== L.base) L = null;
-        }
-        if (L && L.vars && L.attrs) {
-          for (var k in L.vars) h.style.setProperty(k, L.vars[k]);
-          for (var a in L.attrs) h.setAttribute(a, L.attrs[a]);
-        } else {
-          var t = localStorage.getItem('anvil:theme');
-          if (t) h.dataset.theme = t;
-        }
-      } catch (e) {}
+      // Apply the saved theme before first paint (no flash).
+      (function () {
+        try {
+          var p = localStorage.getItem('rupya-theme') || 'system';
+          var dark = p === 'dark' || (p === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#000000' : '#f2f2f7');
+        } catch (e) {}
+      })();
     </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>Please enable JavaScript to use Rupya.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

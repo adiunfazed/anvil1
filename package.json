@@ -1,54 +1,47 @@
 {
-  "name": "anvil",
+  "name": "rupya",
   "private": true,
-  "version": "6.36.2",
+  "version": "1.12.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/copy-pose.mjs && vite",
-    "build": "node scripts/copy-pose.mjs && node scripts/licenses.mjs && tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "dev": "vite",
+    "dev:demo": "VITE_DEMO_MODE=true vite",
+    "dev:emulators": "VITE_USE_EMULATORS=true vite",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-rupya",
+    "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "capacitor:sync:before": "node node_modules/@capgo/capacitor-social-login/scripts/configure-dependencies.js",
-    "cap:sync:ios": "npx cap sync ios && node scripts/ensure-ios-motion-usage.mjs"
+    "lint": "oxlint src",
+    "typecheck": "tsc -b",
+    "test": "vitest run --config vitest.config.ts",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-rupya-rules \"vitest run --config vitest.rules.config.ts\"",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes",
+    "check:contrast": "node scripts/contrast.mjs"
   },
   "dependencies": {
-    "@anvil/capacitor-media": "file:./plugins/capacitor-media",
-    "@anvil/capacitor-pedometer": "file:./plugins/capacitor-pedometer",
-    "@capacitor/android": "^9.0.0",
-    "@capacitor/app": "^9.0.2",
-    "@capacitor/browser": "^9.0.2",
-    "@capacitor/core": "^9.0.0",
-    "@capacitor/ios": "^9.0.0",
-    "@capacitor/local-notifications": "^9.0.0",
-    "@capgo/capacitor-social-login": "^8.7.13",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/mona-sans": "^5.3.0",
-    "@mediapipe/tasks-vision": "^1.1.1",
-    "firebase": "^13.0.0",
-    "lucide-react": "^1.58.0",
-    "qrcode": "^1.5.4",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "firebase": "^13.2.0",
+    "lucide-react": "^1.55.0",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
-    "@capacitor/cli": "^9.0.0",
-    "@types/qrcode": "^1.5.6",
-    "@types/react": "^18.3.31",
-    "@types/react-dom": "^18.3.7",
-    "@vitejs/plugin-react": "^4.7.0",
-    "autoprefixer": "^10.6.1",
-    "postcss": "^8.5.30",
-    "tailwindcss": "^3.4.19",
-    "typescript": "^5.9.3",
-    "vite": "^5.4.21",
-    "vite-plugin-pwa": "^0.20.5",
-    "vitest": "^2.1.9"
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^24.13.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "firebase-admin": "^14.5.0",
+    "firebase-tools": "^15.33.0",
+    "oxlint": "^1.81.0",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0",
+    "vitest": "^5.0.4"
   },
   "engines": {
-    "node": ">=24"
-  },
-  "overrides": {
-    "@grpc/grpc-js": "^1.14.0"
+    "node": ">=24.12.0"
   }
 }
