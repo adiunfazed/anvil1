@@ -47,6 +47,8 @@ export interface UI {
   runId: string | null;
   /** the Yoga sheet */
   yoga: boolean;
+  /** the Premium plans and payment sheet: why it opened, and a plan to go straight to paying for */
+  paywall: { reason: string | null; plan: 'monthly' | 'quarterly' | 'lifetime' | null } | null;
 }
 
 let ui: UI = {
@@ -78,6 +80,7 @@ let ui: UI = {
   run: false,
   runId: null,
   yoga: false,
+  paywall: null,
 };
 const ls = new Set<() => void>();
 

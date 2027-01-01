@@ -13,7 +13,7 @@
 import { useSyncExternalStore } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { getState, subscribe } from './store';
-import { FREE, normaliseEntitlement, isPremium, platformOf, statsFrom, type AccountRow, type Entitlement } from '../lib/plans';
+import { FREE, normaliseEntitlement, isPremium, platformOf, statsFrom, TRIAL_DAYS, type AccountRow, type Entitlement } from '../lib/plans';
 export * from '../lib/plans';
 import { firebase, setCloudWritesPaused, signedInHooks, type AuthUser } from './sync';
 
@@ -28,6 +28,7 @@ function setMine(e: Entitlement) {
   mine = e;
   for (const l of planListeners) l();
 }
+export const getPlan = () => mine;
 export function usePlan(): Entitlement & { premium: boolean } {
   const e = useSyncExternalStore(
     (l) => (planListeners.add(l), () => planListeners.delete(l)),
@@ -95,12 +96,17 @@ signedInHooks.push((u, { fs, db }) => {
     if (grew && getState().active === null) write(true);
   });
 
+  let trialChecked = false;
   const offPlan = fs.onSnapshot(
     fs.doc(db, 'entitlements', u.uid),
     (d: any) => {
       const e = d.exists() ? normaliseEntitlement(d.data()) : FREE;
       setMine(e);
       setCloudWritesPaused(e.suspended);
+      if (!trialChecked && !d.metadata?.fromCache) {
+        trialChecked = true;
+        void startTrialOnce(u, e, fs, db);
+      }
     },
     (e: any) => console.warn('ANVIL plan read failed', e),
   );
@@ -111,6 +117,28 @@ signedInHooks.push((u, { fs, db }) => {
     setMine(FREE);
   };
 });
+
+/**
+ * The 7-day free trial starts by itself the first time a signed-in, verified account opens this
+ * version: once per email, ever. The rules check all of it (trials/{email} written in the same
+ * batch, at most 7 days, never over a running plan, a pause or a revoke); this only avoids asking
+ * when the answer would be no.
+ */
+async function startTrialOnce(u: AuthUser, e: Entitlement, fs: any, db: any) {
+  if (!u.emailVerified || !u.email || e.suspended || e.status !== 'active' || isPremium(e)) return;
+  try {
+    const rec = await fs.getDoc(fs.doc(db, 'trials', u.email));
+    if (rec.exists()) return;
+    const now = Date.now();
+    const b = fs.writeBatch(db);
+    b.set(fs.doc(db, 'entitlements', u.uid), { plan: 'premium', kind: 'trial', status: 'active', until: now + TRIAL_DAYS * 86400000, startedAt: now, suspended: false, pausedLeft: null, updatedAt: now, updatedBy: 'trial' });
+    b.set(fs.doc(db, 'trials', u.email), { uid: u.uid, at: fs.serverTimestamp() });
+    await b.commit();
+  } catch (err) {
+    // refused (already had one) or offline: it's checked again next time the app opens
+    console.warn('ANVIL trial not started', err);
+  }
+}
 
 // ---------- admin ----------
 
@@ -157,7 +185,8 @@ export async function loadAccounts(): Promise<AccountRow[]> {
 
 export async function writeEntitlement(uid: string, next: Omit<Entitlement, 'updatedAt'>, by: string): Promise<Entitlement> {
   const { fs, db } = await fb();
-  const doc = { plan: next.plan, until: next.plan === 'premium' ? next.until : null, suspended: next.suspended, updatedAt: Date.now(), updatedBy: by };
+  // every field is written back, so pausing an account keeps its Premium details as they are
+  const doc = { plan: next.plan, until: next.until, suspended: next.suspended, updatedAt: Date.now(), updatedBy: by, kind: next.kind, status: next.status, startedAt: next.startedAt, pausedLeft: next.pausedLeft };
   await fs.setDoc(fs.doc(db, 'entitlements', uid), doc);
   return normaliseEntitlement(doc);
 }

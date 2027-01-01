@@ -1,3 +1,5 @@
+import { PremiumLock } from '../ui/Premium';
+import { usePlan } from '../store/account';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Lock, Plus, ScanLine, Trash2, Columns2, ChevronsLeftRight } from 'lucide-react';
 import { dayKey } from '../lib/history';
@@ -20,6 +22,7 @@ const short = (d: string) => new Date(d + 'T12:00').toLocaleDateString('en-GB', 
 
 export function BodyPanel() {
   const body = alive(useStore((s) => s.body)).sort((a, b) => b.date.localeCompare(a.date));
+  const premium = usePlan().premium;
   const unit = useStore((s) => s.settings.unit);
   const o = other(unit);
   const [edit, setEdit] = useState<BodyEntry | null>(null);
@@ -96,7 +99,14 @@ export function BodyPanel() {
         )}
       </section>
 
-      <Photos />
+      {premium ? (
+        <Photos />
+      ) : (
+        <section>
+          <H2>Photos</H2>
+          <PremiumLock title="Progress photos" text="Take, compare and check progress photos with Premium. Any photos already on this phone stay." />
+        </section>
+      )}
 
       {body.length > 0 && (
         <section>
@@ -125,6 +135,7 @@ function MeasureSheet({ k, onClose }: { k: MeasureKey | null; onClose: () => voi
   const body = useStore((s) => s.body);
   const unit = useStore((s) => s.settings.unit);
   const m = MEAS.find((x) => x.key === k);
+  const premium = usePlan().premium;
   const log = k ? measureLog(body, k) : [];
   const c = k ? measureChange(body, k) : null;
   const pts = log.map((e) => ({ x: new Date(e.date + 'T12:00').getTime(), y: Number(r1(toLen(e.cm, unit))), label: `${r1(toLen(e.cm, unit))} ${lenUnit(unit)}` }));
@@ -148,7 +159,13 @@ function MeasureSheet({ k, onClose }: { k: MeasureKey | null; onClose: () => voi
               </div>
             )}
           </div>
-          {pts.length > 1 ? <div className="mt-4"><LineChart points={pts} height={160} fmt={(v) => r1(v)} /></div> : <p className="text-[14px] text-dim mt-3">Measure again in a couple of weeks to see the trend.</p>}
+          {!premium ? (
+            <PremiumLock className="mt-4" title="Measurement charts" text="See how every measurement trends over time with Premium. Your entries are all below." />
+          ) : pts.length > 1 ? (
+            <div className="mt-4"><LineChart points={pts} height={160} fmt={(v) => r1(v)} /></div>
+          ) : (
+            <p className="text-[14px] text-dim mt-3">Measure again in a couple of weeks to see the trend.</p>
+          )}
           <div className="mt-4">
             {[...log].reverse().slice(0, 30).map((e) => (
               <div key={e.date} className="flex items-center justify-between py-2.5 border-b border-rule text-[14px]">

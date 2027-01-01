@@ -40,6 +40,7 @@ import { BodyTab, LogFood } from './screens/BodyTab';
 import { SharedWorkoutSheet } from './screens/SharedWorkout';
 import { useShortcuts } from './ui/shortcuts';
 import { Tour } from './ui/Tour';
+import { PremiumSheet, watchPickedPlan } from './ui/Premium';
 import { StepsSheet } from './screens/Steps';
 import { adoptLook, followBase, startAppearance } from './store/appearance';
 
@@ -52,6 +53,7 @@ export function App() {
   // (onboarding, another device) moves the basic themes; the first value never overrides the saved look
   const firstTheme = useRef(true);
   const look = useStore((s) => s.settings.appearance);
+  useEffect(() => watchPickedPlan(), []);
   useEffect(() => {
     startAppearance();
     if (look) adoptLook(look); // the account has a look: it wins
@@ -179,6 +181,7 @@ function Shell() {
       <Recap />
       <QuestWatcher />
       {isNative ? <ApkUpdate /> : <UpdateBanner />}
+      <PremiumSheet />
       <Toaster />
     </div>
   );

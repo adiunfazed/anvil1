@@ -1,3 +1,5 @@
+import { PremiumLock } from '../ui/Premium';
+import { FREE_HISTORY_DAYS, usePlan } from '../store/account';
 import { useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Copy, Layers, MoreVertical, Moon, Pencil, Play, Plus, Share, Trash2 } from 'lucide-react';
 import { shareWorkout } from './SharedWorkout';
@@ -420,9 +422,13 @@ function HistoryCalendar({ ws }: { ws: Workout[] }) {
 }
 
 function HistoryList() {
-  const ws = finishedWorkouts(useStore((s) => s.workouts));
+  const all = finishedWorkouts(useStore((s) => s.workouts));
   const unit = useStore((s) => s.settings.unit);
-  if (!ws.length) return <Empty title="No sessions yet">Every session you finish shows up here.</Empty>;
+  const premium = usePlan().premium;
+  // Free shows the last FREE_HISTORY_DAYS; everything older is kept and comes back with Premium
+  const ws = premium ? all : all.filter((w) => w.startedAt >= Date.now() - FREE_HISTORY_DAYS * 86400000);
+  const older = all.length - ws.length;
+  if (!all.length) return <Empty title="No sessions yet">Every session you finish shows up here.</Empty>;
   const groups: { month: string; items: typeof ws }[] = [];
   for (const w of ws) {
     const month = new Date(w.startedAt).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -463,6 +469,7 @@ function HistoryList() {
           </div>
         </section>
       ))}
+      {older > 0 && <PremiumLock title={`${older} older session${older === 1 ? '' : 's'} kept`} text={`Free shows the last ${FREE_HISTORY_DAYS} days. Premium shows your all-time history.`} />}
     </div>
   );
 }

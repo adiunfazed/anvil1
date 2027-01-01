@@ -1,3 +1,4 @@
+import { canAddTemplates } from '../ui/Premium';
 import { useState } from 'react';
 import { PROGRAMS, programTemplates, type Program } from '../lib/programs';
 import { getState, putDoc, saveSettings, useStore } from '../store/store';
@@ -24,6 +25,7 @@ export function ProgramSheet() {
           disabled={!pick}
           onClick={() => {
             const { templates, schedule } = programTemplates(pick!, getState().settings.gear);
+            if (!canAddTemplates(templates.length)) return;
             for (const t of templates) putDoc('templates', t);
             saveSettings({ schedule, weeklyTarget: Math.max(1, schedule.week.filter(Boolean).length) });
             back();

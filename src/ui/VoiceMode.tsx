@@ -25,7 +25,7 @@ export interface VoiceProps {
   open: boolean;
   onClose: () => void;
   /** Send what was said; resolves with Spotr's reply, or null when there's nothing to say. */
-  ask: (text: string) => Promise<string | null>;
+  ask: (text: string, heardAs: string[]) => Promise<string | null>;
   /** A delete Spotr asked about is waiting for your yes or no. */
   pending: () => boolean;
   /** Your spoken answer to it; resolves with what to say back. */
@@ -69,6 +69,9 @@ function Call(p: VoiceProps & { end: () => void }) {
   const spokenSoFar = useRef(''); // what Spotr is saying (to tell its echo from you)
   // this utterance began while Spotr was speaking: Spotr's own words at its start are dropped
   const overSpeech = useRef(false);
+  // the recogniser's other guesses for the last thing said, passed on so Spotr can pick the one that fits
+  const guesses = useRef<string[]>([]);
+  const lastPick = useRef('');
   const talkSeq = useRef(0); // the reply being said; an old one's "done" is ignored
   const retries = useRef(0);
   const voiceOk = useRef(true);
@@ -77,6 +80,7 @@ function Call(p: VoiceProps & { end: () => void }) {
   const showHeard = () => setHeard(fixHeard(turnText()));
 
   const resetTurn = () => {
+    guesses.current = [];
     kept.current = '';
     part.current = '';
     soundAt.current = 0;
@@ -95,7 +99,12 @@ function Call(p: VoiceProps & { end: () => void }) {
     overSpeech.current = ph === 'speaking';
     void listen({
       partial: (t) => onWords(t, false),
-      final: (texts, conf) => onWords(bestHeard(texts, conf), true),
+      final: (texts, conf) => {
+        const pick = bestHeard(texts, conf);
+        guesses.current = texts.slice(0, 4).map((t) => fixHeard(t));
+        lastPick.current = pick;
+        onWords(pick, true);
+      },
       level: (v) => setLevel((l) => Math.max(l, v)),
       error: (code) => {
         if (code === 'nothing' || code === 'busy' || code === 'other') return; // end decides
@@ -195,7 +204,11 @@ function Call(p: VoiceProps & { end: () => void }) {
     if (yn !== null) said = props.current.answer(yn);
     else {
       try {
-        said = await props.current.ask(text);
+        // the other guesses are whole-turn text: the earlier part of the turn, plus each guess for the last utterance
+        const last = lastPick.current;
+        const alts = last && text.endsWith(last) ? guesses.current.map((g) => [text.slice(0, text.length - last.length).trim(), g].filter(Boolean).join(' ')) : [];
+        guesses.current = [];
+        said = await props.current.ask(text, alts);
       } catch {
         said = 'Something went wrong. Say that again?';
       }

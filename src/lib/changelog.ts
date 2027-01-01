@@ -9,6 +9,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '6.33.0',
+    points: [
+      { title: 'ANVIL Premium', text: 'Spotr chat, hands-free counting, all-time history, trends, unlimited workouts, and body charts and photos. Everything you log stays free, always. You → Premium.' },
+      { title: '7 days free', text: 'Every account gets a 7-day Premium trial once, the first time it signs in.' },
+      { title: 'Pay with UPI', text: 'Monthly ₹499, 3 months ₹1,299 or Lifetime ₹4,999. Scan, pay, send the UTR, and Premium switches on once it’s checked.' },
+      { title: 'Spotr follows the conversation', text: 'He reads your follow-ups and corrections with what came before, and gets the misheard words right more often.' },
+    ],
+  },
+  {
     version: '6.32.0',
     points: [
       { title: 'Spotr answers reliably', text: 'No more “the coach is busy” after a few messages. Replies are faster, and when it’s busy Spotr switches to a backup instead of giving up.' },

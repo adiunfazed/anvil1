@@ -1,3 +1,5 @@
+import { PremiumBadge, PremiumNotice, requirePremium } from '../ui/Premium';
+import { usePlan } from '../store/account';
 import { useMemo, useState, type ReactNode } from 'react';
 import { heatLevel, MAP_GROUPS, setsPerGroup, trainNext } from '../lib/muscleMap';
 import { BodyMap } from '../ui/BodyMap';
@@ -69,6 +71,7 @@ export function TrainTab() {
         </div>
       </header>
 
+      {!s.active && <PremiumNotice className="mb-3" />}
       <div data-tour="today">
         {s.active ? (
           <ActiveHero />
@@ -339,12 +342,16 @@ function ToolsCard() {
     [<Accessibility size={20} />, 'Stretch', 'Guided cool-down', () => setUI({ cooldown: { workoutId: null } })],
     [<Target size={20} />, 'Detail work', 'Neck, grip and calves', () => setUI({ detailWork: true })],
   ];
-  const tile = ([icon, title, sub, go]: Tile, wide: boolean) => (
+  const premium = usePlan().premium;
+  const tile = ([icon, title, sub, go]: Tile, wide: boolean, pro = false) => (
     <button key={title} onClick={() => (play('select'), go())} className={cx('btn text-left', wide && 'col-span-2')}>
       <Card className={cx('h-full p-4 flex gap-3', wide ? 'items-center' : 'flex-col')}>
         <span className="w-10 h-10 rounded-[12px] bg-heat/12 text-heat flex items-center justify-center shrink-0">{icon}</span>
         <span className="min-w-0">
-          <span className="block text-[16px] font-bold text-ink leading-tight">{title}</span>
+          <span className="flex items-center gap-1.5 text-[16px] font-bold text-ink leading-tight">
+            {title}
+            {pro && <PremiumBadge />}
+          </span>
           <span className="block text-[13px] text-muted mt-0.5 leading-snug">{sub}</span>
         </span>
       </Card>
@@ -354,7 +361,7 @@ function ToolsCard() {
     // glass tiles; Hands-free, the camera rep counter, gets the full row
     <div data-tour="tools" className="mt-3 grid grid-cols-2 gap-2.5">
       {tiles.map((t, k) => tile(t, k === tiles.length - 1 && tiles.length % 2 === 1))}
-      {tile([<ScanLine size={20} />, 'Hands-free', 'Push-ups, squats, pull-ups and more, counted by your camera', () => setUI({ handsFree: true })], true)}
+      {tile([<ScanLine size={20} />, 'Hands-free', 'Push-ups, squats, pull-ups and more, counted by your camera', () => requirePremium('Hands-free counting, where your camera counts the reps, is part of Premium.') && setUI({ handsFree: true })], true, !premium)}
     </div>
   );
 }

@@ -3,6 +3,7 @@
  * workout, save. Days with the same name share one workout (Push on Monday and Thursday).
  * Nothing is written until Save, so backing out never leaves half-made workouts behind.
  */
+import { canAddTemplates } from '../ui/Premium';
 import { useMemo, useState } from 'react';
 import { ArrowLeft, Check, Minus, Moon, Plus, X } from 'lucide-react';
 import { DAY_SHORT, newItem, uid } from '../lib/programs';
@@ -92,6 +93,7 @@ function Wizard({ close }: { close: () => void }) {
       toast(`Add exercises to ${missing[0].name}`);
       return;
     }
+    if (!canAddTemplates(groups.filter((g) => !g.saved).length)) return;
     const now = Date.now();
     const idFor = new Map<string, string>();
     for (const g of groups) {

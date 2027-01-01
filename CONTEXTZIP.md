@@ -6,6 +6,19 @@ Paths are relative to the project root.
 Snapshot: 1-9f59gt
 Size: 258 files, 652,977 tokens (o200k_base).
 
+## Changes in 6.33.0
+
+- ANVIL Premium (freemium; data never locked). Full write-up: README → "Plans and UPI payments". Prices 499/30, 1299/90, 4999/lifetime, 7-day trial once per email.
+- `src/lib/plans.ts`: extended `Entitlement` (`kind`, `status`, `startedAt`, `pausedLeft`), `PLANS`, UPI ID/name, `upiLinkFor`, `checkUtr`, `accessOf`, `extendFrom`, `pickPlan`/`pickedPlan`, limits (`FREE_TEMPLATES` 5, `FREE_HISTORY_DAYS` 90, `CHAT_PER_DAY` 30). Removed `extendUntil`. Tests: `__tests__/premium.test.ts`.
+- `src/store/account.ts`: trial starts automatically on sign-in (entitlement + `trials/{email}` in one batch); `getPlan()`; `writeEntitlement` keeps every field.
+- new `src/store/billing.ts` (payments, live own payments, host review/access in batches with `adminLog`), `src/ui/Premium.tsx` (paywall + UPI pay screen + status, locks, notice, You → Premium), `src/screens/HostBilling.tsx` (Admin → Subscriptions & Payments), `src/screens/Pricing.tsx` (`/pricing`, routed in `main.tsx`). `public/upi-qr.png` is the supplied QR, unchanged.
+- Gates: Spotr chat (`Spotr.tsx`, server-side in the worker), Hands-free tile (`Train.tsx`), history 90 days (`Workouts.tsx`, `ExerciseSheet.tsx`), 1RM/volume trends (`ExerciseSheet.tsx`), stall insights (`Spotr.tsx`), 5 saved workouts (`Builder.tsx` createWorkout, `Summary.tsx`, `ProgramSheet.tsx`, `SplitWizard.tsx`), measurement charts and photos (`Body.tsx`). Admin user sheet (`Admin.tsx`) manages Premium with audit.
+- `firestore.rules`: `entitlements` (admin, or the user's one trial), `trials`, `payments`, `adminLog`. Tests added to `rules-test/test.mjs`; new workflow `.github/workflows/rules.yml`. PUBLISH THE RULES after the workflow is green.
+- Worker: `hasPremium()` reads `entitlements/{uid}` over Firestore REST with the caller's token (no service account); Free → 402 `premium`; 30 chats/day; `premiumOf()` same test as rules. More fallback models, a wait-and-retry round when all are busy, lighter history/context; rules prompt uses corrections from earlier messages. REDEPLOY THE WORKER.
+- Spotr app: error notices are no longer sent back to the coach as history (`failed` flag); voice passes the recogniser's other guesses; `askCoach` retries once on busy and recognises the Premium reply.
+- `render.yaml`: `Permissions-Policy` now allows `microphone=(self)` (it blocked the mic on the website).
+- Legal: privacy (payment data, trial record, kept after deletion) and terms (plans, prices, trial, UPI, ending).
+
 ## Changes in 6.32.0
 
 - Dumbbell switch bug: the `::before` bar selector was written as `A, B::before`, so the first half styled the whole switch as a 2 px absolute line (knob fell under the label). Now `A::before, B::before`.

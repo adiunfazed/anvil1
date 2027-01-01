@@ -3,6 +3,12 @@
 const DAY = 86400000;
 
 // ---------- entitlement (this user's plan) ----------
+// entitlements/{uid}, written by the admin (and by the user's app only to start the one trial).
+// plan/until/suspended are what older apps read, so they keep their meaning: a revoke or a pause
+// also sets plan to 'free'. firestore.rules and the Spotr worker use the same Premium test.
+
+export type PlanKind = 'trial' | 'monthly' | 'quarterly' | 'lifetime' | 'custom';
+export type PlanStatus = 'active' | 'expired' | 'paused';
 
 export interface Entitlement {
   plan: 'free' | 'premium';
@@ -10,35 +16,164 @@ export interface Entitlement {
   until: number | null;
   suspended: boolean;
   updatedAt: number;
+  /** what the Premium is (older documents don't say: 'custom') */
+  kind: PlanKind;
+  status: PlanStatus;
+  startedAt: number | null;
+  /** while paused: the Premium time that was left, given back on unpause */
+  pausedLeft: number | null;
 }
-export const FREE: Entitlement = { plan: 'free', until: null, suspended: false, updatedAt: 0 };
+export const FREE: Entitlement = { plan: 'free', until: null, suspended: false, updatedAt: 0, kind: 'custom', status: 'active', startedAt: null, pausedLeft: null };
+
+const KINDS: PlanKind[] = ['trial', 'monthly', 'quarterly', 'lifetime', 'custom'];
+const finite = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 export function normaliseEntitlement(raw: any): Entitlement {
   if (!raw || typeof raw !== 'object') return FREE;
-  const until = typeof raw.until === 'number' && Number.isFinite(raw.until) ? raw.until : null;
   return {
     plan: raw.plan === 'premium' ? 'premium' : 'free',
-    until,
+    until: finite(raw.until),
     suspended: raw.suspended === true,
     updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : 0,
+    kind: KINDS.includes(raw.kind) ? raw.kind : 'custom',
+    status: raw.status === 'expired' || raw.status === 'paused' ? raw.status : 'active',
+    startedAt: finite(raw.startedAt),
+    pausedLeft: finite(raw.pausedLeft),
   };
 }
 
 export function isPremium(e: Entitlement, now = Date.now()): boolean {
-  return e.plan === 'premium' && (e.until === null || e.until > now);
+  return e.plan === 'premium' && e.status === 'active' && (e.until === null || e.until > now);
 }
 
 /** "Premium until 12 Nov 2026", "Premium for life", "Free plan", "Premium ended 3 Oct 2026". */
 export function planText(e: Entitlement, now = Date.now()): string {
+  if (e.status === 'paused') return 'Premium paused';
+  if (e.status === 'expired') return 'Premium ended';
   if (e.plan !== 'premium') return 'Free plan';
   if (e.until === null) return 'Premium for life';
-  return e.until > now ? `Premium until ${fmtDate(e.until)}` : `Premium ended ${fmtDate(e.until)}`;
+  const word = e.kind === 'trial' ? 'Free trial' : 'Premium';
+  return e.until > now ? `${word} until ${fmtDate(e.until)}` : `${word} ended ${fmtDate(e.until)}`;
 }
 
 export function fmtDate(t: number): string {
   return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+// ---------- plans and prices ----------
+// The prices are also written into firestore.rules (planPriceOk), which refuses a payment whose
+// amount or length doesn't match its plan: change a price in both places, and in the rules tests.
+
+export type PaidPlan = 'monthly' | 'quarterly' | 'lifetime';
+export const PAID_PLANS: PaidPlan[] = ['monthly', 'quarterly', 'lifetime'];
+export const isPaidPlan = (v: unknown): v is PaidPlan => typeof v === 'string' && (PAID_PLANS as string[]).includes(v);
+
+export interface PlanInfo {
+  id: PaidPlan;
+  name: string;
+  price: number;
+  /** days of Premium; 0 = lifetime */
+  days: number;
+  period: string;
+  note: string;
+  badge?: string;
+}
+
+export const PLANS: Record<PaidPlan, PlanInfo> = {
+  monthly: { id: 'monthly', name: 'Monthly', price: 499, days: 30, period: 'per month', note: '30 days of Premium. Renew any time.' },
+  quarterly: { id: 'quarterly', name: '3 months', price: 1299, days: 90, period: 'for 3 months', note: '₹433 a month · save ₹198', badge: 'MOST POPULAR' },
+  lifetime: { id: 'lifetime', name: 'Lifetime', price: 4999, days: 0, period: 'one time', note: 'Pay once. Premium for as long as ANVIL runs.' },
+};
+
+export const TRIAL_DAYS = 7;
+/** Show the "ends soon" notice this many days before Premium ends. */
+export const NOTICE_DAYS = 3;
+/** What stays free, and where Premium starts. */
+export const FREE_TEMPLATES = 5;
+export const FREE_HISTORY_DAYS = 90;
+export const CHAT_PER_DAY = 30;
+
+/** Where payments go. The QR image (public/upi-qr.png) encodes this same UPI ID. */
+export const PAY_UPI_ID = '7986568659@ptyes';
+export const PAY_UPI_NAME = 'ADITYA SHARMA';
+
+/** How a payment is made. Only manual UPI today; Razorpay would be another provider whose payments
+ * are verified on a server before Premium is given (never in the browser). */
+export type PaymentProvider = 'manual_upi';
+export const PAYMENT_PROVIDER: PaymentProvider = 'manual_upi';
+
+/** Opens the user's UPI app with our UPI ID, name and the plan's amount filled in. */
+export function upiLinkFor(plan: PaidPlan): string {
+  const p = PLANS[plan];
+  const params = new URLSearchParams({ pa: PAY_UPI_ID, pn: PAY_UPI_NAME, am: String(p.price), cu: 'INR', tn: `ANVIL Premium ${p.name}` });
+  return `upi://pay?${params.toString().replace(/\+/g, '%20').replace(/%40/g, '@')}`;
+}
+
+/** UPI reference numbers (UTR) are 12 digits. Returns the digits, or an error to show. */
+export function checkUtr(raw: string): { ok: true; utr: string } | { ok: false; error: string } {
+  const utr = raw.replace(/[\s-]/g, '');
+  if (!utr) return { ok: false, error: 'Type the 12-digit UTR (reference number) from your UPI app.' };
+  if (!/^\d+$/.test(utr)) return { ok: false, error: 'The UTR has numbers only.' };
+  if (utr.length !== 12) return { ok: false, error: `The UTR has 12 digits. This has ${utr.length}.` };
+  const up = '01234567890123456789';
+  const down = '98765432109876543210';
+  if (/^(\d)\1{11}$/.test(utr) || up.includes(utr) || down.includes(utr)) return { ok: false, error: 'That doesn’t look like a real UTR. Check it in your UPI app.' };
+  return { ok: true, utr };
+}
+
+export const formatINR = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+
+// ---------- Premium state, as the user sees it ----------
+
+export type AccessKind = 'free' | 'trial' | 'paid' | 'lifetime' | 'ended' | 'paused';
+
+export interface Access {
+  kind: AccessKind;
+  active: boolean;
+  /** whole days left, rounded up; null when it doesn't end */
+  daysLeft: number | null;
+  endsAt: number | null;
+  /** "3 months", "Free trial", "Lifetime Access", "Free" … */
+  label: string;
+}
+
+const KIND_LABEL: Record<PlanKind, string> = { trial: 'Free trial', monthly: 'Monthly', quarterly: '3 months', lifetime: 'Lifetime Access', custom: 'Premium' };
+
+/** The same test as isPremium (and the rules), with what the You tab and notices need. */
+export function accessOf(e: Entitlement, now = Date.now()): Access {
+  const label = e.until === null && e.kind !== 'trial' ? 'Lifetime Access' : KIND_LABEL[e.kind];
+  if (e.status === 'paused') return { kind: 'paused', active: false, daysLeft: e.pausedLeft === null ? null : Math.ceil(e.pausedLeft / DAY), endsAt: null, label };
+  if (e.status === 'expired') return { kind: 'ended', active: false, daysLeft: 0, endsAt: e.until, label };
+  if (e.plan !== 'premium') return { kind: 'free', active: false, daysLeft: 0, endsAt: null, label: 'Free' };
+  if (e.until === null) return { kind: 'lifetime', active: true, daysLeft: null, endsAt: null, label: 'Lifetime Access' };
+  if (e.until <= now) return { kind: 'ended', active: false, daysLeft: 0, endsAt: e.until, label };
+  return { kind: e.kind === 'trial' ? 'trial' : 'paid', active: true, daysLeft: Math.ceil((e.until - now) / DAY), endsAt: e.until, label };
+}
+
+/** Paid days are added to whatever Premium time is left (so renewing early loses nothing). */
+export function extendFrom(until: number | null, days: number, now = Date.now()): number {
+  const base = until !== null && until > now ? until : now;
+  return base + days * DAY;
+}
+
+// ---------- the plan picked on the pricing page, kept through sign-in ----------
+
+const PICK_KEY = 'anvil:plan';
+export type PlanPick = PaidPlan | 'trial';
+export function pickedPlan(): PlanPick | null {
+  try {
+    const v = localStorage.getItem(PICK_KEY);
+    return v === 'trial' || isPaidPlan(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function pickPlan(v: PlanPick | null) {
+  try {
+    if (v) localStorage.setItem(PICK_KEY, v);
+    else localStorage.removeItem(PICK_KEY);
+  } catch {}
+}
 
 export interface LocalStats {
   sessions: number;
@@ -82,16 +217,6 @@ export interface AccountRow extends LocalStats {
   ent: Entitlement;
   note: string;
 }
-
-
-/** New Premium end after granting `days` (extends a running Premium; null days = lifetime). */
-export function extendUntil(e: Entitlement, days: number | null, now = Date.now()): number | null {
-  if (days === null) return null;
-  if (isPremium(e, now) && e.until === null) return null; // already lifetime
-  const from = isPremium(e, now) && e.until !== null ? e.until : now;
-  return from + days * DAY;
-}
-
 
 
 export function accountsCsv(rows: AccountRow[]): string {

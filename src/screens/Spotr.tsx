@@ -9,6 +9,8 @@ import { splitReply, typingMs } from '../lib/chat';
 import { MicButton, VoiceMode } from '../ui/VoiceMode';
 import { canTalk, listVoices } from '../ui/voiceEngine';
 import { SpotrSettings } from './SpotrSettings';
+import { openPaywall, PremiumLock } from '../ui/Premium';
+import { CHAT_PER_DAY, usePlan } from '../store/account';
 import { isTrainingDay, waterTarget } from '../lib/daily';
 import { useSleep, useWater, useWaterGoal, waterOn } from '../store/daily';
 import { coachContext } from '../lib/coachContext';
@@ -79,7 +81,9 @@ function useInsights() {
   const book = useMemo(() => buildRecords(s.workouts, s.settings.prResets), [s.workouts, s.settings.prResets]);
   const inp = useCoachInput(book);
   const clock = useClock();
-  const insights = useMemo(() => topInsights(inp, s.dismissed), [inp.workouts, inp.templates, inp.settings, inp.profile, inp.body, book, s.dismissed, inp.food, inp.water?.ml, inp.water?.target, inp.sleep, Math.floor(clock / 9e5)]);
+  const premium = usePlan().premium;
+  // stall alerts (same best set three sessions running) are part of Premium's analytics
+  const insights = useMemo(() => topInsights(inp, s.dismissed).filter((i) => premium || !i.id.startsWith('stall:')), [inp.workouts, inp.templates, inp.settings, inp.profile, inp.body, book, s.dismissed, inp.food, inp.water?.ml, inp.water?.target, inp.sleep, Math.floor(clock / 9e5), premium]);
   return { insights, insight: insights[0] ?? null, book };
 }
 
@@ -478,6 +482,8 @@ interface Msg {
   changes?: { id: string; lines: Outcome[]; undone: boolean };
   /** deletes waiting for your yes, and what happened once you answered */
   confirm?: { actions: Action[]; state: 'ask' | 'done' | 'kept'; result?: { id: string; lines: Outcome[]; undone: boolean } };
+  /** an error shown in place of a reply ("couldn't reach the coach"): never sent back to the coach */
+  failed?: boolean;
 }
 
 // ---------- chat ----------
@@ -557,6 +563,7 @@ function ChatBody({ close }: { close: () => void }) {
 
   // voice chat: Spotr listens, answers out loud and listens again
   const [talking, setTalking] = useState(false);
+  const premium = usePlan().premium;
   const [settings, setSettings] = useState(false);
   // learn the phone's voices now, so the first answer is spoken without a wait
   useEffect(() => void (canTalk() && listVoices()), []);
@@ -584,7 +591,7 @@ function ChatBody({ close }: { close: () => void }) {
   }, [h]);
 
   /** Send a message; resolves with Spotr's reply (null when there's nothing to say out loud). */
-  const send = async (raw?: string, spoken = false): Promise<string | null> => {
+  const send = async (raw?: string, spoken = false, heardAs: string[] = []): Promise<string | null> => {
     const text = (raw ?? q).trim().slice(0, 1000);
     if (!text || busy || !ENDPOINT) return null;
     // the tour is answered here, not by the coach server
@@ -607,7 +614,9 @@ function ChatBody({ close }: { close: () => void }) {
     }
     // the conversation keeps everything shown (changes, confirmations); the coach gets the words
     setMsgs((m) => [...m, { role: 'user', text }]);
-    const next = [...msgs.map((m) => ({ role: m.role, text: m.text })), { role: 'user' as const, text }];
+    // the coach sees the real conversation: error notices in place of replies are left out, so a
+    // question that failed and was asked again (or corrected) reads as one conversation
+    const next = [...msgs.filter((m) => !m.failed).map((m) => ({ role: m.role, text: m.text })), { role: 'user' as const, text }];
     setQ('');
     setBusy(true);
     setTyping(true);
@@ -616,7 +625,14 @@ function ChatBody({ close }: { close: () => void }) {
     const first = heardMood(text);
     if (first) setHeard([[first, first === 'furious' ? 2600 : 2300]]);
     play('select');
-    const r = await askCoach(spoken ? context() + VOICE_HINT : context(), next, true);
+    const alts = heardAs.filter((a) => a && a.toLowerCase() !== text.toLowerCase()).slice(0, 3);
+    const hint = spoken ? VOICE_HINT + (alts.length ? `\nThe phone also heard the last message as: ${alts.map((a) => `"${a}"`).join(' / ')}. Use whichever makes most sense.` : '') : '';
+    const r = await askCoach(context() + hint, next, true);
+    // the server says Spotr chat needs Premium (the trial or plan just ended): show the plans
+    if (r.premium) {
+      if (spoken) setTalking(false);
+      openPaywall('Spotr chat is part of Premium. Your training data and Spotr’s tips stay free.');
+    }
     const reply = String(r.reply).slice(0, 4000);
     const how: Mood = r.fail === 'offline' ? 'uneasy' : 'confused';
     if (alive$.current) setPhase('type');
@@ -630,7 +646,7 @@ function ChatBody({ close }: { close: () => void }) {
       }
       if (!alive$.current) return null;
       setTyping(false);
-      setMsgs((m) => [...m, { role: 'assistant', text: parts[i] }]);
+      setMsgs((m) => [...m, { role: 'assistant', text: parts[i], ...(r.ok ? {} : { failed: true }) }]);
       play('tick');
     }
     // the changes Spotr asked for: checked, then made (deletes wait for your yes)
@@ -805,7 +821,14 @@ function ChatBody({ close }: { close: () => void }) {
         )}
       </div>
 
-      {ENDPOINT && user && (
+      {ENDPOINT && user && !premium && (
+        <div className="shrink-0 bg-ground px-4 pt-2 pb-safe">
+          <div className="pb-3">
+            <PremiumLock title="Spotr chat is Premium" text={`Chat and talk with Spotr, up to ${CHAT_PER_DAY} messages a day. His tips stay free.`} />
+          </div>
+        </div>
+      )}
+      {ENDPOINT && user && premium && (
         <div className="shrink-0 bg-ground px-3 pt-2 pb-safe">
           <div className="flex items-end gap-2 pb-2.5">
             <textarea
@@ -845,7 +868,7 @@ function ChatBody({ close }: { close: () => void }) {
       <VoiceMode
         open={talking}
         onClose={() => setTalking(false)}
-        ask={(t) => send(t, true)}
+        ask={(t, alts) => send(t, true, alts)}
         pending={() => pendingAt() >= 0}
         answer={(yes) => {
           const i = pendingAt();

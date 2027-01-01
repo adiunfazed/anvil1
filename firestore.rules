@@ -2,7 +2,8 @@ rules_version = '2';
 
 // ANVIL — every user can read and write ONLY their own documents, and only in valid shapes.
 // Records (PRs) are never stored: they are recomputed from workouts on the device, so there is
-// no client-written PR or rank to forge. Plans (entitlements) are written only by the admin.
+// no client-written PR or rank to forge. Plans (entitlements) are written only by the admin, apart
+// from a user starting their one free trial.
 // The admin can see account summaries and manage plans, but can NOT read anyone's training.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -164,17 +165,146 @@ service cloud.firestore {
         && num(request.resource.data.get('updatedAt', null), 0, soon());
     }
 
-    // Plan and suspension. The user reads their own; only the admin writes.
+    // ---------- Premium ----------
+    // entitlements/{uid}: the user's plan. Premium = plan 'premium', status not 'expired' or
+    // 'paused', and no end (lifetime) or an end in the future. The user reads their own; only the
+    // admin writes it, except that a signed-in, verified user may start their one 7-day trial.
+    // Older apps read only plan/until/suspended, so those keep their meaning: a revoke or pause
+    // sets plan to 'free' as well as the status.
+    function entKeys() {
+      return ['plan', 'until', 'suspended', 'updatedAt', 'updatedBy', 'kind', 'status', 'startedAt', 'pausedLeft'];
+    }
+    function premiumDoc(d) {
+      return d.get('plan', 'free') == 'premium'
+        && !(d.get('status', 'active') in ['expired', 'paused'])
+        && (d.get('until', null) == null || d.get('until', 0) > request.time.toMillis());
+    }
+    function validEnt(d) {
+      return d.keys().hasOnly(entKeys())
+        && d.get('plan', null) in ['free', 'premium']
+        && optNum(d, 'until', 0, 4102444800000)
+        && d.get('suspended', null) is bool
+        && num(d.get('updatedAt', null), 0, soon())
+        && str(d.get('updatedBy', null), 120)
+        && d.get('kind', 'custom') in ['trial', 'monthly', 'quarterly', 'lifetime', 'custom']
+        && d.get('status', 'active') in ['active', 'expired', 'paused']
+        && optNum(d, 'startedAt', 0, 4102444800000)
+        && optNum(d, 'pausedLeft', 0, 4102444800000);
+    }
+    function tokenEmail() {
+      return request.auth.token.get('email', null);
+    }
+    function verified() {
+      return request.auth != null && tokenEmail() is string && request.auth.token.get('email_verified', false) == true;
+    }
+    // One free trial per Google (or verified email) account, ever. trials/{email} is written in the
+    // same batch as the trial, can't be changed or deleted, and outlives the account, so deleting
+    // and re-creating the account never gives a second trial.
+    function trialPath() {
+      return /databases/$(database)/documents/trials/$(tokenEmail());
+    }
+    function startsTrial(uid) {
+      let d = request.resource.data;
+      let now = request.time.toMillis();
+      return signedIn(uid) && verified()
+        && validEnt(d)
+        && d.plan == 'premium' && d.kind == 'trial' && d.status == 'active' && d.suspended == false
+        && d.until is int && d.until > now && d.until <= now + 7 * 86400000 + 3600000
+        && num(d.get('startedAt', null), now - 3600000, now + 3600000)
+        && d.get('pausedLeft', null) == null
+        && d.updatedBy == 'trial'
+        && !exists(trialPath())
+        && existsAfter(trialPath())
+        // not over a running plan, a suspension or a revoke
+        && (resource == null || (!premiumDoc(resource.data) && resource.data.get('suspended', false) == false && resource.data.get('status', 'active') != 'expired'));
+    }
     match /entitlements/{uid} {
       allow get: if signedIn(uid) || isAdmin();
       allow list, delete: if isAdmin();
-      allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['plan', 'until', 'suspended', 'updatedAt', 'updatedBy'])
-        && request.resource.data.get('plan', null) in ['free', 'premium']
-        && optNum(request.resource.data, 'until', 0, 4102444800000)
-        && request.resource.data.get('suspended', null) is bool
-        && num(request.resource.data.get('updatedAt', null), 0, soon())
-        && str(request.resource.data.get('updatedBy', null), 120);
+      allow create, update: if (isAdmin() && validEnt(request.resource.data)) || startsTrial(uid);
+    }
+    match /trials/{email} {
+      allow get: if verified() && email == tokenEmail();
+      allow create: if verified()
+        && email == tokenEmail()
+        && request.resource.data.keys().hasOnly(['uid', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && existsAfter(/databases/$(database)/documents/entitlements/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/entitlements/$(request.auth.uid)).data.get('kind', '') == 'trial';
+      allow list, update, delete: if false;
+    }
+
+    // payments/{utr}: the document ID is the 12-digit UPI reference (UTR), so a UTR is used once, by
+    // anyone. The amount and length must match the plan's price here: what the browser says a plan
+    // costs is never trusted. A user creates only their own, as 'pending'. Only the admin reviews,
+    // once, and an approval must give that user that plan, running into the future, and log it, in
+    // the same batch. Nobody deletes a payment.
+    function planPriceOk(d) {
+      return (d.plan == 'monthly' && d.amount == 499 && d.days == 30)
+        || (d.plan == 'quarterly' && d.amount == 1299 && d.days == 90)
+        || (d.plan == 'lifetime' && d.amount == 4999 && d.days == 0);
+    }
+    function paymentKeys() {
+      return ['uid', 'name', 'email', 'plan', 'amount', 'days', 'provider', 'status', 'submittedAt', 'reviewedAt', 'reviewedBy', 'note'];
+    }
+    function logPath(id) {
+      return /databases/$(database)/documents/adminLog/$(id);
+    }
+    function paidAccessGiven(p) {
+      let after = getAfter(/databases/$(database)/documents/entitlements/$(p.uid)).data;
+      return after.get('plan', '') == 'premium'
+        && after.get('status', 'active') == 'active'
+        && after.get('kind', '') == p.plan
+        && (p.plan == 'lifetime'
+          ? after.get('until', 0) == null
+          : (after.get('until', null) is int && after.until > request.time.toMillis() + (p.days - 1) * 86400000));
+    }
+    match /payments/{utr} {
+      // a missing document can be looked up (to tell whether a UTR is free); someone else's can't
+      allow get: if isAdmin() || (request.auth != null && (resource == null || resource.data.uid == request.auth.uid));
+      allow list: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if utr.matches('^[0-9]{12}$')
+        && verified()
+        && request.resource.data.keys().hasOnly(paymentKeys())
+        && request.resource.data.keys().hasAll(paymentKeys())
+        && request.resource.data.uid == request.auth.uid
+        && str(request.resource.data.name, 80)
+        && request.resource.data.email == tokenEmail()
+        && planPriceOk(request.resource.data)
+        && request.resource.data.provider == 'manual_upi'
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedAt == request.time
+        && request.resource.data.reviewedAt == null
+        && request.resource.data.reviewedBy == null
+        && request.resource.data.note == null;
+      allow update: if isAdmin()
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy', 'note'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.reviewedBy == tokenEmail()
+        && (request.resource.data.note == null || str(request.resource.data.note, 300))
+        && existsAfter(logPath((request.resource.data.status == 'approved' ? 'approve-' : 'reject-') + utr))
+        && (request.resource.data.status == 'rejected' || paidAccessGiven(resource.data));
+      allow delete: if false;
+    }
+
+    // adminLog/{id}: every change the admin makes to someone's access. Admin only; never changed
+    // or removed afterwards.
+    match /adminLog/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && id.size() <= 80
+        && request.resource.data.keys().hasOnly(['action', 'uid', 'name', 'detail', 'by', 'at'])
+        && request.resource.data.keys().hasAll(['action', 'uid', 'name', 'detail', 'by', 'at'])
+        && request.resource.data.action in ['approve', 'reject', 'grant', 'extend', 'set-date', 'revoke', 'reactivate', 'pause', 'unpause']
+        && str(request.resource.data.uid, 128)
+        && str(request.resource.data.name, 80)
+        && str(request.resource.data.detail, 300)
+        && request.resource.data.by == tokenEmail()
+        && request.resource.data.at == request.time;
+      allow update, delete: if false;
     }
 
     // Private admin notes about a user. Only the admin.

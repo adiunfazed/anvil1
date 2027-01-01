@@ -1,9 +1,10 @@
+import { PremiumSection } from '../ui/Premium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP_VERSION } from '../lib/version';
 import { APK_URL, canOfferApk, isNative, openExternal } from '../store/native';
 import { WidgetGallery } from '../ui/WidgetGallery';
 import { exactAlarmsAllowed, getAlarmPrefs, pickSong, previewSound, setAlarmPrefs, stopPreview, TONES, useAlarmPrefs } from '../store/alarms';
-import { Camera, Check, ChevronRight, Palette, Sparkles, Cloud, CloudOff, Crown, Download, LogOut, Music, Pencil, Play as PlayIcon, Plus, ShieldCheck, Smartphone, Square, Upload } from 'lucide-react';
+import { Camera, Check, ChevronRight, Palette, Sparkles, Cloud, CloudOff, Download, LogOut, Music, Pencil, Play as PlayIcon, Plus, ShieldCheck, Smartphone, Square, Upload } from 'lucide-react';
 import { EXPERIENCE, GOALS, setsTargetFor } from '../lib/advice';
 import type { Goal, Experience, Unit } from '../lib/types';
 import { fmtBody, fromDisplay, LB_PER_KG, toDisplay, trim } from '../lib/units';
@@ -26,7 +27,7 @@ import { AdminScreen } from './Admin';
 import { AppearanceStudio } from './Appearance';
 import { useAppearance } from '../store/appearance';
 import { STYLES, themeName } from '../lib/appearance';
-import { isAdmin, planText, usePlan } from '../store/account';
+import { isAdmin, usePlan } from '../store/account';
 import { getFood, getTargetOverride, importFood, setTargetOverride } from '../store/food';
 import { getMeals, getSleep, getWater, getWaterGoal, importMeals, importSleep, importWater, setWaterGoal } from '../store/daily';
 import { getRuns, importRuns } from '../store/run';
@@ -86,11 +87,6 @@ export function YouTab() {
               </Button>
             </div>
             {!user.emailVerified && !!user.email && <VerifyEmail />}
-            {plan.premium && (
-              <div className="mt-3 pt-3 border-t border-rule flex items-center gap-2 text-[14px] font-semibold text-ink">
-                <Crown size={16} className="text-gold" /> {planText(plan)}
-              </div>
-            )}
             {plan.suspended && <div className="mt-3 pt-3 border-t border-rule text-[13px] text-muted leading-snug">This account is paused, so changes stay on this phone and don’t back up. Everything you log is still saved here.</div>}
           </>
           ) : firebaseConfigured ? (
@@ -114,6 +110,7 @@ export function YouTab() {
             </div>
           )}
         </Card>
+        <PremiumSection />
       </section>
 
       {canOfferApk() && (

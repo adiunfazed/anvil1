@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminStats, accountsCsv, extendUntil, FREE, isPremium, normaliseEntitlement, planText, platformOf, statsFrom, type AccountRow } from '../plans';
+import { adminStats, accountsCsv, FREE, isPremium, normaliseEntitlement, planText, platformOf, statsFrom, type AccountRow } from '../plans';
 
 const DAY = 86400000;
 const NOW = Date.UTC(2026, 9, 17, 12); // Sat 17 Oct 2026
@@ -16,13 +16,6 @@ describe('plans', () => {
     expect(isPremium({ ...FREE, plan: 'free', until: null }, NOW)).toBe(false);
     expect(planText({ ...FREE, plan: 'premium', until: null }, NOW)).toBe('Premium for life');
     expect(planText(FREE, NOW)).toBe('Free plan');
-  });
-  it('granting extends a running Premium, starts fresh after it ends, keeps lifetime', () => {
-    expect(extendUntil(FREE, 30, NOW)).toBe(NOW + 30 * DAY);
-    expect(extendUntil({ ...FREE, plan: 'premium', until: NOW + 10 * DAY }, 30, NOW)).toBe(NOW + 40 * DAY);
-    expect(extendUntil({ ...FREE, plan: 'premium', until: NOW - 10 * DAY }, 30, NOW)).toBe(NOW + 30 * DAY);
-    expect(extendUntil({ ...FREE, plan: 'premium', until: null }, 30, NOW)).toBe(null);
-    expect(extendUntil(FREE, null, NOW)).toBe(null);
   });
   it('local stats count only finished, non-deleted sessions', () => {
     const s = statsFrom(

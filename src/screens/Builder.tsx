@@ -1,3 +1,4 @@
+import { canAddTemplates } from '../ui/Premium';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ResetPRRow } from './PRReset';
 import { ArrowDown, ArrowLeft, ArrowUp, Check, Link2, Link2Off, MoreVertical, Play, Plus, StickyNote, Timer, Trash2, X } from 'lucide-react';
@@ -18,6 +19,7 @@ const QUICK_NAMES = ['Push', 'Pull', 'Legs', 'Upper', 'Lower', 'Full body', 'Che
 
 /** Create an empty workout and open it, name first. `day` (Mon=0) also puts it on the split. */
 export function createWorkout(day: number | null = null) {
+  if (!canAddTemplates(1)) return;
   const t: Template = { id: uid(), name: 'New workout', items: [], updatedAt: Date.now() };
   putDoc('templates', t);
   play('select');

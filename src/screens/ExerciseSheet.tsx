@@ -1,3 +1,5 @@
+import { openPaywall, PremiumLock } from '../ui/Premium';
+import { FREE_HISTORY_DAYS, usePlan } from '../store/account';
 import { useMemo, useState } from 'react';
 import { guideUrl, hasGuide } from '../lib/guides';
 import { Pencil, Trophy } from 'lucide-react';
@@ -24,8 +26,13 @@ export function ExerciseSheet() {
   const unit = useStore((s) => s.settings.unit);
   const resets = useStore((s) => s.settings.prResets);
   const book = useMemo(() => buildRecords(workouts, resets), [workouts, resets]);
-  const [metric, setMetric] = useState<'e1rm' | 'best' | 'volume'>('e1rm');
-  const sessions = useMemo(() => (id ? exerciseSessions(workouts, id) : []), [workouts, id]);
+  const [pickedMetric, setMetric] = useState<'e1rm' | 'best' | 'volume'>('e1rm');
+  const premium = usePlan().premium;
+  // Free: best sets over the last FREE_HISTORY_DAYS. Premium: all-time, with 1RM and volume trends.
+  const metric = premium ? pickedMetric : 'best';
+  const allSessions = useMemo(() => (id ? exerciseSessions(workouts, id) : []), [workouts, id]);
+  const sessions = useMemo(() => (premium ? allSessions : allSessions.filter((x) => x.workout.startedAt >= Date.now() - FREE_HISTORY_DAYS * 86400000)), [allSessions, premium]);
+  const older = allSessions.length - sessions.length;
   const name = ex?.name ?? sessions[0]?.item.name ?? id ?? '';
   const isTime = (ex?.mode ?? sessions[0]?.item.mode) === 'time';
   const loaded = sessions.some((s) => s.item.sets.some((x) => (x.weight ?? 0) > 0));
@@ -107,12 +114,17 @@ export function ExerciseSheet() {
         </section>
       )}
 
-      {sessions.length > 0 ? (
+      {allSessions.length > 0 ? (
         <section className="mt-7">
           <H2 className="!mb-2.5">Progress</H2>
           <Card tone="sunk" className="p-3.5">
             {loaded && !isTime && (
-              <Segmented value={metric} onChange={setMetric} className="mb-3" options={[{ value: 'e1rm', label: 'Est. 1RM' }, { value: 'best', label: 'Best set' }, { value: 'volume', label: 'Volume' }]} />
+              <Segmented
+                value={metric}
+                onChange={(v) => (premium || v === 'best' ? setMetric(v) : openPaywall('Est. 1RM and volume trends are part of Premium.'))}
+                className="mb-3"
+                options={[{ value: 'e1rm', label: 'Est. 1RM' }, { value: 'best', label: 'Best set' }, { value: 'volume', label: 'Volume' }]}
+              />
             )}
             {metric === 'e1rm' && loaded && !isTime && pts.length >= 2 && (() => {
               const first = pts[0];
@@ -130,9 +142,10 @@ export function ExerciseSheet() {
                 </div>
               );
             })()}
-            <LineChart points={pts} />
+            {pts.length > 0 ? <LineChart points={pts} /> : <p className="text-[13px] text-dim py-6 text-center">No sessions in the last {FREE_HISTORY_DAYS} days.</p>}
             <p className="text-[11px] text-dim mt-2">Gold points are records.{metric === 'e1rm' && loaded ? ' Est. 1RM uses Epley: weight × (1 + reps ÷ 30).' : ''}</p>
           </Card>
+          {older > 0 && <PremiumLock className="mt-2" title={`${older} older session${older === 1 ? '' : 's'} kept`} text={`Free shows the last ${FREE_HISTORY_DAYS} days. Premium shows your all-time history.`} />}
         </section>
       ) : (
         <p className="text-[14px] text-dim mt-6 text-center">No sessions logged with this exercise yet.</p>

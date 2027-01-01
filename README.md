@@ -149,7 +149,8 @@ Sign in with Google as **unfazed.adibiz@gmail.com**. An **Admin** card then appe
 
 - **Numbers:** users, new this week, opened and trained in the last 7 days, Premium, paused, sessions logged, and sign-ups per week.
 - **Users:** search by name or email, filter (Premium, Paused, away 30 days), and export the list as CSV.
-- **Per user:** joined, last opened, sessions, device, app version. You can give **Premium** (+30 days, +1 year, Lifetime) or remove it, **pause** or restore the account, and keep a private note.
+- **Per user:** joined, last opened, sessions, device, app version. Manage **Premium** (see Plans and UPI payments), **pause** or restore their cloud backup, and keep a private note.
+- **Subscriptions & Payments:** overview, payment requests to approve or reject, and the audit log.
 - **What you can't see:** anyone's sets, weights or body data. The rules block that for the admin too.
 - **Pausing** stops a user's cloud backup. Their app keeps working on their phone, nothing is deleted, and everything uploads when you restore them.
 - **Deleting an account completely** is done in Firebase → Authentication.
@@ -158,7 +159,7 @@ Users appear in the panel after they open the new version while signed in. To ch
 
 Each cloud write now also checks the user's plan, which costs one extra Firestore read per write. This is well inside the free quota.
 
-In code, `usePlan()` (from `src/store/account.ts`) returns `{ plan, until, suspended, premium }`. Premium features will check `premium`.
+In code, `usePlan()` (from `src/store/account.ts`) returns the entitlement plus `premium`; `requirePremium()` and `PremiumLock` (`src/ui/Premium.tsx`) lock features.
 
 ## Sounds
 
@@ -240,9 +241,9 @@ A spotlight tour (`src/ui/Tour.tsx`): the screen dims and one real control at a 
 | 4 | Body tab | Food, water and sleep | Log meals, water and last night's sleep in the Body tab. Your weight and progress photos are there too. |
 | 5 | Floating Spotr | That's me, Spotr | Tap me to ask about your training, food or recovery, by typing or talking. Drag me anywhere on the screen. |
 
-## Spotr chat (free: Groq + Cloudflare Worker)
+## Spotr chat (Premium: Groq + Cloudflare Worker)
 
-The tips work offline and need no setup. They read your training, food log, water, sleep, plan and the time of day (`src/lib/coach.ts`), and the floating Spotr says the top one in its speech bubble (the chat itself shows no tips), e.g. nothing logged since Tuesday ("What have you eaten so far?"), 36 of 135 g protein at 7 pm with real foods to close the gap, today's planned session still to do, a review of a session you finished today against the last one, behind on the weekly target, a muscle group with too few sets this week, small muscles that never get Detail work, and rest-day recovery. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users with a verified email can chat or scan (each request carries a Firebase sign-in token the worker checks; Google accounts are verified already, email accounts get a link on sign-up and a **Resend** button in You → Account). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Each user is capped at 60 chats and scans a day combined.
+The tips work offline and need no setup. They read your training, food log, water, sleep, plan and the time of day (`src/lib/coach.ts`), and the floating Spotr says the top one in its speech bubble (the chat itself shows no tips), e.g. nothing logged since Tuesday ("What have you eaten so far?"), 36 of 135 g protein at 7 pm with real foods to close the gap, today's planned session still to do, a review of a session you finished today against the last one, behind on the weekly target, a muscle group with too few sets this week, small muscles that never get Detail work, and rest-day recovery. Chat runs through a tiny free proxy, `coach-worker/worker.js`, so your Groq key never ships inside the app. Only signed-in users with a verified email can chat or scan (each request carries a Firebase sign-in token the worker checks; Google accounts are verified already, email accounts get a link on sign-up and a **Resend** button in You → Account). The coach's rules live in the worker, so nobody can edit requests to turn it into a free general chatbot. Chat is Premium (checked by the worker) and capped at 30 messages a day; scans and food look-ups share a 60-a-day cap.
 
 1. **Groq key:** console.groq.com → sign up (free, no card) → API Keys → Create. Copy the key.
 2. **Cloudflare Worker:** dash.cloudflare.com → sign up (free) → Workers & Pages → Create → Create Worker → name it `anvil-coach` → Deploy → **Edit code**. Delete everything, paste all of `coach-worker/worker.js`, then **Deploy**.
@@ -263,11 +264,46 @@ The tips work offline and need no setup. They read your training, food log, wate
 - **v6.7 changed the worker again:** scans now return each item's weight and per-100 g values (needed to edit a scanned plate accurately), and the worker answers food look-ups by name (they count toward the daily limit). Redeploy `coach-worker/worker.js`. Until then, scanned items can still be scaled and replaced, but Spotr food look-up won't work.
 - **v6.6 changed the worker:** redeploy `coach-worker/worker.js`. Until then, Spotr answers but can't change anything (older app versions keep working either way).
 
-**Voice** (`src/ui/Voice.tsx`): while the message box is empty, the send key is a mic. Tap it and a sheet shows Spotr listening, your words as you say them and five bars that jump as words arrive. It uses the phone's own speech recognition (Google's on Android Chrome, Apple's on iPhone) in Indian English, so Hinglish comes through; the first time, the phone asks for the microphone. Phones without speech recognition simply don't show the mic.
-- **Room to think:** pauses don't cut you off. It sends only after **3.5 seconds of complete silence** (`SILENCE_MS`); after a second of quiet it says "Take your time. Tap the tick to send now." Phones end a recognition session on their own after a short pause, so a new one starts and the words are joined (`joinResults`, unit-tested, also undoes Android's habit of repeating a growing phrase). If nothing is said for 8 seconds it stops. A long sentence shrinks to fit and keeps its end in view. The tick sends at once, the cross throws it away, the back button closes it.
-- **The mic opens again by itself** only in a spoken conversation, only when Spotr's reply ends with a question, and only when the reply is short and chatty (`reopenAfter` in `src/lib/askBack.ts`, unit-tested): up to 260 characters and no list or paragraphs. It waits for reading time first, 2.5 to 8 seconds depending on the reply's length, while a thin ring fills round the mic (tap it to open now). A long reply, a plan or a list leaves the mic closed so you can read; so does a straight answer. Touching or scrolling the chat while it waits, typing, or starting a new chat cancels it, and a mic that opened by itself and hears nothing closes quietly. Typed conversations never open the mic.
+**Voice chat** (`src/ui/VoiceMode.tsx`, `src/ui/voiceEngine.ts`, `src/lib/talk.ts`): the mic opens a full-screen voice chat. Spotr answers out loud and listens again; he waits while you think (longer after "and", "um", "matlab"), stops the moment you talk over him or say "stop"/"ruko", fixes common gym mishearings and passes the phone's other guesses to the coach. In the Android app it uses the phone's own recogniser and voice (the `AnvilVoice` plugin, `RECORD_AUDIO` permission); on the web, the browser's. Spotr settings (gear in the chat, or You → Spotr): male or female voice, pitch, speed, read aloud, talk over Spotr.
 
-The model is `openai/gpt-oss-120b` with `reasoning_effort: medium` on Groq's free plan, which allows about 1,000 requests a day for the whole app. Spotr sees the user's training log and food log (today's meals, targets and the last 7 days), so it can say exactly what to eat to close the gap. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
+The model is `openai/gpt-oss-120b` (reasoning low, short replies) on Groq, with lighter models as fallbacks when it's busy. Groq's free plan has per-minute and per-day token limits for the whole app. Spotr sees the user's training log and food log (today's meals, targets and the last 7 days), so it can say exactly what to eat to close the gap. To change it, add a `GROQ_MODEL` variable. The coach only receives the user's own numbers, which are built by `src/lib/coachContext.ts`.
+
+## Plans and UPI payments (ANVIL Premium)
+
+ANVIL is freemium. Logging, programs, records, sync, backup and export stay free and nothing is ever locked away. **Premium** (7-day free trial, then Monthly ₹499 / 30 days, 3 months ₹1,299 / 90 days, Lifetime ₹4,999) adds:
+
+| Premium feature | Free | Where it's enforced |
+|---|---|---|
+| Spotr chat, 30 messages a day | Spotr's tips | **Server**: the worker reads the caller's own `entitlements/{uid}` with their ID token and refuses Free (HTTP 402); app shows the plans |
+| Hands-free camera counting | count by hand | app only (runs on the phone) |
+| All-time history | last 90 days | app only (data stays on the phone and in the cloud) |
+| Est. 1RM and volume trends, stall alerts | best sets, records | app only |
+| Unlimited saved workouts | 5 | app only |
+| Measurement charts, progress photos | log weight and measurements | app only |
+
+Features that run only on the phone can only be locked in the app. The data behind them is never removed.
+
+**Data** (all enforced by `firestore.rules`, tested in `rules-test/test.mjs`, run by `.github/workflows/rules.yml`):
+- `entitlements/{uid}`: `plan` (`free`/`premium`), `until` (ms, null = lifetime), `suspended`, `kind` (`trial`, `monthly`, `quarterly`, `lifetime`, `custom`), `status` (`active`, `expired`, `paused`), `startedAt`, `pausedLeft`. Premium = plan `premium`, status not expired/paused, and no end or an end in the future. Only the admin writes it, except that a signed-in, verified user may start their **one** trial.
+- `trials/{email}`: written in the same batch as the trial, never changed or deleted, outlives account deletion. One trial per account, ever; at most 7 days + 1 hour.
+- `payments/{utr}`: the 12-digit UTR is the ID, so a UTR works once. Users create only their own, only `pending`, with the amount and length the rules hard-code per plan (499/30, 1299/90, 4999/0). Only the admin reviews, once; an approval must give that plan running into the future **and** write `adminLog/approve-{utr}` in the same batch. Nobody deletes.
+- `adminLog/{id}`: admin-only, written with the admin's token email and the server time, never changed.
+
+**How paying works**: Premium → pick a plan → the UPI screen shows the QR (`public/upi-qr.png`, encodes `7986568659@ptyes`; never regenerate it), the UPI ID with Copy, a "Pay in a UPI app" button on phones, and a UTR box. After sending: "Payment submitted successfully." The status updates live; approval switches Premium on (paid days are added to any time left, trial included), a rejection shows your reason with "Send payment details again".
+
+**Host** (Admin panel → Subscriptions & Payments): overview, payment requests (filter, search by UTR/name/email, approve & switch on, reject with a reason), audit log. Per user (tap them): grant 30 days, 365 days or Lifetime, extend +7/+30, set an end date, pause/unpause, revoke (Lifetime too), reactivate, each with an optional note in the audit log.
+
+**Public pricing page**: `/pricing` (no sign-in). Picking a plan remembers it; the payment screen opens right after sign-in.
+
+**Deploy steps**
+1. Run the rules tests (push, or `cd rules-test && npm install && npm test` with Java installed). When green, publish `firestore.rules` (Firebase → Firestore → Rules).
+2. Redeploy the worker: `cd coach-worker && npx wrangler deploy`. It needs no new secret: it reads plans with the user's own token.
+3. Deploy the site / build the APK as usual.
+4. Give yourself access if you want to test Spotr: Admin → your account → Lifetime.
+
+Old app versions keep working: they read only `plan`/`until`/`suspended`, which keep their meaning (revoke and pause also set `plan` to `free`). An old app can't start a trial or pay; Spotr chat in an old app follows the server's Premium check.
+
+Later, Razorpay: verify the payment on a server (a Worker route with the Razorpay secret as a worker secret, never a `VITE_` variable), then write the same `entitlements` document. "Payment submitted" and "Premium given" are already separate steps.
 
 ## Security (v6.9) and getting ready for payments
 

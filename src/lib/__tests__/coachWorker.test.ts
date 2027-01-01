@@ -267,6 +267,12 @@ describe('security audit fixes (worker)', () => {
     const { jwk } = await tokenFor(live());
     vi.stubGlobal('fetch', async (url: string) => {
       if (String(url).includes('googleapis.com/service_accounts')) return new Response(JSON.stringify({ keys: [jwk] }));
+      // the user's own plan, read from Firestore: these users have Premium unless their id says free
+      if (String(url).includes('firestore.googleapis.com')) {
+        if (String(url).includes('free-')) return new Response('{}', { status: 404 });
+        if (String(url).includes('ended-')) return new Response(JSON.stringify({ fields: { plan: { stringValue: 'premium' }, until: { integerValue: '1000' }, status: { stringValue: 'active' } } }));
+        return new Response(JSON.stringify({ fields: { plan: { stringValue: 'premium' }, until: { nullValue: null }, status: { stringValue: 'active' } } }));
+      }
       groqCalls.push(String(url));
       return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }));
     });
@@ -283,6 +289,22 @@ describe('security audit fixes (worker)', () => {
     const r = await worker.fetch(new Request('https://w.dev/', { method: 'POST', headers: { origin: 'https://anvil.onrender.com', authorization: 'Bearer x', 'content-type': 'application/json', 'content-length': String(text.length) }, body: text }), baseEnv);
     expect(r.status).toBe(413);
     expect(groqCalls).toHaveLength(0);
+  });
+
+  it('Spotr chat is Premium, checked on the server before the model is asked', async () => {
+    await stub();
+    const before = groqCalls.length;
+    const free = await tokenFor(live({ sub: 'free-1', email_verified: true }));
+    const r = await post('/', free.token, chat, baseEnv);
+    expect(r.status).toBe(402);
+    expect((await r.json()).error).toBe('premium');
+    const ended = await tokenFor(live({ sub: 'ended-1', email_verified: true }));
+    expect((await post('/', ended.token, chat, baseEnv)).status).toBe(402);
+    expect(groqCalls.length).toBe(before);
+    const paid = await tokenFor(live({ sub: 'paid-1', email_verified: true }));
+    expect((await post('/', paid.token, chat, baseEnv)).status).toBe(200);
+    expect(groqCalls.length).toBe(before + 1);
+    groqCalls.length = 0;
   });
 
   it('Spotr needs a verified email, so throwaway sign-ups can’t drain the shared quota', async () => {
@@ -347,7 +369,7 @@ describe('security audit fixes (worker)', () => {
 });
 
 // @ts-ignore plain JS worker
-import { chatModel, chatModels, RULES } from '../../../coach-worker/worker.js';
+import { chatModel, chatModels, premiumOf, RULES } from '../../../coach-worker/worker.js';
 
 describe('chat model: busy and failing models', () => {
   const ok = () => new Response(JSON.stringify({ choices: [{ message: { content: 'hi' } }] }), { status: 200 });
@@ -364,23 +386,25 @@ describe('chat model: busy and failing models', () => {
     return { res, models, bodies };
   };
   it('tries the main model, then the backups, in order', () => {
-    expect(chatModels({})).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile']);
+    expect(chatModels({})[0]).toBe('openai/gpt-oss-120b');
+    expect(chatModels({}).length).toBeGreaterThanOrEqual(4);
     expect(chatModels({ GROQ_MODEL: 'a', GROQ_FALLBACK_MODELS: 'b, a ,c' })).toEqual(['a', 'b', 'c']);
   });
+  const env3 = { GROQ_API_KEY: 'k', GROQ_MODEL: 'a', GROQ_FALLBACK_MODELS: 'b,c' };
   it('moves to a backup model when the main one is busy', async () => {
-    const { res, models } = await run([st(429), ok()]);
+    const { res, models } = await run([st(429), ok()], env3);
     expect(res.ok).toBe(true);
-    expect(models).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+    expect(models).toEqual(['a', 'b']);
   });
-  it('waits out a short Retry-After once on the main model', async () => {
-    const { res, models } = await run([st(429, { 'retry-after': '0.01' }), ok()]);
+  it('when every model is busy, waits out a short Retry-After once and tries again', async () => {
+    const { res, models } = await run([st(429, { 'retry-after': '0.01' }), st(429), st(429), ok()], env3);
     expect(res.ok).toBe(true);
-    expect(models).toEqual(['openai/gpt-oss-120b', 'openai/gpt-oss-120b']);
+    expect(models).toEqual(['a', 'b', 'c', 'a']);
   });
-  it('skips broken or unknown models, and reports busy when all are busy', async () => {
-    expect((await run([st(503), st(404), ok()])).res.ok).toBe(true);
-    expect((await run([st(429), st(429), st(429)])).res).toEqual({ busy: true });
-    expect((await run([st(401)])).res).toEqual({ ok: false, status: 401 });
+  it('skips broken or unknown models, and reports busy when all stay busy', async () => {
+    expect((await run([st(503), st(404), ok()], env3)).res.ok).toBe(true);
+    expect((await run([st(429), st(429), st(429)], env3)).res).toEqual({ busy: true });
+    expect((await run([st(401)], env3)).res).toEqual({ ok: false, status: 401 });
   });
   it('asks for a light reply (so the per-minute limit lasts)', async () => {
     const { bodies } = await run([ok()]);
@@ -391,5 +415,20 @@ describe('chat model: busy and failing models', () => {
     expect(RULES).toContain('Everyday life');
     expect(RULES).toContain('misheard');
     expect(RULES).not.toContain('Off-topic requests');
+  });
+});
+
+describe('Premium on the server', () => {
+  const NOW = 1_800_000_000_000;
+  it('uses the same test as the app and the rules', () => {
+    expect(premiumOf(null, NOW)).toBe(false);
+    expect(premiumOf({ plan: 'free' }, NOW)).toBe(false);
+    expect(premiumOf({ plan: 'premium', until: null, status: 'active' }, NOW)).toBe(true);
+    expect(premiumOf({ plan: 'premium', until: NOW + 1, status: 'active' }, NOW)).toBe(true);
+    expect(premiumOf({ plan: 'premium', until: NOW - 1, status: 'active' }, NOW)).toBe(false);
+    expect(premiumOf({ plan: 'premium', until: null, status: 'expired' }, NOW)).toBe(false);
+    expect(premiumOf({ plan: 'premium', until: NOW + 1, status: 'paused' }, NOW)).toBe(false);
+    // documents written by older admin panels (no status) still count
+    expect(premiumOf({ plan: 'premium', until: NOW + 1 }, NOW)).toBe(true);
   });
 });

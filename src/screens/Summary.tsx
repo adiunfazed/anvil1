@@ -1,3 +1,4 @@
+import { canAddTemplates } from '../ui/Premium';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, BookmarkPlus, Download, Share, HeartPulse, Trash2, Trophy } from 'lucide-react';
 import { bestSet, itemVolume, lastItem, workoutSets, workoutVolume } from '../lib/history';
@@ -82,6 +83,7 @@ function SummaryBody({ w, close }: { w: Workout; close: () => void }) {
         sets: i.sets.filter((s) => !s.warmup).map((s) => ({ weight: s.weight, reps: s.reps })),
       })),
     };
+    if (!canAddTemplates(1)) return;
     putDoc('templates', t);
     toast(`Saved as “${t.name}”`);
   };

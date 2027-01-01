@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Ban, Copy, Crown, Download, RefreshCw, Search, ShieldCheck, Smartphone, Monitor } from 'lucide-react';
-import { accountsCsv, adminStats, extendUntil, fmtDate, isPremium, loadAccounts, planText, writeEntitlement, writeNote, ADMIN_EMAIL, type AccountRow, type Entitlement } from '../store/account';
+import { accessOf, accountsCsv, adminStats, FREE, fmtDate, isPremium, loadAccounts, planText, writeEntitlement, writeNote, ADMIN_EMAIL, type AccountRow, type Entitlement } from '../store/account';
+import { changeAccess, type AccessAction } from '../store/billing';
+import { Subscriptions } from './HostBilling';
 import { Button, Card, Confirm, cx, IconButton, Label, Screen, Segmented, Sheet, Skeleton, TextInput, toast, useDelayed } from '../ui/kit';
 import { play } from '../ui/sound';
 
@@ -133,6 +135,8 @@ function Panel({ close }: { close: () => void }) {
               <Weeks weeks={stats.weeks} />
             </Card>
 
+            <Subscriptions rows={rows} onEnt={(uid, ent) => update(uid, { ent })} errorText={errorText} />
+
             <div className="mt-6 flex items-center gap-2">
               <div className="relative flex-1">
                 <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-dim pointer-events-none" />
@@ -256,8 +260,15 @@ function UserSheet({ user, onClose, onChange }: { user: AccountRow | null; onClo
     setAsk(null);
   }, [user?.uid]);
   const now = Date.now();
-  const e = user?.ent ?? { plan: 'free' as const, until: null, suspended: false, updatedAt: 0 };
+  const e: Entitlement = user?.ent ?? FREE;
   const prem = isPremium(e, now);
+  const acc = accessOf(e, now);
+  const [accessNote, setAccessNote] = useState('');
+  const [date, setDate] = useState('');
+  useEffect(() => {
+    setAccessNote('');
+    setDate('');
+  }, [user?.uid]);
 
   const apply = async (next: Omit<Entitlement, 'updatedAt'>, msg: string, sfx: 'levelUp' | 'remove' | 'toggleOn' | 'toggleOff') => {
     if (!user) return;
@@ -272,7 +283,20 @@ function UserSheet({ user, onClose, onChange }: { user: AccountRow | null; onClo
     }
     setSaving(false);
   };
-  const grant = (days: number | null, label: string) => apply({ plan: 'premium', until: extendUntil(e, days, now), suspended: e.suspended }, `Premium ${label}`, 'levelUp');
+  const act = async (a: AccessAction, msg: string, sfx: 'levelUp' | 'remove' | 'toggleOn' | 'toggleOff') => {
+    if (!user) return;
+    setSaving(true);
+    try {
+      const ent = await changeAccess(user.uid, user.name || user.email || 'User', e, a, accessNote);
+      onChange(user.uid, { ent });
+      setAccessNote('');
+      play(sfx);
+      toast(msg);
+    } catch (err) {
+      toast(errorText(err));
+    }
+    setSaving(false);
+  };
   const lifetime = prem && e.until === null;
 
   return (
@@ -299,36 +323,81 @@ function UserSheet({ user, onClose, onChange }: { user: AccountRow | null; onClo
               <Row k="App version" v={user.version || '—'} />
             </Card>
 
-            <Label className="mt-6 mb-2">Plan</Label>
+            <Label className="mt-6 mb-2">Premium</Label>
             <Card tone="sunk" className="p-4">
               <div className="flex items-center gap-2">
                 <Crown size={18} className={prem ? 'text-gold' : 'text-dim'} />
                 <span className="text-[15px] font-semibold text-ink">{planText(e, now)}</span>
               </div>
-              <div className="grid grid-cols-3 gap-2 mt-4">
-                <Button size="sm" disabled={saving || lifetime} onClick={() => grant(30, '+30 days')}>
-                  +30 days
+              <div className="text-[13px] text-dim mt-1">
+                {acc.label}
+                {acc.daysLeft !== null && acc.active ? ` · ${acc.daysLeft} day${acc.daysLeft === 1 ? '' : 's'} left` : ''}
+                {e.startedAt ? ` · since ${fmtDate(e.startedAt)}` : ''}
+              </div>
+              <div className="text-[12.5px] font-semibold text-muted mt-4 mb-2">Grant</div>
+              <div className="grid grid-cols-3 gap-2">
+                <Button size="sm" disabled={saving} onClick={() => act({ kind: 'grant', days: 30 }, 'Premium: 30 days', 'levelUp')}>
+                  30 days
                 </Button>
-                <Button size="sm" disabled={saving || lifetime} onClick={() => grant(365, '+1 year')}>
-                  +1 year
+                <Button size="sm" disabled={saving} onClick={() => act({ kind: 'grant', days: 365 }, 'Premium: 365 days', 'levelUp')}>
+                  365 days
                 </Button>
-                <Button size="sm" kind="gold" disabled={saving || lifetime} onClick={() => grant(null, 'for life')}>
+                <Button size="sm" kind="gold" disabled={saving || lifetime} onClick={() => act({ kind: 'grant', days: null }, 'Lifetime Access on', 'levelUp')}>
                   Lifetime
                 </Button>
               </div>
-              {e.plan === 'premium' && (
-                <Button size="sm" kind="ghost" className="w-full mt-2" disabled={saving} onClick={() => setAsk('revoke')}>
-                  Remove Premium
-                </Button>
+              {prem && e.until !== null && (
+                <>
+                  <div className="text-[12.5px] font-semibold text-muted mt-4 mb-2">Extend</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button size="sm" disabled={saving} onClick={() => act({ kind: 'extend', days: 7 }, '+7 days', 'levelUp')}>
+                      +7 days
+                    </Button>
+                    <Button size="sm" disabled={saving} onClick={() => act({ kind: 'extend', days: 30 }, '+30 days', 'levelUp')}>
+                      +30 days
+                    </Button>
+                  </div>
+                </>
               )}
-              {prem && e.until !== null && <p className="text-[12px] text-dim mt-2">Adding time extends from the current end date.</p>}
+              <div className="text-[12.5px] font-semibold text-muted mt-4 mb-2">Set an end date</div>
+              <div className="flex gap-2">
+                <input type="date" value={date} onChange={(ev) => setDate(ev.target.value)} aria-label="Premium end date" className="flex-1 min-w-0 h-10 px-3 rounded-[10px] bg-surface border border-rule text-[14px] text-ink outline-none focus:border-accent" />
+                <Button
+                  size="sm"
+                  disabled={saving || !date || new Date(`${date}T23:59:59`).getTime() <= now}
+                  onClick={() => act({ kind: 'set-date', until: new Date(`${date}T23:59:59`).getTime() }, `Premium until ${fmtDate(new Date(`${date}T23:59:59`).getTime())}`, 'levelUp')}
+                >
+                  Set
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 mt-4">
+                {e.status === 'paused' ? (
+                  <Button size="sm" disabled={saving} onClick={() => act({ kind: 'unpause' }, 'Premium unpaused', 'toggleOn')}>
+                    Unpause
+                  </Button>
+                ) : (
+                  <Button size="sm" kind="ghost" disabled={saving || !prem} onClick={() => act({ kind: 'pause' }, 'Premium paused', 'toggleOff')}>
+                    Pause
+                  </Button>
+                )}
+                {e.status === 'expired' ? (
+                  <Button size="sm" disabled={saving || (e.kind !== 'lifetime' && (e.until === null || e.until <= now))} onClick={() => act({ kind: 'reactivate' }, 'Premium back on', 'toggleOn')}>
+                    Reactivate
+                  </Button>
+                ) : (
+                  <Button size="sm" kind="ghost" disabled={saving || e.plan !== 'premium'} onClick={() => setAsk('revoke')}>
+                    Revoke
+                  </Button>
+                )}
+              </div>
+              <input value={accessNote} onChange={(ev) => setAccessNote(ev.target.value.slice(0, 200))} placeholder="Note for the audit log (optional)" aria-label="Note for the audit log" className="mt-3 w-full h-10 px-3 rounded-[10px] bg-surface border border-rule text-[14px] text-ink placeholder:text-dim outline-none focus:border-accent" />
             </Card>
 
-            <Label className="mt-6 mb-2">Access</Label>
+            <Label className="mt-6 mb-2">Cloud backup</Label>
             <Card tone="sunk" className="p-4">
               <div className="text-[14px] text-muted leading-snug">{e.suspended ? 'Paused. This person can still use the app on their phone, but nothing they change backs up.' : 'Active. Pausing stops their cloud backup. It doesn’t delete anything.'}</div>
               {e.suspended ? (
-                <Button className="w-full mt-3" disabled={saving} onClick={() => apply({ plan: e.plan, until: e.until, suspended: false }, 'Account restored', 'toggleOn')}>
+                <Button className="w-full mt-3" disabled={saving} onClick={() => apply({ ...e, suspended: false }, 'Account restored', 'toggleOn')}>
                   Restore account
                 </Button>
               ) : (
@@ -379,16 +448,16 @@ function UserSheet({ user, onClose, onChange }: { user: AccountRow | null; onClo
         body="Their app keeps working on their phone, but their changes stop backing up until you restore it. Nothing is deleted."
         confirm="Pause"
         danger
-        onConfirm={() => apply({ plan: e.plan, until: e.until, suspended: true }, 'Account paused', 'toggleOff')}
+        onConfirm={() => apply({ ...e, suspended: true }, 'Account paused', 'toggleOff')}
       />
       <Confirm
         open={!!user && ask === 'revoke'}
         onOpenChange={(v) => !v && setAsk(null)}
-        title="Remove Premium?"
-        body="They go back to the free plan straight away. Their training data stays."
-        confirm="Remove"
+        title="Revoke Premium?"
+        body="They go back to Free straight away, Lifetime included. Their training data stays, and you can reactivate it later."
+        confirm="Revoke"
         danger
-        onConfirm={() => apply({ plan: 'free', until: null, suspended: e.suspended }, 'Premium removed', 'remove')}
+        onConfirm={() => act({ kind: 'revoke' }, 'Premium revoked', 'remove')}
       />
     </>
   );

@@ -1,6 +1,6 @@
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { doc, setDoc, getDoc, deleteDoc, getDocs, collection } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc, getDocs, collection, writeBatch, serverTimestamp, updateDoc, query, where } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({ projectId: 'anvil-test', firestore: { rules: readFileSync('../firestore.rules', 'utf8'), host: '127.0.0.1', port: 8085 } });
 const now = Date.now();
@@ -80,6 +80,91 @@ await t('paused user cannot write training', assertFails(setDoc(P(me, 'workouts'
 await t('paused user can still read', assertSucceeds(getDoc(P(me, 'workouts', 'w1'))));
 await t('admin restores', assertSucceeds(setDoc(A(admin, 'entitlements'), { plan: 'free', until: null, suspended: false, updatedAt: now, updatedBy: 'unfazed.adibiz@gmail.com' })));
 await t('restored user can write again', assertSucceeds(setDoc(P(me, 'workouts', 'w1'), { ...workout, updatedAt: now + 6 })));
+
+console.log('Premium: one free trial, ever');
+const DAY = 86400000;
+const carol = env.authenticatedContext('carol', { email: 'carol@example.com', email_verified: true }).firestore();
+const dave = env.authenticatedContext('dave', { email: 'dave@example.com', email_verified: true }).firestore();
+const unverified = env.authenticatedContext('uv', { email: 'uv@example.com', email_verified: false }).firestore();
+const trialEnt = (t = Date.now()) => ({ plan: 'premium', kind: 'trial', status: 'active', until: t + 7 * DAY, startedAt: t, suspended: false, pausedLeft: null, updatedAt: t, updatedBy: 'trial' });
+const startTrial = (db, uid, email, ent = trialEnt()) => {
+  const b = writeBatch(db);
+  b.set(doc(db, 'entitlements', uid), ent);
+  b.set(doc(db, 'trials', email), { uid, at: serverTimestamp() });
+  return b.commit();
+};
+await t('trial without its trials record is refused', assertFails(setDoc(doc(carol, 'entitlements', 'carol'), trialEnt())));
+await t('trial longer than 7 days is refused', assertFails(startTrial(carol, 'carol', 'carol@example.com', { ...trialEnt(), until: Date.now() + 9 * DAY })));
+await t('trial for someone else\'s email is refused', assertFails(startTrial(carol, 'carol', 'dave@example.com')));
+await t('unverified email gets no trial', assertFails(startTrial(unverified, 'uv', 'uv@example.com')));
+await t('a trial cannot be a paid plan', assertFails(startTrial(carol, 'carol', 'carol@example.com', { ...trialEnt(), kind: 'lifetime', until: null })));
+await t('carol starts her 7-day trial', assertSucceeds(startTrial(carol, 'carol', 'carol@example.com')));
+await t('carol reads her trial record', assertSucceeds(getDoc(doc(carol, 'trials', 'carol@example.com'))));
+await t('a second trial is refused', assertFails(startTrial(carol, 'carol', 'carol@example.com', trialEnt(Date.now() + 1000))));
+await t('the trial record cannot be deleted', assertFails(deleteDoc(doc(carol, 'trials', 'carol@example.com'))));
+await t('the trial record cannot be changed', assertFails(setDoc(doc(carol, 'trials', 'carol@example.com'), { uid: 'carol', at: serverTimestamp() })));
+await t('user cannot extend their own trial', assertFails(setDoc(doc(carol, 'entitlements', 'carol'), { ...trialEnt(), until: Date.now() + 30 * DAY, updatedBy: 'carol' })));
+await t('user cannot give themselves lifetime', assertFails(setDoc(doc(dave, 'entitlements', 'dave'), { plan: 'premium', kind: 'lifetime', status: 'active', until: null, suspended: false, updatedAt: now, updatedBy: 'dave' })));
+await t('user cannot un-revoke or edit plan fields', assertFails(updateDoc(doc(carol, 'entitlements', 'carol'), { status: 'active', kind: 'monthly' })));
+
+console.log('Premium: UPI payments');
+const pay = (uid, email, plan, amount, days, extra = {}) => ({ uid, name: 'Dave', email, plan, amount, days, provider: 'manual_upi', status: 'pending', submittedAt: serverTimestamp(), reviewedAt: null, reviewedBy: null, note: null, ...extra });
+await t('owner sends a real-price monthly payment', assertSucceeds(setDoc(doc(dave, 'payments', '412345678901'), pay('dave', 'dave@example.com', 'monthly', 499, 30))));
+await t('3-month and lifetime prices are accepted', assertSucceeds(setDoc(doc(dave, 'payments', '412345678902'), pay('dave', 'dave@example.com', 'quarterly', 1299, 90))));
+await t('lifetime at a round ₹5,000 is refused', assertFails(setDoc(doc(dave, 'payments', '412345678912'), pay('dave', 'dave@example.com', 'lifetime', 5000, 0))));
+await t('lifetime at its price', assertSucceeds(setDoc(doc(dave, 'payments', '412345678903'), pay('dave', 'dave@example.com', 'lifetime', 4999, 0))));
+await t('wrong price is refused', assertFails(setDoc(doc(dave, 'payments', '412345678904'), pay('dave', 'dave@example.com', 'monthly', 1, 30))));
+await t('wrong length is refused', assertFails(setDoc(doc(dave, 'payments', '412345678905'), pay('dave', 'dave@example.com', 'monthly', 499, 365))));
+await t('unknown plan is refused', assertFails(setDoc(doc(dave, 'payments', '412345678906'), pay('dave', 'dave@example.com', 'yearly', 499, 30))));
+await t('amount as text is refused', assertFails(setDoc(doc(dave, 'payments', '412345678907'), pay('dave', 'dave@example.com', 'monthly', '499', 30))));
+await t('user cannot send it already approved', assertFails(setDoc(doc(dave, 'payments', '412345678908'), pay('dave', 'dave@example.com', 'monthly', 499, 30, { status: 'approved' }))));
+await t('user cannot pre-review', assertFails(setDoc(doc(dave, 'payments', '412345678909'), pay('dave', 'dave@example.com', 'monthly', 499, 30, { reviewedBy: 'dave@example.com' }))));
+await t('user cannot forge another user', assertFails(setDoc(doc(dave, 'payments', '412345678910'), pay('carol', 'carol@example.com', 'monthly', 499, 30))));
+await t('user cannot back-date', assertFails(setDoc(doc(dave, 'payments', '412345678911'), pay('dave', 'dave@example.com', 'monthly', 499, 30, { submittedAt: new Date(2020, 0, 1) }))));
+await t('malformed UTR is refused', assertFails(setDoc(doc(dave, 'payments', '41234567'), pay('dave', 'dave@example.com', 'monthly', 499, 30))));
+await t('a used UTR cannot be sent again', assertFails(setDoc(doc(carol, 'payments', '412345678901'), pay('carol', 'carol@example.com', 'monthly', 499, 30, { name: 'Carol' }))));
+await t('user cannot delete a payment', assertFails(deleteDoc(doc(dave, 'payments', '412345678901'))));
+await t('user cannot approve their own payment', assertFails(updateDoc(doc(dave, 'payments', '412345678901'), { status: 'approved' })));
+await t('others cannot read my payment', assertFails(getDoc(doc(carol, 'payments', '412345678901'))));
+await t('a free UTR can be looked up', assertSucceeds(getDoc(doc(carol, 'payments', '499999999999'))));
+await t('owner lists own payments', assertSucceeds(getDocs(query(collection(dave, 'payments'), where('uid', '==', 'dave')))));
+await t('nobody lists everyone\'s payments', assertFails(getDocs(collection(dave, 'payments'))));
+
+console.log('Premium: the host reviews and manages access');
+const by = 'unfazed.adibiz@gmail.com';
+const log = (action, uid, detail) => ({ action, uid, name: 'Dave', detail, by, at: serverTimestamp() });
+const paid = (kind, until) => ({ plan: 'premium', kind, status: 'active', until, startedAt: now, suspended: false, pausedLeft: null, updatedAt: now, updatedBy: by });
+const review = (db, utr, status, note, ent, logId) => {
+  const b = writeBatch(db);
+  b.update(doc(db, 'payments', utr), { status, reviewedAt: serverTimestamp(), reviewedBy: by, note });
+  if (ent) b.set(doc(db, 'entitlements', 'dave'), ent);
+  if (logId) b.set(doc(db, 'adminLog', logId), log(status === 'approved' ? 'approve' : 'reject', 'dave', utr));
+  return b.commit();
+};
+await t('approval without access in the same batch is refused', assertFails(review(admin, '412345678901', 'approved', null, null, 'approve-412345678901')));
+await t('approval with too little access is refused', assertFails(review(admin, '412345678901', 'approved', null, paid('monthly', Date.now() + 2 * DAY), 'approve-412345678901')));
+await t('approval without the audit entry is refused', assertFails(review(admin, '412345678901', 'approved', null, paid('monthly', Date.now() + 30 * DAY), null)));
+await t('host impostor cannot approve', assertFails(review(pwAdmin, '412345678901', 'approved', null, paid('monthly', Date.now() + 30 * DAY), 'approve-412345678901')));
+await t('host approves: payment, access and log in one batch', assertSucceeds(review(admin, '412345678901', 'approved', null, paid('monthly', Date.now() + 30 * DAY), 'approve-412345678901')));
+await t('a payment cannot be reviewed twice', assertFails(review(admin, '412345678901', 'rejected', 'again', null, 'reject-412345678901')));
+await t('host rejects with a reason', assertSucceeds(review(admin, '412345678902', 'rejected', 'UTR not found in the bank statement', null, 'reject-412345678902')));
+await t('the user reads the rejection', assertSucceeds(getDoc(doc(dave, 'payments', '412345678902'))));
+await t('host approves lifetime', assertSucceeds(review(admin, '412345678903', 'approved', null, paid('lifetime', null), 'approve-412345678903')));
+await t('host revokes lifetime', assertSucceeds(setDoc(doc(admin, 'entitlements', 'dave'), { ...paid('lifetime', null), plan: 'free', status: 'expired' })));
+await t('host reactivates lifetime', assertSucceeds(setDoc(doc(admin, 'entitlements', 'dave'), paid('lifetime', null))));
+await t('host grants 30 days', assertSucceeds(setDoc(doc(admin, 'entitlements', 'dave'), paid('custom', Date.now() + 30 * DAY))));
+await t('host extends by 7 days', assertSucceeds(setDoc(doc(admin, 'entitlements', 'dave'), paid('custom', Date.now() + 37 * DAY))));
+await t('host sets a custom end date', assertSucceeds(setDoc(doc(admin, 'entitlements', 'dave'), paid('custom', Date.UTC(2031, 0, 1)))));
+await t('host pauses Premium', assertSucceeds(setDoc(doc(admin, 'entitlements', 'dave'), { ...paid('custom', null), plan: 'free', status: 'paused', pausedLeft: 20 * DAY })));
+await t('host writes the audit log', assertSucceeds(setDoc(doc(admin, 'adminLog', 'grant-1'), log('grant', 'dave', '30 days'))));
+await t('audit entry with a forged author is refused', assertFails(setDoc(doc(admin, 'adminLog', 'grant-2'), { ...log('grant', 'dave', '30 days'), by: 'someone@else.com' })));
+await t('audit log cannot be changed', assertFails(setDoc(doc(admin, 'adminLog', 'grant-1'), log('grant', 'dave', '365 days'))));
+await t('audit log cannot be deleted', assertFails(deleteDoc(doc(admin, 'adminLog', 'grant-1'))));
+await t('users cannot read the audit log', assertFails(getDoc(doc(dave, 'adminLog', 'grant-1'))));
+await t('users cannot write the audit log', assertFails(setDoc(doc(dave, 'adminLog', 'grant-3'), { ...log('grant', 'dave', 'x'), by: 'dave@example.com' })));
+await t('host impostors cannot read payments', assertFails(getDocs(collection(fakeAdmin, 'payments'))));
+await t('host lists all payments', assertSucceeds(getDocs(collection(admin, 'payments'))));
+await t('old admin panels can still write the old plan shape', assertSucceeds(setDoc(doc(admin, 'entitlements', 'dave'), { plan: 'premium', until: Date.now() + DAY, suspended: false, updatedAt: now, updatedBy: by })));
 
 // account deletion (Delete account in You)
 await t('someone else cannot delete my training', assertFails(deleteDoc(P(them, 'workouts', 'w1'))));
