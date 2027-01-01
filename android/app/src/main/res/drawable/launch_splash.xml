@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen before Android 12: black, with the ANVIL mark in the middle. Drawn from
+     vectors in this repo, so the build never depends on splash images that may be missing. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/black" />
+    <item
+        android:drawable="@drawable/ic_launcher_foreground"
+        android:gravity="center"
+        android:width="216dp"
+        android:height="216dp" />
+</layer-list>
